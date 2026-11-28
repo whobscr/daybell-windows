@@ -182,6 +182,12 @@ public partial class PersonalHubSettingsWindow : Window
                 savedSettings?.ProjectionEnabled ?? GoogleCalendarProjectionEnabledCheckBox.IsChecked == true));
             GoogleCalendarStatusText.Text =
                 $"Аккаунт проверен. Доступно календарей для записи: {calendars.Count}. Выбран: «{selected.DisplayName}» ({selected.AccessRole}).";
+            if (savedSettings?.ProjectionEnabled == true)
+            {
+                var result = await _syncCalendarProjection();
+                GoogleCalendarStatusText.Text +=
+                    $" Проекция обновлена: создано {result.Created}, обновлено {result.Updated}, конфликтов {result.Conflicts}.";
+            }
         }
         catch (Exception exception)
         {
