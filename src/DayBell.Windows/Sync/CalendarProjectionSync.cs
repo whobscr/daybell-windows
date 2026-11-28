@@ -43,6 +43,14 @@ public sealed class CalendarProjectionSync(
                 continue;
             }
 
+            // A stale snapshot must never roll a Calendar mapping back to an older
+            // server revision. Wait for the next authoritative snapshot instead.
+            if (state is not null && record.ServerRevision < state.ServerRevision)
+            {
+                unchanged++;
+                continue;
+            }
+
             var eventId = state?.EventId ?? StableEventId(record.MeetingId);
             var existing = await provider.GetEventAsync(calendarId, eventId, cancellationToken);
             var meeting = record.DeletedAt is null && record.Meeting is { Cancelled: false }
@@ -67,9 +75,17 @@ public sealed class CalendarProjectionSync(
                     continue;
                 }
 
-                await provider.DeleteEventAsync(calendarId, existing, cancellationToken);
-                await store.DeleteCalendarProjectionStateAsync(record.MeetingId, calendarId, cancellationToken);
-                deleted++;
+                try
+                {
+                    await provider.DeleteEventAsync(calendarId, existing, cancellationToken);
+                    await store.DeleteCalendarProjectionStateAsync(record.MeetingId, calendarId, cancellationToken);
+                    deleted++;
+                }
+                catch (CalendarProviderConcurrencyException exception)
+                {
+                    await SaveConflictAsync(record, state, exception.Message, cancellationToken, existing);
+                    conflicts++;
+                }
                 continue;
             }
 
@@ -113,10 +129,18 @@ public sealed class CalendarProjectionSync(
                 continue;
             }
 
-            var updatedEvent = await provider.UpdateEventAsync(calendarId, existing, draft, cancellationToken);
-            EnsureProviderIdentity(updatedEvent, record.MeetingId, eventId);
-            await SaveSyncedStateAsync(record, updatedEvent, desiredFingerprint, cancellationToken);
-            updated++;
+            try
+            {
+                var updatedEvent = await provider.UpdateEventAsync(calendarId, existing, draft, cancellationToken);
+                EnsureProviderIdentity(updatedEvent, record.MeetingId, eventId);
+                await SaveSyncedStateAsync(record, updatedEvent, desiredFingerprint, cancellationToken);
+                updated++;
+            }
+            catch (CalendarProviderConcurrencyException exception)
+            {
+                await SaveConflictAsync(record, state, exception.Message, cancellationToken, existing);
+                conflicts++;
+            }
         }
 
         return new CalendarProjectionResult(created, updated, deleted, unchanged, conflicts);
@@ -183,7 +207,7 @@ public sealed class CalendarProjectionSync(
         var fallbackEventId = state?.EventId ?? observed?.EventId ?? StableEventId(record.MeetingId);
         await store.SaveCalendarProjectionStateAsync(new CalendarProjectionState(
             record.MeetingId, calendarId, fallbackEventId, fallbackFingerprint,
-            record.ServerRevision, state?.ETag, "conflict", detail, DateTimeOffset.UtcNow), cancellationToken);
+            record.ServerRevision, observed?.ETag ?? state?.ETag, "conflict", detail, DateTimeOffset.UtcNow), cancellationToken);
     }
 
     private static bool HasOurMarker(CalendarEventSnapshot calendarEvent, Guid meetingId) =>
