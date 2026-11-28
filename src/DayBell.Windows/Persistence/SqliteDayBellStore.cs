@@ -218,6 +218,112 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         return new SnapshotApplyResult(meetingsApplied, meetingsSkipped, seriesApplied, seriesSkipped);
     }
 
+
+    public async Task<DayBellRealtimeSyncState?> GetRealtimeSyncStateAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT user_id, credential_fingerprint, last_sequence FROM realtime_sync_state WHERE user_id=$user;";
+        command.Parameters.AddWithValue("$user", userId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new DayBellRealtimeSyncState(reader.GetString(0), reader.GetString(1), reader.GetInt64(2))
+            : null;
+    }
+
+    public Task<SnapshotApplyResult> ApplyRealtimeSnapshotAsync(
+        DayBellServerSnapshot snapshot, string userId, string credentialFingerprint, long sequence,
+        CancellationToken cancellationToken = default) =>
+        ApplyRealtimeStateAsync(snapshot, userId, credentialFingerprint, sequence, cancellationToken);
+
+    public Task<SnapshotApplyResult> ApplyRealtimeEventAsync(
+        DayBellServerSnapshot delta, string userId, string credentialFingerprint, long sequence,
+        CancellationToken cancellationToken = default) =>
+        ApplyRealtimeStateAsync(delta, userId, credentialFingerprint, sequence, cancellationToken);
+
+    private async Task<SnapshotApplyResult> ApplyRealtimeStateAsync(
+        DayBellServerSnapshot snapshot, string userId, string credentialFingerprint, long sequence,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (string.IsNullOrWhiteSpace(userId)) throw new ArgumentException("User ID is required.", nameof(userId));
+        if (string.IsNullOrWhiteSpace(credentialFingerprint)) throw new ArgumentException("Credential fingerprint is required.", nameof(credentialFingerprint));
+        if (sequence < 0) throw new ArgumentOutOfRangeException(nameof(sequence));
+        foreach (var item in snapshot.Meetings) item.Meeting.Validate();
+        foreach (var item in snapshot.RecurrenceSeries) item.Series.Validate();
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var current = connection.CreateCommand();
+        current.Transaction = (SqliteTransaction)transaction;
+        current.CommandText = "SELECT credential_fingerprint,last_sequence FROM realtime_sync_state WHERE user_id=$user;";
+        current.Parameters.AddWithValue("$user", userId);
+        await using (var reader = await current.ExecuteReaderAsync(cancellationToken))
+        {
+            if (await reader.ReadAsync(cancellationToken) &&
+                reader.GetString(0) == credentialFingerprint && sequence <= reader.GetInt64(1))
+            {
+                await reader.DisposeAsync();
+                await transaction.CommitAsync(cancellationToken);
+                return new SnapshotApplyResult(0, 0, 0, 0);
+            }
+        }
+
+        var meetingsApplied = 0;
+        var meetingsSkipped = 0;
+        foreach (var item in snapshot.Meetings)
+        {
+            var parentPending = item.Meeting.RecurrenceSeriesId is { } parent &&
+                await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", parent, cancellationToken);
+            if (parentPending ||
+                await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, cancellationToken))
+            {
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, item.Revision, item.DeletedAt, cancellationToken);
+                meetingsSkipped++;
+                continue;
+            }
+
+            if (item.DeletedAt is null)
+                await UpsertServerMeetingAsync(connection, (SqliteTransaction)transaction, item.Meeting, cancellationToken);
+            else
+                await DeleteServerMeetingAsync(connection, (SqliteTransaction)transaction, item.Meeting.Id, cancellationToken);
+            await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, item.Revision, item.DeletedAt, cancellationToken);
+            meetingsApplied++;
+        }
+
+        var seriesApplied = 0;
+        var seriesSkipped = 0;
+        foreach (var item in snapshot.RecurrenceSeries)
+        {
+            if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, cancellationToken) ||
+                (item.DeletedAt is not null &&
+                 await HasPendingSeriesMeetingsAsync(connection, (SqliteTransaction)transaction, item.Series.Id, cancellationToken)))
+            {
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, item.Revision, item.DeletedAt, cancellationToken);
+                seriesSkipped++;
+                continue;
+            }
+
+            if (item.DeletedAt is null)
+                await UpsertServerSeriesAsync(connection, (SqliteTransaction)transaction, item.Series, cancellationToken);
+            else
+                await DeleteServerSeriesAsync(connection, (SqliteTransaction)transaction, item.Series.Id, cancellationToken);
+            await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, item.Revision, item.DeletedAt, cancellationToken);
+            seriesApplied++;
+        }
+
+        var state = connection.CreateCommand();
+        state.Transaction = (SqliteTransaction)transaction;
+        state.CommandText = "INSERT INTO realtime_sync_state(user_id,credential_fingerprint,last_sequence,updated_at) VALUES($user,$fingerprint,$sequence,$updated) ON CONFLICT(user_id) DO UPDATE SET credential_fingerprint=excluded.credential_fingerprint,last_sequence=excluded.last_sequence,updated_at=excluded.updated_at;";
+        state.Parameters.AddWithValue("$user", userId);
+        state.Parameters.AddWithValue("$fingerprint", credentialFingerprint);
+        state.Parameters.AddWithValue("$sequence", sequence);
+        state.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow.ToString("O"));
+        await state.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new SnapshotApplyResult(meetingsApplied, meetingsSkipped, seriesApplied, seriesSkipped);
+    }
+
     private static async Task<bool> HasPendingMutationAsync(
         SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, CancellationToken cancellationToken)
     {
