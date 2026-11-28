@@ -109,6 +109,9 @@ public partial class MainWindow : Window
             await _store.ApplyServerSnapshotAsync(snapshot.ToDomainSnapshot());
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
+            // A successful REST snapshot is also a recovery signal after a process restart:
+            // clean up any emergency events whose outbox receipts were persisted before shutdown.
+            await TrySyncOutageCalendarExchangeAsync(personalHubUnavailable: false);
         }
         catch (Exception exception)
         {
