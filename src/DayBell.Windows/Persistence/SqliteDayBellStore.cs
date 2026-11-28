@@ -768,7 +768,15 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     {
         await using var connection = await OpenAsync(cancellationToken);
         var command = connection.CreateCommand();
-        command.CommandText = "SELECT sequence, mutation_id, aggregate_type, aggregate_id, operation, payload_json, expected_revision, status, created_at, attempt_count, COALESCE(conflict_detail,last_error) FROM mutation_outbox WHERE status='conflict' ORDER BY sequence;";
+        command.CommandText = """
+            SELECT c.sequence,c.mutation_id,c.aggregate_type,c.aggregate_id,
+                   COALESCE((SELECT operation FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id
+                             AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.operation),
+                   COALESCE((SELECT payload_json FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id
+                             AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.payload_json),
+                   c.expected_revision,c.status,c.created_at,c.attempt_count,COALESCE(c.conflict_detail,c.last_error)
+            FROM mutation_outbox c WHERE c.status='conflict' ORDER BY c.sequence;
+            """;
         var result = new List<OutboxMutation>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
