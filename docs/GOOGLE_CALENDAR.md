@@ -40,7 +40,7 @@ Automatic projection is opt-in and disabled by default. Disabling it pauses sche
 
 ## Emergency exchange during a PersonalHub outage
 
-If a PersonalHub outbox request fails because the server/network is unavailable, and automatic Calendar projection is enabled, DayBell can publish the newest unconfirmed local meeting state as a temporary emergency event. These events use a separate DayBell event-ID namespace and private marker, and their title/description clearly say **not confirmed by PersonalHub**. Only one-off meeting mutations are represented; recurrence-series changes remain safely queued locally.
+If a PersonalHub outbox request fails because the server/network is unavailable, and automatic Calendar projection is enabled, DayBell can publish the newest unconfirmed local meeting state as a temporary emergency event. These events use a separate DayBell event-ID namespace and private marker, and their title/description clearly say **not confirmed by PersonalHub**. Only one-off meeting mutations are represented; recurrence-series changes remain safely queued locally. A pending delete is shown as a separate warning overlay while the last server-confirmed event is left untouched until PersonalHub confirms the deletion.
 
 The emergency event does not acknowledge, commit or rewrite the local outbox mutation. Its mutation ID, immutable payload and expected server revision remain unchanged in SQLite. When PersonalHub accepts the mutation, DayBell removes the temporary Calendar copy only if its ownership marker and content fingerprint still match. If someone edits the event in Google Calendar, DayBell preserves it and records a conflict instead of deleting or overwriting it. The regular confirmed-state projection then runs from the server receipt.
 
