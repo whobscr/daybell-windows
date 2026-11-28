@@ -215,7 +215,11 @@ public partial class MainWindow : Window
         {
             var settings = await _googleCalendarSettingsStore.LoadAsync();
             if (settings is null)
-                throw new InvalidOperationException("Сначала подключите Google Calendar в настройках DayBell.");
+            {
+                if (force)
+                    throw new InvalidOperationException("Сначала подключите Google Calendar в настройках DayBell.");
+                return new CalendarProjectionResult(0, 0, 0, 0, 0);
+            }
             if (!settings.ProjectionEnabled && !force)
                 return new CalendarProjectionResult(0, 0, 0, 0, 0);
 
