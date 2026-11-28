@@ -1,0 +1,14 @@
+# .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.cache
+
+# IDE
+.idea/
+
+# Build output
+artifacts/
+TestResults/

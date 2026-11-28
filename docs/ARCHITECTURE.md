@@ -1,0 +1,36 @@
+# Architecture
+
+## Goals
+
+DayBell for Windows is a native Windows desktop client. It must provide the same user-facing alarm and recurrence capabilities as Android while sharing the PersonalHub synchronization contract.
+
+## Initial solution structure
+
+- DayBell.Core: platform-independent domain and application logic.
+- DayBell.Windows: WPF presentation and Windows-specific integration.
+- DayBell.Core.Tests: tests for platform-independent behavior.
+
+Keep platform APIs out of Core. Add further projects only when a concrete boundary or testability need justifies them.
+
+## Technology
+
+- C# 14 / .NET 10 LTS.
+- WPF + XAML, MVVM.
+- Material Design 3 Toolkit as the component foundation; DayBell owns its visual tokens, diagonal hero composition and accent-theme behavior.
+- SQLite for durable local state and mutation outbox.
+- Windows Credential Manager / DPAPI-backed storage for credentials (implementation pending).
+- Windows Task Scheduler for alarm wake/launch integration.
+- REST and WebSocket protocol v1 for PersonalHub.
+
+## Runtime principles
+
+- The local database is the immediate working copy; alarm execution never waits for the server.
+- PersonalHub is the sole source of truth for confirmed shared meeting and recurrence state.
+- Every outbound mutation must be durable before network submission and retain its mutation ID and exact attempted payload across ambiguous failures.
+- Calendar is a projection after server commit and a best-effort emergency exchange channel only when PersonalHub is unreachable.
+- Inbound realtime events are ACKed only after their local transaction commits.
+- WSS is bounded/recoverable; correctness must not depend on a permanently running socket.
+
+## Current implementation status
+
+Phase 1 contains the solution skeleton, a visual UI preview and a small platform-independent theme palette helper. Alarm scheduling, persistence, synchronization and Windows integration are not implemented yet.
