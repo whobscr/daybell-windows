@@ -9,37 +9,38 @@ using DayBell.Core.Persistence;
 
 namespace DayBell.Windows.Sync;
 
-/// <summary>Authenticated read-only REST client for the PersonalHub DayBell API.</summary>
 public sealed class PersonalHubClient : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _httpClient;
     private readonly string _baseUrl;
+    private readonly PersonalHubCredentialStore? _credentialStore;
+    private PersonalHubCredentials _credentials;
 
-    public PersonalHubClient(PersonalHubCredentials credentials, HttpMessageHandler? handler = null)
+    public PersonalHubClient(PersonalHubCredentials credentials, HttpMessageHandler? handler = null,
+        PersonalHubCredentialStore? credentialStore = null)
     {
+        _credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
         _baseUrl = PersonalHubEndpoint.Normalize(credentials.BaseUrl);
         if (string.IsNullOrWhiteSpace(credentials.AccessToken))
             throw new ArgumentException("Access token is required.", nameof(credentials));
-
+        _credentialStore = credentialStore;
         _httpClient = handler is null ? new HttpClient() : new HttpClient(handler);
         _httpClient.Timeout = TimeSpan.FromSeconds(15);
-        _httpClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", credentials.AccessToken);
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
     public async Task TestConnectionAsync(CancellationToken cancellationToken = default)
     {
-        using var response = await _httpClient.GetAsync(
-            $"{_baseUrl}/v1/daybell/meetings?include_deleted=true", cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + "/v1/daybell/meetings?include_deleted=true");
+        await AuthorizeAsync(request, cancellationToken);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
     public async Task<PersonalHubSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
     {
-        var meetings = await GetAsync<PersonalHubMeetingDto[]>(
-            "/v1/daybell/meetings?include_deleted=true", cancellationToken);
+        var meetings = await GetAsync<PersonalHubMeetingDto[]>("/v1/daybell/meetings?include_deleted=true", cancellationToken);
         var series = await GetAsync<PersonalHubSeriesDto[]>("/v1/daybell/series", cancellationToken);
         return new PersonalHubSnapshot(meetings, series);
     }
@@ -92,6 +93,7 @@ public sealed class PersonalHubClient : IDisposable
     {
         using var request = new HttpRequestMessage(method, _baseUrl + path);
         if (body is not null) request.Content = JsonContent.Create(body, options: JsonOptions);
+        await AuthorizeAsync(request, cancellationToken);
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
         if (typeof(T) == typeof(JsonElement))
@@ -105,26 +107,30 @@ public sealed class PersonalHubClient : IDisposable
 
     private async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync(_baseUrl + path, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + path);
+        await AuthorizeAsync(request, cancellationToken);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
         var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
-        return result ?? throw new PersonalHubConnectionException(
-            "PersonalHub вернул пустой или некорректный JSON-ответ.", response.StatusCode);
+        return result ?? throw new PersonalHubConnectionException("PersonalHub вернул пустой или некорректный JSON-ответ.", response.StatusCode);
+    }
+
+    private async Task AuthorizeAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (_credentialStore is not null)
+            _credentials = await _credentialStore.LoadFreshAsync(cancellationToken) ?? _credentials;
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.AccessToken);
     }
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         if (response.IsSuccessStatusCode) return;
-
         if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new PersonalHubConnectionException("PersonalHub отклонил токен. Проверьте access token и его срок действия.", response.StatusCode);
+            throw new PersonalHubConnectionException("PersonalHub отклонил access token. Если автоматическое обновление не удалось, привяжите устройство заново.", response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new PersonalHubConnectionException("У токена нет разрешения daybell:read.", response.StatusCode);
-
+            throw new PersonalHubConnectionException("У устройства нет необходимого разрешения PersonalHub (daybell:read или daybell:write).", response.StatusCode);
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
-        throw new PersonalHubConnectionException(
-            $"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(),
-            response.StatusCode);
+        throw new PersonalHubConnectionException($"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(), response.StatusCode);
     }
 
     public void Dispose() => _httpClient.Dispose();
