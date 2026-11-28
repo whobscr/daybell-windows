@@ -3,10 +3,11 @@ using System.IO.Pipes;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
+using WpfApplication = System.Windows.Application;
 
 namespace DayBell.Windows;
 
-public partial class App : Application
+public partial class App : WpfApplication
 {
     private const string MutexName = "DayBell.Windows.SingleInstance";
     private const string PipeName = "DayBell.Windows.Activation";
