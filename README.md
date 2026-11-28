@@ -1,0 +1,30 @@
+# DayBell for Windows
+
+Native Windows desktop client for DayBell, designed to provide the same alarm, recurrence, offline and PersonalHub synchronization capabilities as the Android client.
+
+## Status
+
+The project is being implemented in phases. See [ROADMAP.md](docs/ROADMAP.md) for implemented versus planned functionality.
+
+## Technology
+
+- C# 14 / .NET 10 LTS
+- WPF + XAML, MVVM
+- Material Design 3-inspired DayBell design system
+- SQLite for durable local state
+- PersonalHub REST + WebSocket synchronization
+- Windows Task Scheduler for alarm execution
+
+## Build
+
+Requires the .NET 10 SDK and Windows (WPF is Windows-only).
+
+```powershell
+dotnet restore DayBell.sln
+dotnet build DayBell.sln --configuration Release
+dotnet test DayBell.sln --configuration Release
+```
+
+## Development
+
+Read [AGENTS.md](AGENTS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DAYBELL_SYNC.md](docs/DAYBELL_SYNC.md) before making architectural changes.
