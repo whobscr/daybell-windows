@@ -240,6 +240,44 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task<CalendarEventImportResult> ImportCalendarEventsNowAsync()
+    {
+        CalendarEventImportResult result;
+        await _calendarProjectionGate.WaitAsync();
+        try
+        {
+            var settings = await _googleCalendarSettingsStore.LoadAsync()
+                ?? throw new InvalidOperationException("Сначала подключите Google Calendar в настройках DayBell.");
+            if (!File.Exists(settings.ClientSecretsPath))
+                throw new FileNotFoundException(
+                    "Не найден OAuth client secrets JSON. Откройте настройки Google Calendar и выберите файл заново.",
+                    settings.ClientSecretsPath);
+
+            var tokenDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DayBell", "google-calendar-tokens");
+            var credential = await GoogleCalendarAuthorization.AuthorizeAsync(
+                settings.ClientSecretsPath, tokenDirectory);
+            using var provider = new GoogleCalendarEventProvider(credential);
+            result = await new CalendarEventImport(_store, provider, settings.CalendarId).ImportAsync();
+        }
+        finally
+        {
+            _calendarProjectionGate.Release();
+        }
+
+        if (result.Imported > 0)
+        {
+            // Imported records enter the normal durable outbox. They are never treated
+            // as server-confirmed until PersonalHub returns a mutation receipt.
+            await SyncOutboxAsync();
+            await _viewModel.LoadAsync();
+            await ReconcileScheduleAsync();
+        }
+
+        return result;
+    }
+
     private async Task ReconcileScheduleAsync()
     {
         try { await _alarmRuntime.ReconcileAsync(_viewModel.GetAllMeetings()); }
@@ -312,7 +350,7 @@ public partial class MainWindow : Window
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
             await TrySyncCalendarProjectionAsync();
-        }, SyncCalendarProjectionNowAsync) { Owner = this };
+        }, SyncCalendarProjectionNowAsync, ImportCalendarEventsNowAsync) { Owner = this };
         dialog.ShowDialog();
     }
 
