@@ -30,7 +30,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Windows timezone IDs are converted to IANA IDs for Android/PersonalHub interoperability.
 - [x] Unique SQLite constraint prevents duplicate exceptions for one series/date.
 - [ ] Durable local mutation outbox and operation ordering for later PersonalHub sync.
-- [ ] Complete Windows CI for the latest recurrence UI and exception tests.
+- [x] Windows CI passes on the latest recurrence UI and exception-test head (16 tests).
 
 ## Phase 3 — Windows alarm execution
 
