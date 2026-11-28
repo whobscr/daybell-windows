@@ -28,7 +28,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 3)
+        if (version > 4)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -130,6 +130,21 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             version = 3;
         }
 
+        if (version == 3)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                ALTER TABLE mutation_outbox ADD COLUMN conflict_detail TEXT NULL;
+                CREATE INDEX ix_mutation_outbox_conflict ON mutation_outbox(status, aggregate_type, aggregate_id);
+                PRAGMA user_version = 4;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 4;
+        }
+
     }
 
     public async Task<SnapshotApplyResult> ApplyServerSnapshotAsync(
@@ -151,6 +166,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             if (parentSeriesPending ||
                 await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, cancellationToken))
             {
+                // Preserve local edits, but retain the canonical revision as their update baseline.
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, item.Revision, item.DeletedAt, cancellationToken);
                 meetingsSkipped++;
                 continue;
             }
@@ -171,6 +188,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, cancellationToken) ||
                 (item.DeletedAt is not null && await HasPendingSeriesMeetingsAsync(connection, (SqliteTransaction)transaction, item.Series.Id, cancellationToken)))
             {
+                // Preserve local edits, but retain the canonical revision as their update baseline.
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, item.Revision, item.DeletedAt, cancellationToken);
                 seriesSkipped++;
                 continue;
             }
@@ -485,14 +504,110 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         return result;
     }
 
-    public Task MarkMutationAttemptedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
-        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='attempted', attempt_count=attempt_count+1, last_error=NULL WHERE mutation_id=$id;", null, cancellationToken);
+    public async Task<int?> GetServerRevisionAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT revision FROM server_aggregate_state WHERE aggregate_type=$type AND aggregate_id=$id;";
+        command.Parameters.AddWithValue("$type", aggregateType);
+        command.Parameters.AddWithValue("$id", aggregateId.ToString("D"));
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        return value is null or DBNull ? null : Convert.ToInt32(value);
+    }
+
+    public async Task CompleteMutationAsync(Guid mutationId, int serverRevision, bool deleted = false, CancellationToken cancellationToken = default)
+    {
+        if (serverRevision < 1) throw new ArgumentOutOfRangeException(nameof(serverRevision));
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var lookup = connection.CreateCommand();
+        lookup.Transaction = (SqliteTransaction)transaction;
+        lookup.CommandText = "SELECT aggregate_type, aggregate_id FROM mutation_outbox WHERE mutation_id=$id;";
+        lookup.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        await using var reader = await lookup.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) throw new InvalidOperationException("Outbox mutation was not found.");
+        var aggregateType = reader.GetString(0);
+        var aggregateId = reader.GetString(1);
+        await reader.DisposeAsync();
+
+        var state = connection.CreateCommand();
+        state.Transaction = (SqliteTransaction)transaction;
+        state.CommandText = """
+            INSERT INTO server_aggregate_state(aggregate_type, aggregate_id, revision, deleted_at)
+            VALUES($type,$id,$revision,$deleted)
+            ON CONFLICT(aggregate_type, aggregate_id) DO UPDATE SET revision=excluded.revision, deleted_at=excluded.deleted_at;
+            """;
+        state.Parameters.AddWithValue("$type", aggregateType);
+        state.Parameters.AddWithValue("$id", aggregateId);
+        state.Parameters.AddWithValue("$revision", serverRevision);
+        state.Parameters.AddWithValue("$deleted", deleted ? DateTimeOffset.UtcNow.ToString("O") : DBNull.Value);
+        await state.ExecuteNonQueryAsync(cancellationToken);
+
+        var committed = connection.CreateCommand();
+        committed.Transaction = (SqliteTransaction)transaction;
+        committed.CommandText = "UPDATE mutation_outbox SET status='committed', last_error=NULL, conflict_detail=NULL WHERE mutation_id=$id;";
+        committed.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        await committed.ExecuteNonQueryAsync(cancellationToken);
+
+        var next = connection.CreateCommand();
+        next.Transaction = (SqliteTransaction)transaction;
+        next.CommandText = """
+            UPDATE mutation_outbox SET expected_revision=$revision
+            WHERE sequence=(
+                SELECT MIN(sequence) FROM mutation_outbox
+                WHERE aggregate_type=$type AND aggregate_id=$aggregate
+                  AND status IN ('pending','retry')
+            );
+            """;
+        next.Parameters.AddWithValue("$revision", serverRevision);
+        next.Parameters.AddWithValue("$type", aggregateType);
+        next.Parameters.AddWithValue("$aggregate", aggregateId);
+        await next.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task MarkMutationConflictAsync(Guid mutationId, string detail, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "UPDATE mutation_outbox SET status='conflict', conflict_detail=$detail, last_error=$detail WHERE mutation_id=$id;";
+        command.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        command.Parameters.AddWithValue("$detail", detail);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasConflictedMutationAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status='conflict');";
+        command.Parameters.AddWithValue("$type", aggregateType);
+        command.Parameters.AddWithValue("$id", aggregateId.ToString("D"));
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
+    }
+
+    public async Task MarkMutationAttemptedAsync(Guid mutationId, int? expectedRevision, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE mutation_outbox SET
+                status='attempted',
+                attempt_count=attempt_count+1,
+                last_error=NULL,
+                expected_revision=COALESCE(expected_revision,$revision)
+            WHERE mutation_id=$id AND status IN ('pending','retry','attempted');
+            """;
+        command.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        command.Parameters.AddWithValue("$revision", (object?)expectedRevision ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     public Task MarkMutationCommittedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
         UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='committed', last_error=NULL WHERE mutation_id=$id;", null, cancellationToken);
 
     public Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default) =>
-        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='retry', last_error=$error WHERE mutation_id=$id;", error, cancellationToken);
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='retry', last_error=$error WHERE mutation_id=$id AND status<>'conflict';", error, cancellationToken);
 
     private async Task UpdateOutboxAsync(Guid mutationId, string sql, string? error, CancellationToken cancellationToken)
     {

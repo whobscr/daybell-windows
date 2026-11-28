@@ -7,6 +7,7 @@ using DayBell.Core.Persistence;
 using DayBell.Core.Recurrence;
 using DayBell.Windows.Persistence;
 using DayBell.Windows.Runtime;
+using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     private readonly AlarmRuntime _alarmRuntime = new(new WindowsAlarmScheduler());
     private readonly DispatcherTimer _reconcileTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _isFiring;
+    private bool _isSyncing;
 
     public MainWindow()
     {
@@ -28,7 +30,11 @@ public partial class MainWindow : Window
         _viewModel = new MainWindowViewModel(_store);
         DataContext = _viewModel;
         Loaded += MainWindow_Loaded;
-        _reconcileTimer.Tick += async (_, _) => await ReconcileScheduleAsync();
+        _reconcileTimer.Tick += async (_, _) =>
+        {
+            await ReconcileScheduleAsync();
+            await SyncOutboxAsync();
+        };
         _reconcileTimer.Start();
         Closed += (_, _) => _reconcileTimer.Stop();
     }
@@ -39,6 +45,7 @@ public partial class MainWindow : Window
         {
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
+            await SyncOutboxAsync();
             var args = Environment.GetCommandLineArgs();
             var fireIndex = Array.FindIndex(args, x => string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
             if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
@@ -50,6 +57,33 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
                 "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private async Task SyncOutboxAsync()
+    {
+        if (_isSyncing) return;
+        _isSyncing = true;
+        try
+        {
+            var credentialsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DayBell", "personalhub.credentials");
+            var credentials = await new PersonalHubCredentialStore(credentialsPath).LoadAsync();
+            if (credentials is null) return;
+
+            using var client = new PersonalHubClient(credentials);
+            var result = await new PersonalHubOutboxSync(_store, client).SyncAsync();
+            if (result.Conflicts > 0)
+                System.Diagnostics.Debug.WriteLine($"PersonalHub sync paused on {result.Conflicts} conflict(s).");
+            if (result.StoppedByNetworkFailure)
+                System.Diagnostics.Debug.WriteLine("PersonalHub is unavailable; pending mutations remain in the local outbox.");
+        }
+        catch (Exception exception)
+        {
+            // Local alarm and editing flows must remain available when sync fails.
+            System.Diagnostics.Debug.WriteLine($"PersonalHub outbox sync failed: {exception}");
+        }
+        finally { _isSyncing = false; }
     }
 
     private async Task ReconcileScheduleAsync()
@@ -159,6 +193,7 @@ public partial class MainWindow : Window
         {
             await action();
             await ReconcileScheduleAsync();
+            await SyncOutboxAsync();
         }
         catch (Exception exception)
         {

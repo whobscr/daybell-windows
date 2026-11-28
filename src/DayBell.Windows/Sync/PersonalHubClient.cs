@@ -3,6 +3,9 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using DayBell.Core.Meetings;
+using DayBell.Core.Recurrence;
+using DayBell.Core.Persistence;
 
 namespace DayBell.Windows.Sync;
 
@@ -39,6 +42,65 @@ public sealed class PersonalHubClient : IDisposable
             "/v1/daybell/meetings?include_deleted=true", cancellationToken);
         var series = await GetAsync<PersonalHubSeriesDto[]>("/v1/daybell/series", cancellationToken);
         return new PersonalHubSnapshot(meetings, series);
+    }
+
+    public Task<PersonalHubMeetingDto> CreateMeetingAsync(Meeting meeting, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubMeetingDto>(HttpMethod.Post, "/v1/daybell/meetings", new
+        {
+            id = meeting.Id, starts_at = meeting.MeetingAt, title = meeting.Title, source = meeting.Source,
+            description = meeting.Description, lead_minutes = meeting.LeadMinutes,
+            recurrence_series_id = meeting.RecurrenceSeriesId, occurrence_date = meeting.OccurrenceDate,
+            recurrence_exception = meeting.IsRecurrenceException, mutation_id = mutationId
+        }, cancellationToken);
+
+    public Task<PersonalHubMeetingDto> UpdateMeetingAsync(Meeting meeting, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubMeetingDto>(HttpMethod.Patch, $"/v1/daybell/meetings/{meeting.Id}", new
+        {
+            mutation_id = mutationId, expected_revision = expectedRevision, starts_at = meeting.MeetingAt,
+            title = meeting.Title, source = meeting.Source, description = meeting.Description,
+            lead_minutes = meeting.LeadMinutes, cancelled = meeting.Cancelled, completed = meeting.Completed,
+            snooze_until = meeting.SnoozeUntil, snooze_count = meeting.SnoozeCount,
+            recurrence_exception = meeting.IsRecurrenceException
+        }, cancellationToken);
+
+    public Task<JsonElement> DeleteMeetingAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/meetings/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    public Task<PersonalHubSeriesDto> CreateSeriesAsync(WeeklyRecurrence series, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubSeriesDto>(HttpMethod.Post, "/v1/daybell/series", new
+        {
+            mutation_id = mutationId, id = series.Id, title = series.Title, source = series.Source,
+            description = series.Description, lead_minutes = series.LeadMinutes,
+            days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
+            time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate
+        }, cancellationToken);
+
+    public Task<PersonalHubSeriesDto> UpdateSeriesAsync(WeeklyRecurrence series, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubSeriesDto>(HttpMethod.Patch, $"/v1/daybell/series/{series.Id}", new
+        {
+            mutation_id = mutationId, expected_revision = expectedRevision, title = series.Title,
+            source = series.Source, description = series.Description, lead_minutes = series.LeadMinutes,
+            days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
+            time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate,
+            active = series.IsActive
+        }, cancellationToken);
+
+    public Task<JsonElement> DeleteSeriesAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/series/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, _baseUrl + path);
+        if (body is not null) request.Content = JsonContent.Create(body, options: JsonOptions);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        if (typeof(T) == typeof(JsonElement))
+        {
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, cancellationToken);
+            return (T)(object)json;
+        }
+        var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
+        return result ?? throw new PersonalHubConnectionException("PersonalHub вернул пустой JSON-ответ.", response.StatusCode);
     }
 
     private async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)

@@ -16,7 +16,11 @@ public interface IDayBellStore : IAsyncDisposable
     Task SaveRecurrenceAsync(WeeklyRecurrence recurrence, CancellationToken cancellationToken = default);
     Task DeleteRecurrenceAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OutboxMutation>> GetPendingMutationsAsync(int limit = 100, CancellationToken cancellationToken = default);
-    Task MarkMutationAttemptedAsync(Guid mutationId, CancellationToken cancellationToken = default);
+    Task MarkMutationAttemptedAsync(Guid mutationId, int? expectedRevision, CancellationToken cancellationToken = default);
     Task MarkMutationCommittedAsync(Guid mutationId, CancellationToken cancellationToken = default);
+    Task<int?> GetServerRevisionAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default);
+    Task CompleteMutationAsync(Guid mutationId, int serverRevision, bool deleted = false, CancellationToken cancellationToken = default);
+    Task MarkMutationConflictAsync(Guid mutationId, string detail, CancellationToken cancellationToken = default);
+    Task<bool> HasConflictedMutationAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default);
     Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default);
 }

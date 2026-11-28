@@ -32,7 +32,9 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] SQLite v2 durable mutation outbox with stable mutation IDs and immutable JSON snapshots.
 - [x] Local meeting/series writes and outbox insertion share one SQLite transaction.
 - [x] Persisted pending/attempted/retry/committed states; interrupted attempts are retried after restart.
-- [ ] Per-aggregate FIFO dispatcher, server receipts and revision rebasing.
+- [x] Per-aggregate FIFO REST dispatcher with durable attempted revision, exact mutation-ID retries and server receipts.
+- [x] Revision rebasing for the next not-yet-attempted mutation after server commit.
+- [x] Conflict persistence and aggregate queue pause on HTTP 409; explicit conflict resolution UI remains pending.
 - [x] Windows CI passes on the latest recurrence UI and exception-test head (16 tests).
 
 ## Phase 3 — Windows alarm execution
@@ -53,9 +55,10 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [ ] Device authentication/pairing and token refresh/rotation.
 - [x] Read-only REST snapshot for meetings and recurrence series, including server revisions and tombstones.
 - [x] Apply server snapshot atomically to SQLite; persist server revisions/tombstones separately and skip aggregates with pending local mutations.
-- [ ] REST CRUD mutations.
-- [ ] Durable outbox, immutable retry and revision rebasing.
-- [ ] 409 conflict persistence and explicit resolution.
+- [x] REST create/update/delete for meetings and recurrence series.
+- [x] Durable outbox dispatch, immutable mutation payloads, stable mutation IDs and persisted expected revisions across retries.
+- [x] 409 conflict persistence and per-aggregate queue pause.
+- [ ] Canonical conflict review and explicit resolution UI.
 - [ ] WebSocket snapshot, replay, cursor and ACK.
 - [ ] Token refresh/revocation handling and bounded reconnect.
 - [ ] Android ↔ Windows contract fixtures and integration tests.

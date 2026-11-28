@@ -102,14 +102,16 @@ public sealed class SqliteDayBellStoreTests
             await using (var store = new SqliteDayBellStore(path))
             {
                 await store.InitializeAsync();
-                await store.SaveMeetingAsync(meeting);
+                await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                    [new ServerMeetingSnapshot(meeting, 3, null)], []));
+                await store.SaveMeetingAsync(meeting with { Title = "Outbox update" });
                 var queued = Assert.Single(await store.GetPendingMutationsAsync());
                 mutationId = queued.MutationId;
                 payload = queued.PayloadJson;
                 Assert.Equal("meeting", queued.AggregateType);
                 Assert.Equal(meeting.Id, queued.AggregateId);
                 Assert.Equal("upsert", queued.Operation);
-                await store.MarkMutationAttemptedAsync(mutationId);
+                await store.MarkMutationAttemptedAsync(mutationId, 3);
             }
 
             await using (var restarted = new SqliteDayBellStore(path))
@@ -119,6 +121,7 @@ public sealed class SqliteDayBellStoreTests
                 Assert.Equal(mutationId, recovered.MutationId);
                 Assert.Equal(payload, recovered.PayloadJson);
                 Assert.Equal("attempted", recovered.Status);
+                Assert.Equal(3, recovered.ExpectedRevision);
                 await restarted.RecordMutationFailureAsync(mutationId, "network unavailable");
                 Assert.Equal("network unavailable", Assert.Single(await restarted.GetPendingMutationsAsync()).LastError);
                 await restarted.MarkMutationCommittedAsync(mutationId);
