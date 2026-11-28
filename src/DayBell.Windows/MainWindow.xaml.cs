@@ -93,6 +93,12 @@ public partial class MainWindow : Window
         finally { _isFiring = false; }
     }
 
+    private void PersonalHubSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new PersonalHubSettingsWindow { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private async void AddAlarm_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new AlarmEditorWindow { Owner = this };
