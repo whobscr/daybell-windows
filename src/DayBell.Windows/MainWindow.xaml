@@ -66,6 +66,7 @@
               <TextBlock Text="Синхронизация будет доступна после подключения PersonalHub." TextWrapping="Wrap" FontSize="11" Foreground="#858794" Margin="15,7,0,0" />
             </StackPanel>
           </Border>
+          <Button Style="{StaticResource NavButton}" Click="ConflictResolution_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="AlertCircleOutline" Width="19" Height="19" Margin="0,0,14,0" /><TextBlock Text="Конфликты синхронизации" /></StackPanel></Button>
           <Button Style="{StaticResource NavButton}" Click="PersonalHubSettings_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="CogOutline" Width="19" Height="19" Margin="0,0,14,0" /><TextBlock Text="Настройки" /></StackPanel></Button>
           <TextBlock Text="DAYBELL FOR WINDOWS" FontSize="9" Foreground="#B0B1BA" Margin="10,22,0,0" />
         </StackPanel>

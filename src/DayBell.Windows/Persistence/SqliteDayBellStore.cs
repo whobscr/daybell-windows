@@ -390,6 +390,17 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
     }
 
+    private static async Task DeleteServerStateAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM server_aggregate_state WHERE aggregate_type=$type AND aggregate_id=$id;";
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     private static async Task SaveServerStateAsync(
         SqliteConnection connection, SqliteTransaction transaction, string type, Guid id,
         int revision, DateTimeOffset? deletedAt, CancellationToken cancellationToken)

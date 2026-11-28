@@ -1,0 +1,44 @@
+<Window x:Class="DayBell.Windows.ConflictResolutionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Конфликты синхронизации — DayBell" Width="980" Height="680"
+        MinWidth="820" MinHeight="560" WindowStartupLocation="CenterOwner"
+        Background="#F7F6FA" FontFamily="Segoe UI Variable, Segoe UI">
+  <Grid Margin="24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel Margin="0,0,0,18">
+      <TextBlock Text="Конфликты синхронизации" FontSize="25" FontWeight="SemiBold" Foreground="#252631"/>
+      <TextBlock Text="Выбери, какую версию оставить. Перед разрешением DayBell заново читает актуальное состояние PersonalHub." Margin="0,6,0,0" Foreground="#777987" TextWrapping="Wrap"/>
+      <TextBlock x:Name="StatusText" Margin="0,10,0,0" Foreground="#777987" TextWrapping="Wrap"/>
+    </StackPanel>
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Background="White" BorderBrush="#E7E6ED" BorderThickness="1" CornerRadius="14" Padding="10">
+        <ListBox x:Name="ConflictList" BorderThickness="0" SelectionChanged="ConflictList_SelectionChanged"
+                 DisplayMemberPath="Title"/>
+      </Border>
+      <Grid Grid.Column="2">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <GroupBox Header="Локальная версия (будет отправлена при выборе)" Padding="10" Margin="0,0,0,8">
+          <TextBox x:Name="LocalPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                   HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent"/>
+        </GroupBox>
+        <GroupBox Grid.Row="1" Header="Текущая версия PersonalHub" Padding="10" Margin="0,8,0,0">
+          <TextBox x:Name="ServerPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                   HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent"/>
+        </GroupBox>
+      </Grid>
+    </Grid>
+    <DockPanel Grid.Row="2" Margin="0,18,0,0">
+      <Button DockPanel.Dock="Right" Content="Оставить локальную" Padding="16,10" Margin="8,0,0,0"
+              Background="#465DCE" Foreground="White" BorderThickness="0" Click="KeepLocal_Click"/>
+      <Button DockPanel.Dock="Right" Content="Оставить серверную" Padding="16,10" Margin="8,0,0,0"
+              Background="White" Foreground="#343642" BorderBrush="#DAD9E2" Click="KeepServer_Click"/>
+      <Button Content="Закрыть" Padding="16,10" Background="Transparent" BorderBrush="#DAD9E2" Click="Close_Click"/>
+    </DockPanel>
+  </Grid>
+</Window>

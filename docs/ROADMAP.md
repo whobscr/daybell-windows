@@ -62,7 +62,10 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] REST create/update/delete for meetings and recurrence series.
 - [x] Durable outbox dispatch, immutable mutation payloads, stable mutation IDs and persisted expected revisions across retries.
 - [x] 409 conflict persistence and per-aggregate queue pause.
-- [ ] Canonical conflict review and explicit resolution UI.
+- [x] Conflict center with local/server previews and explicit keep-local / keep-server resolution.
+- [x] Keep-local creates a new mutation ID at the freshly fetched server revision; attempted requests remain immutable.
+- [x] Keep-server applies canonical server state and supersedes queued local mutations transactionally.
+- [x] Tests cover both resolution choices, revision rebasing and queue cleanup.
 - [x] WebSocket v1 authentication, initial snapshot and durable event replay.
 - [x] SQLite per-user realtime cursor; snapshot/event application and cursor commit share one transaction.
 - [x] Event ACK only after local commit; duplicate replay is idempotently skipped and ACKed.

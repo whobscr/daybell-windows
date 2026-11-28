@@ -11,6 +11,7 @@ The normative cross-client contract is maintained in [PersonalHub](https://githu
 - Process mutations FIFO per aggregate; do not rewrite attempted requests.
 - Rebase only later, not-yet-attempted mutations after a successful response.
 - Handle revision conflicts explicitly; never silently overwrite canonical server state.
+- The Windows conflict center fetches a fresh snapshot before a decision. Keep-local creates a new mutation ID with the latest server revision; keep-server atomically applies the canonical aggregate and supersedes the local queue. A tombstoned server object cannot be silently resurrected by keep-local.
 - Apply inbound events and persist the sequence cursor in one local transaction; ACK only after commit.
 - Apply initial aggregate snapshot before switching a new session to replay.
 - Schedule and execute alarms locally regardless of network state.
