@@ -86,7 +86,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 ## Phase 6 — Release and deployment
 
-- [ ] Installer / MSIX or self-contained package decision.
-- [ ] Versioning, signing strategy and release workflow.
+- [x] Choose a self-contained Windows x64 publish and build a single per-user Inno Setup installer with Start menu and optional desktop shortcuts.
+- [ ] Versioning, signing strategy and version-tagged GitHub Release workflow.
 - [ ] Operational docs and Ansible integration handoff.
 - [ ] End-to-end acceptance across Android, Windows and PersonalHub.

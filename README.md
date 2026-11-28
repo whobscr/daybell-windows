@@ -25,6 +25,10 @@ dotnet build DayBell.sln --configuration Release
 dotnet test DayBell.sln --configuration Release
 ```
 
+## Windows installation
+
+DayBell is distributed as a single self-contained Windows x64 installer, `DayBell-Setup.exe`. Run it to install DayBell, create a Start menu entry and (optionally) a desktop shortcut. See [the release guide](docs/RELEASE.md) for details.
+
 ## Development
 
 Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DAYBELL_SYNC.md`, and `docs/ROADMAP.md` before making architectural changes.
