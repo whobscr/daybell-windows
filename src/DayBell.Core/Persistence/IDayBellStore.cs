@@ -10,6 +10,7 @@ public interface IDayBellStore : IAsyncDisposable
     Task<SnapshotApplyResult> ApplyRealtimeSnapshotAsync(DayBellServerSnapshot snapshot, string userId, string credentialFingerprint, long sequence, CancellationToken cancellationToken = default);
     Task<SnapshotApplyResult> ApplyRealtimeEventAsync(DayBellServerSnapshot delta, string userId, string credentialFingerprint, long sequence, CancellationToken cancellationToken = default);
     Task<DayBellRealtimeSyncState?> GetRealtimeSyncStateAsync(string userId, CancellationToken cancellationToken = default);
+    Task<DayBellRealtimeSyncState?> GetLatestRealtimeSyncStateAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken = default);
     Task<Meeting?> GetMeetingAsync(Guid id, CancellationToken cancellationToken = default);
     Task SaveMeetingAsync(Meeting meeting, CancellationToken cancellationToken = default);
