@@ -1,7 +1,9 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using DayBell.Core.Persistence;
 using DayBell.Windows.Sync;
+using Microsoft.Win32;
 
 namespace DayBell.Windows;
 
@@ -9,8 +11,13 @@ public partial class PersonalHubSettingsWindow : Window
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
+    private readonly string _googleTokenDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar-tokens");
+    private readonly GoogleCalendarConnectionSettingsStore _googleSettingsStore = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar.settings.json"));
     private readonly IDayBellStore _store;
     private readonly Func<Task> _onSnapshotApplied;
+    private bool _loadingGoogleCalendars;
 
     public PersonalHubSettingsWindow(IDayBellStore store, Func<Task> onSnapshotApplied)
     {
@@ -23,14 +30,43 @@ public partial class PersonalHubSettingsWindow : Window
             try
             {
                 var credentials = await _credentialStore.LoadFreshAsync();
-                if (credentials is null) { StatusText.Text = "PersonalHub не подключён."; return; }
-                BaseUrlBox.Text = credentials.BaseUrl;
-                StatusText.Text = credentials.RefreshToken is null
-                    ? "Сохранён access token. Для автоматического обновления привяжите устройство по pairing code."
-                    : $"Устройство привязано. Автоматическое обновление токенов включено. Device ID: {credentials.DeviceId ?? "неизвестен"}.";
+                if (credentials is null) { StatusText.Text = "PersonalHub не подключён."; }
+                else
+                {
+                    BaseUrlBox.Text = credentials.BaseUrl;
+                    StatusText.Text = credentials.RefreshToken is null
+                        ? "Сохранён access token. Для автоматического обновления привяжите устройство по pairing code."
+                        : $"Устройство привязано. Автоматическое обновление токенов включено. Device ID: {credentials.DeviceId ?? "неизвестен"}.";
+                }
             }
-            catch (Exception exception) { StatusText.Text = $"Не удалось прочитать или обновить защищённые учётные данные: {exception.Message}"; }
+            catch (Exception exception)
+            {
+                StatusText.Text = $"Не удалось прочитать или обновить защищённые учётные данные: {exception.Message}";
+            }
+
+            await LoadGoogleCalendarSettingsAsync();
         };
+    }
+
+    private async Task LoadGoogleCalendarSettingsAsync()
+    {
+        try
+        {
+            var settings = await _googleSettingsStore.LoadAsync();
+            if (settings is null)
+            {
+                GoogleCalendarStatusText.Text = "Google Calendar не подключён.";
+                return;
+            }
+
+            GoogleClientSecretsPathBox.Text = settings.ClientSecretsPath;
+            GoogleCalendarStatusText.Text =
+                $"Сохранён календарь «{settings.CalendarName}». Нажмите «Обновить календари», чтобы проверить доступ к аккаунту.";
+        }
+        catch (Exception exception)
+        {
+            GoogleCalendarStatusText.Text = $"Не удалось прочитать настройки Google Calendar: {exception.Message}";
+        }
     }
 
     private PersonalHubCredentials ReadManualCredentials() =>
@@ -85,6 +121,106 @@ public partial class PersonalHubSettingsWindow : Window
                 $"пропущено из-за локальных изменений: {result.MeetingsSkippedWithPendingMutations}. Серий применено: {result.SeriesApplied}, пропущено: {result.SeriesSkippedWithPendingMutations}.";
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
+    }
+
+    private void BrowseGoogleClientSecrets_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выберите OAuth client secrets для Google Calendar",
+            Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) == true)
+            GoogleClientSecretsPathBox.Text = dialog.FileName;
+    }
+
+    private async void ConnectGoogleCalendar_Click(object sender, RoutedEventArgs e) =>
+        await ConnectAndValidateGoogleCalendarAsync();
+
+    private async void RefreshGoogleCalendars_Click(object sender, RoutedEventArgs e) =>
+        await ConnectAndValidateGoogleCalendarAsync();
+
+    private async Task ConnectAndValidateGoogleCalendarAsync()
+    {
+        try
+        {
+            var clientSecretsPath = GoogleClientSecretsPathBox.Text.Trim();
+            if (!File.Exists(clientSecretsPath))
+                throw new FileNotFoundException("Выберите существующий OAuth client secrets JSON для Desktop application.");
+
+            GoogleCalendarStatusText.Text = "Открываем Google OAuth и проверяем доступ к календарям…";
+            var credential = await GoogleCalendarAuthorization.AuthorizeAsync(
+                clientSecretsPath, _googleTokenDirectory);
+            var calendars = await GoogleCalendarAccountService.ListWritableCalendarsAsync(credential);
+            if (calendars.Count == 0)
+                throw new InvalidOperationException(
+                    "Аккаунт авторизован, но не найдено календарей с правами владельца или редактора.");
+
+            var savedSettings = await _googleSettingsStore.LoadAsync();
+            var selected = calendars.FirstOrDefault(calendar => calendar.Id == savedSettings?.CalendarId)
+                ?? calendars.FirstOrDefault(calendar => calendar.IsPrimary)
+                ?? calendars[0];
+
+            _loadingGoogleCalendars = true;
+            try
+            {
+                GoogleCalendarBox.ItemsSource = calendars;
+                GoogleCalendarBox.SelectedItem = selected;
+            }
+            finally { _loadingGoogleCalendars = false; }
+
+            await _googleSettingsStore.SaveAsync(new GoogleCalendarConnectionSettings(
+                clientSecretsPath, selected.Id, selected.DisplayName));
+            GoogleCalendarStatusText.Text =
+                $"Аккаунт проверен. Доступно календарей для записи: {calendars.Count}. Выбран: «{selected.DisplayName}» ({selected.AccessRole}).";
+        }
+        catch (Exception exception)
+        {
+            GoogleCalendarStatusText.Text = $"Не удалось подключить Google Calendar: {exception.Message}";
+        }
+    }
+
+    private async void GoogleCalendar_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingGoogleCalendars || GoogleCalendarBox.SelectedItem is not GoogleCalendarInfo selected)
+            return;
+
+        try
+        {
+            var clientSecretsPath = GoogleClientSecretsPathBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(clientSecretsPath)) return;
+            await _googleSettingsStore.SaveAsync(new GoogleCalendarConnectionSettings(
+                clientSecretsPath, selected.Id, selected.DisplayName));
+            GoogleCalendarStatusText.Text = $"Выбран календарь «{selected.DisplayName}» ({selected.AccessRole}).";
+        }
+        catch (Exception exception)
+        {
+            GoogleCalendarStatusText.Text = $"Не удалось сохранить выбор календаря: {exception.Message}";
+        }
+    }
+
+    private async void DisconnectGoogleCalendar_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await new DpapiTokenDataStore(_googleTokenDirectory).ClearAsync();
+            await _googleSettingsStore.DeleteAsync();
+            _loadingGoogleCalendars = true;
+            try
+            {
+                GoogleCalendarBox.ItemsSource = null;
+                GoogleCalendarBox.SelectedItem = null;
+            }
+            finally { _loadingGoogleCalendars = false; }
+            GoogleClientSecretsPathBox.Clear();
+            GoogleCalendarStatusText.Text = "Google Calendar отключён. OAuth-токены и выбранный календарь удалены с этого компьютера.";
+        }
+        catch (Exception exception)
+        {
+            GoogleCalendarStatusText.Text = $"Не удалось отключить Google Calendar: {exception.Message}";
+        }
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
