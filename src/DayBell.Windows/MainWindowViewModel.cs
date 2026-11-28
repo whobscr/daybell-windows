@@ -65,8 +65,11 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
         RefreshNextAlarm();
     }
 
-    public Task<Meeting?> GetMeetingAsync(Guid id, CancellationToken cancellationToken = default) =>
-        store.GetMeetingAsync(id, cancellationToken);
+    public Task<Meeting?> GetMeetingAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var visible = Alarms.FirstOrDefault(x => x.Id == id)?.Meeting;
+        return visible is not null ? Task.FromResult<Meeting?>(visible) : store.GetMeetingAsync(id, cancellationToken);
+    }
 
     public IReadOnlyList<Meeting> GetAllMeetings() =>
         Alarms.Select(x => x.Meeting).ToArray();
