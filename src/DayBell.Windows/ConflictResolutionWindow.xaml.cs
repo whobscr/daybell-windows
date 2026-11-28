@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using WpfMessageBox = System.Windows.MessageBox;
 using DayBell.Core.Persistence;
 using DayBell.Windows.Persistence;
 using DayBell.Windows.Sync;
@@ -106,7 +107,7 @@ public partial class ConflictResolutionWindow : Window
         catch (Exception exception)
         {
             StatusText.Text = $"Не удалось разрешить конфликт: {exception.Message}";
-            MessageBox.Show(this, exception.Message, "Разрешение конфликта", MessageBoxButton.OK, MessageBoxImage.Warning);
+            WpfMessageBox.Show(this, exception.Message, "Разрешение конфликта", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _busy = false; }
     }
