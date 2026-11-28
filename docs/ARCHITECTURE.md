@@ -22,7 +22,7 @@ Keep platform APIs out of Core. Add further projects only when a concrete bounda
 ## Local mutation outbox
 
 SQLite schema v2 stores each local mutation with a stable UUID, aggregate identity, operation, immutable JSON snapshot, creation sequence, attempt count and status. Domain write and outbox insert are committed in the same SQLite transaction. A process restart re-reads `pending`, `retry` and interrupted `attempted` entries; attempted payloads are never regenerated. Server dispatch, revision rebasing and conflict resolution are later phases.
-- Windows Credential Manager / DPAPI-backed storage for credentials (implementation pending).
+- DPAPI CurrentUser-backed credential storage and a settings UI are implemented. Device pairing and token refresh are pending.
 - Windows Task Scheduler for alarm wake/launch integration.
 - REST and WebSocket protocol v1 for PersonalHub.
 
