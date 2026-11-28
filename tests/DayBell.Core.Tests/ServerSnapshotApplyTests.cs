@@ -136,6 +136,8 @@ public sealed class ServerSnapshotApplyTests
 
     private static void DeleteDatabase(string path)
     {
+        // Microsoft.Data.Sqlite pools connections by default; clear pooled handles before deleting the file on Windows.
+        SqliteConnection.ClearAllPools();
         if (File.Exists(path)) File.Delete(path);
         if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
         if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
