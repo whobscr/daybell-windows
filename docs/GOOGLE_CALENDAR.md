@@ -44,7 +44,7 @@ The **Import DayBell events** action is explicit; it does not run in the backgro
 
 DayBell currently imports only 30-minute timed events, which matches the duration it writes for projected meetings. All-day events, other durations, malformed markers and mismatched IDs are rejected rather than silently losing information. Existing local meetings and IDs with a known PersonalHub revision (including server tombstones) are skipped; a deleted server meeting is never resurrected by Calendar import.
 
-Accepted events are saved as local meetings and enter the normal durable PersonalHub outbox. They remain unconfirmed until PersonalHub returns a successful mutation receipt. If PersonalHub is unavailable, the import stays queued locally and can be retried by the regular outbox dispatcher. The marker/ID pair is an integrity check for DayBell identity, not a cryptographic signature against someone deliberately forging both fields.
+Accepted events are saved as local meetings (with the DayBell default five-minute lead time, because that setting is not represented in Calendar event metadata) and enter the normal durable PersonalHub outbox. They remain unconfirmed until PersonalHub returns a successful mutation receipt. If PersonalHub is unavailable, the import stays queued locally and can be retried by the regular outbox dispatcher. The marker/ID pair is an integrity check for DayBell identity, not a cryptographic signature against someone deliberately forging both fields.
 
 ## Current scope
 
