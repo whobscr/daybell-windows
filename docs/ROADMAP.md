@@ -82,7 +82,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Explicit import of 30-minute DayBell-owned events with matching private marker and deterministic event ID; skip local duplicates and server tombstones.
 - [x] Outage-only emergency Calendar exchange for the latest unconfirmed meeting mutation; separate event IDs/markers, durable ETag/fingerprint state, and cleanup only after server receipt.
 - [x] Recovery, revision checks and Calendar fingerprint verification.
-- [ ] Provider-specific validation and failure-path tests.
+- [x] Provider-specific validation and failure-path tests (ETag guards, invalid import windows, and provider construction validation).
 
 ## Phase 6 — Release and deployment
 

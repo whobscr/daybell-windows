@@ -14,12 +14,22 @@ public sealed class GoogleCalendarEventProvider : ICalendarEventProvider, IDispo
     private readonly CalendarService _service;
 
     public GoogleCalendarEventProvider(Google.Apis.Auth.OAuth2.UserCredential credential)
-    {
-        _service = new CalendarService(new BaseClientService.Initializer
+        : this(new CalendarService(new BaseClientService.Initializer
         {
             HttpClientInitializer = credential,
             ApplicationName = "DayBell for Windows"
-        });
+        }))
+    {
+    }
+
+    /// <summary>
+    /// Creates a provider around an already configured Calendar API client.
+    /// This also allows deterministic provider tests without real Google credentials.
+    /// The provider owns and disposes the supplied service.
+    /// </summary>
+    public GoogleCalendarEventProvider(CalendarService service)
+    {
+        _service = service ?? throw new ArgumentNullException(nameof(service));
     }
 
     public async Task<CalendarEventSnapshot?> GetEventAsync(
