@@ -36,7 +36,7 @@ public sealed class OutageCalendarExchangeTests
             Assert.Equal(OutageCalendarExchange.StableEventId(meeting.Id), calendarEvent.EventId);
             Assert.Equal(OutageCalendarExchange.Marker(meeting.Id, pendingBefore[0].MutationId), calendarEvent.Marker);
             Assert.Contains("не подтверждено", calendarEvent.Title, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(1, (await store.GetPendingMutationsAsync()).Count);
+            Assert.Single(await store.GetPendingMutationsAsync());
             Assert.Single(await store.GetOutageCalendarExchangeStatesAsync(CalendarId));
         }
         finally { DeleteDatabase(path); }
