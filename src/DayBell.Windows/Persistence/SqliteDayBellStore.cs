@@ -586,8 +586,22 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
     }
 
-    public Task MarkMutationAttemptedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
-        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='attempted', attempt_count=attempt_count+1, last_error=NULL WHERE mutation_id=$id AND status IN ('pending','retry','attempted');", null, cancellationToken);
+    public async Task MarkMutationAttemptedAsync(Guid mutationId, int? expectedRevision, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE mutation_outbox SET
+                status='attempted',
+                attempt_count=attempt_count+1,
+                last_error=NULL,
+                expected_revision=COALESCE(expected_revision,$revision)
+            WHERE mutation_id=$id AND status IN ('pending','retry','attempted');
+            """;
+        command.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        command.Parameters.AddWithValue("$revision", (object?)expectedRevision ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     public Task MarkMutationCommittedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
         UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='committed', last_error=NULL WHERE mutation_id=$id;", null, cancellationToken);
