@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using WpfCheckBox = System.Windows.Controls.CheckBox;
+using WpfMessageBox = System.Windows.MessageBox;
 using DayBell.Core.Meetings;
 using DayBell.Core.Persistence;
 using DayBell.Core.Recurrence;
@@ -44,6 +46,20 @@ public partial class MainWindow : Window
         };
     }
 
+    public async Task ActivateFromIpcAsync(string payload)
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+
+        var args = App.ParseActivationArguments(payload);
+        var fireIndex = Array.FindIndex(args, x =>
+            string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
+        if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
+            Guid.TryParse(args[fireIndex + 1], out var meetingId))
+            await FireAsync(meetingId);
+    }
+
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         try
@@ -64,7 +80,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
+            WpfMessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
                 "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -86,7 +102,6 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            // A failed bootstrap must not prevent local alarms or offline editing.
             System.Diagnostics.Debug.WriteLine($"PersonalHub initial snapshot unavailable: {exception.Message}");
         }
     }
@@ -153,7 +168,6 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            // Local alarm and editing flows must remain available when sync fails.
             System.Diagnostics.Debug.WriteLine($"PersonalHub outbox sync failed: {exception}");
         }
         finally { _isSyncing = false; }
@@ -250,7 +264,7 @@ public partial class MainWindow : Window
     private async void DeleteRecurrence_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: Guid id }) return;
-        var answer = MessageBox.Show(this, "Удалить серию и её исключения? Будущие повторения исчезнут.",
+        var answer = WpfMessageBox.Show(this, "Удалить серию и её исключения? Будущие повторения исчезнут.",
             "Удаление повторения", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Yes)
             await RunSafelyAsync(() => _viewModel.DeleteRecurrenceAsync(id));
@@ -259,7 +273,7 @@ public partial class MainWindow : Window
     private async void DeleteAlarm_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
-        var answer = MessageBox.Show(this, $"Удалить будильник «{item.Title}»?",
+        var answer = WpfMessageBox.Show(this, $"Удалить будильник «{item.Title}»?",
             "Удаление будильника", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Yes)
             await RunSafelyAsync(() => _viewModel.DeleteAsync(item.Id));
@@ -267,7 +281,7 @@ public partial class MainWindow : Window
 
     private async void Enabled_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox { DataContext: AlarmListItem item } checkBox) return;
+        if (sender is not WpfCheckBox { DataContext: AlarmListItem item } checkBox) return;
         await RunSafelyAsync(() => _viewModel.SetEnabledAsync(item.Id, checkBox.IsChecked == true));
     }
 
@@ -281,7 +295,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "Не удалось сохранить изменения",
+            WpfMessageBox.Show(this, exception.Message, "Не удалось сохранить изменения",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

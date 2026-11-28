@@ -1,7 +1,95 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
 using System.Windows;
+using System.Windows.Threading;
+using WpfApplication = System.Windows.Application;
 
 namespace DayBell.Windows;
 
-public partial class App : Application
+public partial class App : WpfApplication
 {
+    private const string MutexName = "DayBell.Windows.SingleInstance";
+    private const string PipeName = "DayBell.Windows.Activation";
+    private const char ArgumentSeparator = '\u001f';
+    private Mutex? _instanceMutex;
+    private bool _ownsMutex;
+    private CancellationTokenSource? _activationCancellation;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        _instanceMutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
+        _ownsMutex = createdNew;
+        if (!createdNew)
+        {
+            ForwardActivation(e.Args);
+            Shutdown();
+            return;
+        }
+
+        base.OnStartup(e);
+        var window = new MainWindow();
+        MainWindow = window;
+        window.Show();
+        _activationCancellation = new CancellationTokenSource();
+        _ = ListenForActivationAsync(_activationCancellation.Token);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _activationCancellation?.Cancel();
+        _activationCancellation?.Dispose();
+        if (_ownsMutex)
+            _instanceMutex?.ReleaseMutex();
+        _instanceMutex?.Dispose();
+        base.OnExit(e);
+    }
+
+    private static void ForwardActivation(string[] args)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+            client.Connect(timeout: 3000);
+            using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true);
+            writer.WriteLine(string.Join(ArgumentSeparator, args));
+            writer.Flush();
+        }
+        catch (IOException)
+        {
+            // The first instance may be shutting down; never start a second copy.
+        }
+    }
+
+    private async Task ListenForActivationAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var server = new NamedPipeServerStream(
+                    PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                await server.WaitForConnectionAsync(cancellationToken);
+                using var reader = new StreamReader(server, Encoding.UTF8, false, 1024, true);
+                var payload = await reader.ReadLineAsync(cancellationToken) ?? string.Empty;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (MainWindow is DayBell.Windows.MainWindow mainWindow)
+                        _ = mainWindow.ActivateFromIpcAsync(payload);
+                }, DispatcherPriority.Normal);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (IOException)
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                    await Task.Delay(250, cancellationToken);
+            }
+        }
+    }
+
+    public static string[] ParseActivationArguments(string payload) =>
+        payload.Split(ArgumentSeparator, StringSplitOptions.RemoveEmptyEntries);
 }

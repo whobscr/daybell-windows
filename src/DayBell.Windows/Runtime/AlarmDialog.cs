@@ -20,14 +20,14 @@ public sealed class AlarmDialog : Window
         ResizeMode = ResizeMode.NoResize;
         Background = System.Windows.Media.Brushes.White;
 
-        var content = new StackPanel { Margin = new Thickness(30), VerticalAlignment = VerticalAlignment.Center };
+        var content = new StackPanel { Margin = new Thickness(30), VerticalAlignment = System.Windows.VerticalAlignment.Center };
         content.Children.Add(new TextBlock
         {
             Text = meeting.Title,
             FontSize = 27,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center
         });
         content.Children.Add(new TextBlock
         {
@@ -35,13 +35,28 @@ public sealed class AlarmDialog : Window
             FontSize = 13,
             Margin = new Thickness(0, 10, 0, 22),
             TextWrapping = TextWrapping.Wrap,
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center
         });
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        var snooze = new Button { Content = "Отложить на 5 минут", Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var actions = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+        };
+        var snooze = new System.Windows.Controls.Button
+        {
+            Content = "Отложить на 5 минут",
+            Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(0, 0, 8, 0),
+            IsDefault = true
+        };
         snooze.Click += (_, _) => { Result = AlarmDialogResult.Snooze; Close(); };
-        var dismiss = new Button { Content = "Отключить", Padding = new Thickness(14, 10, 14, 10), IsCancel = true };
+        var dismiss = new System.Windows.Controls.Button
+        {
+            Content = "Отключить",
+            Padding = new Thickness(14, 10, 14, 10),
+            IsCancel = true
+        };
         dismiss.Click += (_, _) => { Result = AlarmDialogResult.Dismiss; Close(); };
         actions.Children.Add(snooze);
         actions.Children.Add(dismiss);
