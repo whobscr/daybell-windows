@@ -44,4 +44,6 @@ public sealed class PersonalHubClient : IDisposable
 }
 
 public sealed class PersonalHubConnectionException(string message, HttpStatusCode statusCode)
-    : HttpRequestException(message, null, statusCode);
+    : HttpRequestException(message, null, statusCode)
+{
+}
