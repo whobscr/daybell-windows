@@ -90,6 +90,11 @@ public sealed class OutageCalendarExchange(
             }
         }
 
+        // During an outage, do not infer that a mutation is confirmed from a truncated
+        // pending page or from local state. Cleanup is recovery-only after REST receipts.
+        if (personalHubUnavailable)
+            return new OutageCalendarExchangeResult(created, updated, deleted, unchanged, conflicts, skipped);
+
         // Once the outbox mutation is no longer pending, its server receipt has been
         // persisted. Remove only the unchanged emergency copy; never delete Calendar edits.
         foreach (var state in states)
@@ -166,7 +171,16 @@ public sealed class OutageCalendarExchange(
             return "conflict";
         }
 
-        var updated = await provider.UpdateEventAsync(calendarId, existing, draft, cancellationToken);
+        CalendarEventSnapshot updated;
+        try
+        {
+            updated = await provider.UpdateEventAsync(calendarId, existing, draft, cancellationToken);
+        }
+        catch (CalendarProviderConcurrencyException exception)
+        {
+            await SaveConflictAsync(state, exception.Message, cancellationToken);
+            return "conflict";
+        }
         if (updated.EventId != draft.EventId || updated.Marker != desiredMarker)
             throw new InvalidOperationException("Calendar provider returned an unexpected emergency event identity.");
         await SaveStateAsync(meetingId, mutationId, updated, desiredFingerprint, "pending", null, cancellationToken);
@@ -193,7 +207,15 @@ public sealed class OutageCalendarExchange(
             return "conflict";
         }
 
-        await provider.DeleteEventAsync(calendarId, existing, cancellationToken);
+        try
+        {
+            await provider.DeleteEventAsync(calendarId, existing, cancellationToken);
+        }
+        catch (CalendarProviderConcurrencyException exception)
+        {
+            await SaveConflictAsync(state, exception.Message, cancellationToken);
+            return "conflict";
+        }
         await store.DeleteOutageCalendarExchangeStateAsync(state.MeetingId, calendarId, cancellationToken);
         return "deleted";
     }
