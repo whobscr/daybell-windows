@@ -133,4 +133,74 @@ public sealed class SqliteDayBellStoreTests
             if (File.Exists(path)) File.Delete(path);
         }
     }
+    [Fact]
+    public async Task Keeping_local_conflict_creates_new_mutation_with_latest_server_revision()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"daybell-{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = new Meeting { Id = Guid.NewGuid(), MeetingAt = DateTimeOffset.UtcNow.AddHours(1), Title = "Server baseline" };
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot([new ServerMeetingSnapshot(meeting, 4, null)], []));
+            await store.SaveMeetingAsync(meeting with { Title = "Local first" });
+            var first = Assert.Single(await store.GetPendingMutationsAsync());
+            await store.MarkMutationConflictAsync(first.MutationId, "revision_conflict");
+            await store.SaveMeetingAsync(meeting with { Title = "Local latest" });
+
+            await store.ResolveConflictKeepLocalAsync(first.MutationId,
+                new DayBellServerSnapshot([new ServerMeetingSnapshot(meeting with { Title = "Server latest" }, 7, null)], []));
+
+            Assert.Empty(await store.GetConflictedMutationsAsync());
+            var retry = Assert.Single(await store.GetPendingMutationsAsync());
+            Assert.NotEqual(first.MutationId, retry.MutationId);
+            Assert.Equal(7, retry.ExpectedRevision);
+            using var payload = System.Text.Json.JsonDocument.Parse(retry.PayloadJson);
+            Assert.Equal("Local latest", payload.RootElement.GetProperty("Title").GetString());
+            Assert.Equal("superseded", (await ReadOutboxStatusesAsync(path)).First(x => x.MutationId == first.MutationId).Status);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Keeping_server_conflict_applies_canonical_value_and_supersedes_local_queue()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"daybell-{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = new Meeting { Id = Guid.NewGuid(), MeetingAt = DateTimeOffset.UtcNow.AddHours(1), Title = "Server canonical" };
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot([new ServerMeetingSnapshot(meeting, 5, null)], []));
+            await store.SaveMeetingAsync(meeting with { Title = "Local conflicting edit" });
+            var first = Assert.Single(await store.GetPendingMutationsAsync());
+            await store.MarkMutationConflictAsync(first.MutationId, "revision_conflict");
+            await store.SaveMeetingAsync(meeting with { Title = "Another local edit" });
+
+            await store.ResolveConflictKeepServerAsync(first.MutationId,
+                new DayBellServerSnapshot([new ServerMeetingSnapshot(meeting with { Title = "Server canonical latest" }, 8, null)], []));
+
+            Assert.Equal("Server canonical latest", (await store.GetMeetingAsync(meeting.Id))!.Title);
+            Assert.Equal(8, await store.GetServerRevisionAsync("meeting", meeting.Id));
+            Assert.Empty(await store.GetPendingMutationsAsync());
+            Assert.Empty(await store.GetConflictedMutationsAsync());
+            Assert.All(await ReadOutboxStatusesAsync(path), x => Assert.Equal("superseded", x.Status));
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    private static async Task<IReadOnlyList<(Guid MutationId, string Status)>> ReadOutboxStatusesAsync(string path)
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT mutation_id,status FROM mutation_outbox ORDER BY sequence;";
+        var result = new List<(Guid, string)>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            result.Add((Guid.Parse(reader.GetString(0)), reader.GetString(1)));
+        return result;
+    }
+
 }

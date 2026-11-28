@@ -229,6 +229,17 @@ public partial class MainWindow : Window
         finally { _isFiring = false; }
     }
 
+    private void ConflictResolution_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ConflictResolutionWindow(_store, async () =>
+        {
+            await _viewModel.LoadAsync();
+            await ReconcileScheduleAsync();
+            await SyncOutboxAsync();
+        }) { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private void PersonalHubSettings_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new PersonalHubSettingsWindow(_store, async () =>
