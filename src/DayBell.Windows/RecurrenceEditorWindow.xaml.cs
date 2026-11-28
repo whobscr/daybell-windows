@@ -73,7 +73,9 @@ public partial class RecurrenceEditorWindow : Window
             LeadMinutes = lead,
             DaysOfWeekMask = WeeklyRecurrence.DaysMask(days),
             LocalTimeMinutes = time.Hour * 60 + time.Minute,
-            TimeZoneId = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var ianaTimeZoneId)\n                ? ianaTimeZoneId\n                : TimeZoneInfo.Local.Id,
+            TimeZoneId = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var ianaTimeZoneId)
+                ? ianaTimeZoneId
+                : TimeZoneInfo.Local.Id,
             StartDate = start,
             EndDate = end
         }.Validate();
