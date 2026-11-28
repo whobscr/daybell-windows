@@ -86,7 +86,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 ## Phase 6 — Release and deployment
 
-- [ ] Installer / MSIX or self-contained package decision.
+- [x] Choose self-contained Windows x64 folder publish distributed as ZIP; add a repeatable manual package workflow.
 - [ ] Versioning, signing strategy and release workflow.
 - [ ] Operational docs and Ansible integration handoff.
 - [ ] End-to-end acceptance across Android, Windows and PersonalHub.
