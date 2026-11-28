@@ -52,6 +52,25 @@ public partial class PersonalHubSettingsWindow : Window
         }
     }
 
+    private async void LoadSnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            StatusText.Text = "Загружаем серверный снимок…";
+            using var client = new PersonalHubClient(ReadCredentials());
+            var snapshot = await client.GetSnapshotAsync();
+            var deletedMeetings = snapshot.Meetings.Count(x => x.DeletedAt is not null);
+            var deletedSeries = snapshot.RecurrenceSeries.Count(x => x.DeletedAt is not null);
+            StatusText.Text = $"Снимок получен: {snapshot.Meetings.Count} встреч " +
+                $"(удалённых: {deletedMeetings}), {snapshot.RecurrenceSeries.Count} серий " +
+                $"(удалённых: {deletedSeries}). Локальная база не изменялась.";
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = exception.Message;
+        }
+    }
+
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
         try
