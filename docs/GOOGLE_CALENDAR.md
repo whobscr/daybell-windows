@@ -38,6 +38,14 @@ Only server-confirmed meeting state is eligible. Local mutations still waiting i
 
 Automatic projection is opt-in and disabled by default. Disabling it pauses scheduled runs without deleting existing projected events or mappings. Disconnecting Google Calendar removes local OAuth credentials and preferences; it does not bulk-delete events already projected to Google Calendar.
 
+## Emergency exchange during a PersonalHub outage
+
+If a PersonalHub outbox request fails because the server/network is unavailable, and automatic Calendar projection is enabled, DayBell can publish the newest unconfirmed local meeting state as a temporary emergency event. These events use a separate DayBell event-ID namespace and private marker, and their title/description clearly say **not confirmed by PersonalHub**. Only one-off meeting mutations are represented; recurrence-series changes remain safely queued locally. A pending delete is shown as a separate warning overlay while the last server-confirmed event is left untouched until PersonalHub confirms the deletion.
+
+The emergency event does not acknowledge, commit or rewrite the local outbox mutation. Its mutation ID, immutable payload and expected server revision remain unchanged in SQLite. When PersonalHub accepts the mutation, DayBell removes the temporary Calendar copy only if its ownership marker and content fingerprint still match. If someone edits the event in Google Calendar, DayBell preserves it and records a conflict instead of deleting or overwriting it. The regular confirmed-state projection then runs from the server receipt.
+
+Emergency exchange is automatic only after DayBell has observed a PersonalHub network failure, and it requires the existing opt-in Calendar projection setting. It is not a substitute for PersonalHub and does not provide authoritative multi-device conflict resolution.
+
 ## Import DayBell-owned events
 
 The **Import DayBell events** action is explicit; it does not run in the background. It scans the selected calendar for timed events in a rolling window (90 days in the past through 365 days ahead). An event is accepted only when its private `daybell_marker` has the exact form `daybell://meeting/{guid}` and its Google event ID exactly matches the deterministic DayBell ID derived from that same GUID. This pair prevents ordinary unrelated calendar events from being imported.
@@ -48,4 +56,4 @@ Accepted events are saved as local meetings (with the DayBell default five-minut
 
 ## Current scope
 
-This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync and background scheduling. Outage-only emergency exchange, recovery/fingerprint verification and provider failure-path coverage remain tracked separately in [ROADMAP.md](ROADMAP.md).
+This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync, background scheduling and outage-only emergency exchange. Recovery/fingerprint verification and provider failure-path coverage remain tracked separately in [ROADMAP.md](ROADMAP.md).

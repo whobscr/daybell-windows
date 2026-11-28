@@ -109,6 +109,9 @@ public partial class MainWindow : Window
             await _store.ApplyServerSnapshotAsync(snapshot.ToDomainSnapshot());
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
+            // A successful REST snapshot is also a recovery signal after a process restart:
+            // clean up any emergency events whose outbox receipts were persisted before shutdown.
+            await TrySyncOutageCalendarExchangeAsync(personalHubUnavailable: false);
         }
         catch (Exception exception)
         {
@@ -177,14 +180,57 @@ public partial class MainWindow : Window
                 System.Diagnostics.Debug.WriteLine($"PersonalHub sync paused on {result.Conflicts} conflict(s).");
             if (result.StoppedByNetworkFailure)
                 System.Diagnostics.Debug.WriteLine("PersonalHub is unavailable; pending mutations remain in the local outbox.");
-            if (result.Committed > 0)
+            if (result.StoppedByNetworkFailure)
+            {
+                await TrySyncOutageCalendarExchangeAsync(personalHubUnavailable: true);
+            }
+            else if (result.Committed > 0)
+            {
+                // A server receipt has arrived: remove only unchanged emergency copies,
+                // then run the ordinary confirmed-state projection.
+                await TrySyncOutageCalendarExchangeAsync(personalHubUnavailable: false);
                 await TrySyncCalendarProjectionAsync();
+            }
         }
         catch (Exception exception)
         {
             System.Diagnostics.Debug.WriteLine($"PersonalHub outbox sync failed: {exception}");
         }
         finally { _isSyncing = false; }
+    }
+
+    private async Task TrySyncOutageCalendarExchangeAsync(bool personalHubUnavailable)
+    {
+        await _calendarProjectionGate.WaitAsync();
+        try
+        {
+            var settings = await _googleCalendarSettingsStore.LoadAsync();
+            if (settings is null || !settings.ProjectionEnabled)
+                return;
+            if (!File.Exists(settings.ClientSecretsPath))
+                return;
+
+            var tokenDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DayBell", "google-calendar-tokens");
+            var credential = await GoogleCalendarAuthorization.AuthorizeAsync(
+                settings.ClientSecretsPath, tokenDirectory);
+            using var provider = new GoogleCalendarEventProvider(credential);
+            var result = await new OutageCalendarExchange(_store, provider, settings.CalendarId)
+                .SyncAsync(personalHubUnavailable);
+            if (result.Created + result.Updated + result.Deleted + result.Conflicts > 0)
+                System.Diagnostics.Debug.WriteLine(
+                    $"Google Calendar outage exchange: created={result.Created}, updated={result.Updated}, " +
+                    $"deleted={result.Deleted}, conflicts={result.Conflicts}, skipped={result.Skipped}.");
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"Google Calendar outage exchange failed: {exception.Message}");
+        }
+        finally
+        {
+            _calendarProjectionGate.Release();
+        }
     }
 
     private async Task TrySyncCalendarProjectionAsync()

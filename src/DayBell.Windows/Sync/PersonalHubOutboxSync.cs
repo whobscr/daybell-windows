@@ -151,7 +151,10 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 // credentials/service availability are restored.
                 await store.RecordMutationFailureAsync(next.MutationId, exception.Message, cancellationToken);
                 retried++;
-                stoppedByNetworkFailure = true;
+                // Authentication/permission failures are not outages: publishing unconfirmed
+                // events to Calendar in that state would hide a credentials problem.
+                stoppedByNetworkFailure = exception.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests
+                    || (int)exception.StatusCode >= 500;
                 break;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

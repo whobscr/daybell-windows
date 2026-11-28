@@ -80,7 +80,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] User-facing Google Calendar connection/settings flow, writable calendar discovery/selection and live account validation.
 - [x] Opt-in server-first Calendar projection UI, manual sync and five-minute background scheduling.
 - [x] Explicit import of 30-minute DayBell-owned events with matching private marker and deterministic event ID; skip local duplicates and server tombstones.
-- [ ] Outage-only emergency exchange, preserving unconfirmed mutations.
+- [x] Outage-only emergency Calendar exchange for the latest unconfirmed meeting mutation; separate event IDs/markers, durable ETag/fingerprint state, and cleanup only after server receipt.
 - [ ] Recovery, revision checks and Calendar fingerprint verification.
 - [ ] Provider-specific validation and failure-path tests.
 
