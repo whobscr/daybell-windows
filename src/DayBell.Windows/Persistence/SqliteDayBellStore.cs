@@ -511,7 +511,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         return value is null or DBNull ? null : Convert.ToInt32(value);
     }
 
-    public async Task CompleteMutationAsync(Guid mutationId, int serverRevision, CancellationToken cancellationToken = default)
+    public async Task CompleteMutationAsync(Guid mutationId, int serverRevision, bool deleted = false, CancellationToken cancellationToken = default)
     {
         if (serverRevision < 1) throw new ArgumentOutOfRangeException(nameof(serverRevision));
         await using var connection = await OpenAsync(cancellationToken);
@@ -530,12 +530,13 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         state.Transaction = (SqliteTransaction)transaction;
         state.CommandText = """
             INSERT INTO server_aggregate_state(aggregate_type, aggregate_id, revision, deleted_at)
-            VALUES($type,$id,$revision,NULL)
-            ON CONFLICT(aggregate_type, aggregate_id) DO UPDATE SET revision=excluded.revision, deleted_at=NULL;
+            VALUES($type,$id,$revision,$deleted)
+            ON CONFLICT(aggregate_type, aggregate_id) DO UPDATE SET revision=excluded.revision, deleted_at=excluded.deleted_at;
             """;
         state.Parameters.AddWithValue("$type", aggregateType);
         state.Parameters.AddWithValue("$id", aggregateId);
         state.Parameters.AddWithValue("$revision", serverRevision);
+        state.Parameters.AddWithValue("$deleted", deleted ? DateTimeOffset.UtcNow.ToString("O") : DBNull.Value);
         await state.ExecuteNonQueryAsync(cancellationToken);
 
         var committed = connection.CreateCommand();
