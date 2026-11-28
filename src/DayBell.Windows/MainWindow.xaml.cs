@@ -34,7 +34,6 @@ public partial class MainWindow : Window
         _reconcileTimer.Tick += async (_, _) =>
         {
             await ReconcileScheduleAsync();
-            await ReconcilePersonalHubSnapshotAsync();
             await SyncOutboxAsync();
         };
         _reconcileTimer.Start();
@@ -51,6 +50,7 @@ public partial class MainWindow : Window
         {
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
+            await ReconcilePersonalHubSnapshotAsync();
             await SyncOutboxAsync();
             _realtimeSyncCancellation = new CancellationTokenSource();
             _ = RunRealtimeSyncLoopAsync(_realtimeSyncCancellation.Token);
