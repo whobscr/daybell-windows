@@ -21,7 +21,7 @@ Keep platform APIs out of Core. Add further projects only when a concrete bounda
 
 ## Local mutation outbox
 
-SQLite schema v2 stores each local mutation with a stable UUID, aggregate identity, operation, immutable JSON snapshot, creation sequence, attempt count and status. Domain write and outbox insert are committed in the same SQLite transaction. A process restart re-reads `pending`, `retry` and interrupted `attempted` entries; attempted payloads are never regenerated. The REST dispatcher processes one mutation at a time per aggregate in FIFO order. Before the first attempt it persists the optimistic `expected_revision`; ambiguous failures retry the same mutation ID, exact domain payload and revision. After a successful receipt it stores the returned revision and rebases only the next unattempted mutation. Schema v3 adds `server_aggregate_state` for server revisions and tombstones; schema v4 stores conflict details and indexes aggregate conflict state. A 409 pauses later mutations for that aggregate. The canonical conflict review/resolution UI is still pending.
+SQLite schema v2 stores each local mutation with a stable UUID, aggregate identity, operation, immutable JSON snapshot, creation sequence, attempt count and status. Domain write and outbox insert are committed in the same SQLite transaction. A process restart re-reads `pending`, `retry` and interrupted `attempted` entries; attempted payloads are never regenerated. The REST dispatcher processes one mutation at a time per aggregate in FIFO order. Before the first attempt it persists the optimistic `expected_revision`; ambiguous failures retry the same mutation ID, exact domain payload and revision. After a successful receipt it stores the returned revision and rebases only the next unattempted mutation. Schema v3 adds `server_aggregate_state` for server revisions and tombstones; schema v4 stores conflict details and indexes aggregate conflict state; schema v5 stores the durable per-user realtime cursor and credential identity. A 409 pauses later mutations for that aggregate. The canonical conflict review/resolution UI is still pending.
 
 ## PersonalHub REST integration
 
@@ -29,6 +29,12 @@ The Windows client reads `/v1/daybell/meetings?include_deleted=true` and `/v1/da
 - DPAPI CurrentUser-backed credential storage and a settings UI are implemented. Device pairing and token refresh are pending.
 - Windows Task Scheduler for alarm wake/launch integration.
 - REST and WebSocket protocol v1 for PersonalHub.
+
+## Realtime synchronization
+
+At application startup, Windows first fetches and applies the REST aggregate snapshot before dispatching any queued mutations, so an existing server revision is known before a new local create/update is sent. A failed bootstrap does not block local alarms or offline editing. The Windows client then uses the PersonalHub WebSocket protocol v1. A new local account/session or a server cursor ahead of the local cursor requests a consistent DayBell aggregate snapshot. Otherwise it resumes durable replay. Snapshot state is applied in one SQLite transaction with its sequence cursor. Each event delta is also applied with its cursor in one transaction; the client sends `snapshot_ack` or `ack` only after that transaction commits. Duplicate/old replay frames are ignored by the durable high-water mark and ACKed again. Unknown event types still advance the cursor after parsing and durable state handling, preventing an endless replay loop.
+
+Socket sessions are bounded to four minutes and use heartbeat/reconnect backoff. Alarm scheduling is reconciled after canonical meeting/series changes. The socket is a delivery channel only; REST remains the mutation API and SQLite remains the local offline working copy.
 
 ## Runtime principles
 
@@ -41,4 +47,4 @@ The Windows client reads `/v1/daybell/meetings?include_deleted=true` and `/v1/da
 
 ## Current implementation status
 
-Phase 1 contains the solution skeleton, a visual UI preview and a small platform-independent theme palette helper. Alarm scheduling, persistence, synchronization and Windows integration are not implemented yet.
+The foundation, local meeting/recurrence persistence and editing UI, Windows Task Scheduler alarm execution, PersonalHub REST outbox and WebSocket snapshot/replay path are implemented in the repository. Device pairing/token refresh, conflict review UI, Calendar projection/outage recovery, tray/single-instance startup behavior, physical Windows reliability validation and release packaging remain incomplete.

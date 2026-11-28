@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _reconcileTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _isFiring;
     private bool _isSyncing;
+    private CancellationTokenSource? _realtimeSyncCancellation;
 
     public MainWindow()
     {
@@ -36,7 +37,11 @@ public partial class MainWindow : Window
             await SyncOutboxAsync();
         };
         _reconcileTimer.Start();
-        Closed += (_, _) => _reconcileTimer.Stop();
+        Closed += (_, _) =>
+        {
+            _reconcileTimer.Stop();
+            _realtimeSyncCancellation?.Cancel();
+        };
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -45,7 +50,10 @@ public partial class MainWindow : Window
         {
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
+            await ReconcilePersonalHubSnapshotAsync();
             await SyncOutboxAsync();
+            _realtimeSyncCancellation = new CancellationTokenSource();
+            _ = RunRealtimeSyncLoopAsync(_realtimeSyncCancellation.Token);
             var args = Environment.GetCommandLineArgs();
             var fireIndex = Array.FindIndex(args, x => string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
             if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
@@ -56,6 +64,69 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
                 "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task ReconcilePersonalHubSnapshotAsync()
+    {
+        var credentialsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DayBell", "personalhub.credentials");
+        try
+        {
+            var credentials = await new PersonalHubCredentialStore(credentialsPath).LoadAsync();
+            if (credentials is null) return;
+            using var client = new PersonalHubClient(credentials);
+            var snapshot = await client.GetSnapshotAsync();
+            await _store.ApplyServerSnapshotAsync(snapshot.ToDomainSnapshot());
+            await _viewModel.LoadAsync();
+            await ReconcileScheduleAsync();
+        }
+        catch (Exception exception)
+        {
+            // A failed bootstrap must not prevent local alarms or offline editing.
+            System.Diagnostics.Debug.WriteLine($"PersonalHub initial snapshot unavailable: {exception.Message}");
+        }
+    }
+
+    private async Task RunRealtimeSyncLoopAsync(CancellationToken cancellationToken)
+    {
+        var retryDelay = TimeSpan.FromSeconds(2);
+        var credentialsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DayBell", "personalhub.credentials");
+        var credentialStore = new PersonalHubCredentialStore(credentialsPath);
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var credentials = await credentialStore.LoadAsync(cancellationToken);
+                if (credentials is null)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+                    continue;
+                }
+
+                var realtime = new PersonalHubRealtimeSync(_store, credentials, async () =>
+                {
+                    await _viewModel.LoadAsync();
+                    await ReconcileScheduleAsync();
+                });
+                await realtime.RunSessionAsync(cancellationToken);
+                retryDelay = TimeSpan.FromSeconds(2);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine($"PersonalHub realtime session ended: {exception.Message}");
+                try { await Task.Delay(retryDelay, cancellationToken); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+                retryDelay = TimeSpan.FromSeconds(Math.Min(retryDelay.TotalSeconds * 2, 60));
+            }
         }
     }
 

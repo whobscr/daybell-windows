@@ -59,9 +59,12 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Durable outbox dispatch, immutable mutation payloads, stable mutation IDs and persisted expected revisions across retries.
 - [x] 409 conflict persistence and per-aggregate queue pause.
 - [ ] Canonical conflict review and explicit resolution UI.
-- [ ] WebSocket snapshot, replay, cursor and ACK.
-- [ ] Token refresh/revocation handling and bounded reconnect.
-- [ ] Android ↔ Windows contract fixtures and integration tests.
+- [x] WebSocket v1 authentication, initial snapshot and durable event replay.
+- [x] SQLite per-user realtime cursor; snapshot/event application and cursor commit share one transaction.
+- [x] Event ACK only after local commit; duplicate replay is idempotently skipped and ACKed.
+- [x] Bounded WebSocket sessions, heartbeat, reconnect backoff and local alarm rescheduling after inbound changes.
+- [ ] Device pairing and token refresh/rotation/revocation handling.
+- [ ] Android ↔ Windows contract fixtures and live PersonalHub multi-device integration tests.
 
 ## Phase 5 — Calendar projection and outage recovery
 
