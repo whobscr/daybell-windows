@@ -110,6 +110,26 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             version = 2;
         }
 
+        if (version == 2)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                CREATE TABLE server_aggregate_state (
+                    aggregate_type TEXT NOT NULL,
+                    aggregate_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL CHECK (revision >= 1),
+                    deleted_at TEXT NULL,
+                    PRIMARY KEY (aggregate_type, aggregate_id)
+                );
+                PRAGMA user_version = 3;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 3;
+        }
+
     }
 
     public async Task<SnapshotApplyResult> ApplyServerSnapshotAsync(
@@ -283,26 +303,6 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$start", series.StartDate.ToString("yyyy-MM-dd"));
         command.Parameters.AddWithValue("$end", (object?)series.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", series.IsActive ? 1 : 0);
-        if (version == 2)
-        {
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            var command = connection.CreateCommand();
-            command.Transaction = (SqliteTransaction)transaction;
-            command.CommandText = """
-                CREATE TABLE server_aggregate_state (
-                    aggregate_type TEXT NOT NULL,
-                    aggregate_id TEXT NOT NULL,
-                    revision INTEGER NOT NULL CHECK (revision >= 1),
-                    deleted_at TEXT NULL,
-                    PRIMARY KEY (aggregate_type, aggregate_id)
-                );
-                PRAGMA user_version = 3;
-                """;
-            await command.ExecuteNonQueryAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            version = 3;
-        }
-
     }
 
     public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken = default)
