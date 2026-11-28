@@ -7,7 +7,7 @@ using DayBell.Core.Persistence;
 namespace DayBell.Windows.Sync;
 
 /// <summary>Bounded WebSocket sessions with durable snapshot/replay application and ACK.</summary>
-public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCredentials credentials)
+public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCredentials credentials, Func<Task>? onStateChanged = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan SessionLimit = TimeSpan.FromMinutes(4);
@@ -39,7 +39,6 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
             throw new InvalidOperationException("PersonalHub did not send a WebSocket ready frame.");
         var userId = ready.RootElement.GetProperty("user_id").GetString()
             ?? throw new InvalidOperationException("PersonalHub ready frame has no user ID.");
-        var serverCursor = ready.RootElement.GetProperty("acknowledged_sequence").GetInt64();
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint + "|" + userId)));
         await SendAsync(socket, new { type = "snapshot", channel = "user:" + userId }, cancellationToken);
 
@@ -66,6 +65,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
                 var sequence = root.GetProperty("sequence").GetInt64();
                 var snapshot = PersonalHubRealtimeState.FromSnapshot(root.GetProperty("state"));
                 await store.ApplyRealtimeSnapshotAsync(snapshot, userId, fingerprint, sequence, cancellationToken);
+                if (onStateChanged is not null) await onStateChanged();
                 await SendAsync(socket, new { type = "snapshot_ack", sequence }, cancellationToken);
                 continue;
             }
@@ -80,6 +80,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
                 var payload = root.GetProperty("payload");
                 var delta = PersonalHubRealtimeState.FromEvent(eventType, payload);
                 await store.ApplyRealtimeEventAsync(delta, userId, fingerprint, sequence, cancellationToken);
+                if (onStateChanged is not null && (delta.Meetings.Count > 0 || delta.RecurrenceSeries.Count > 0)) await onStateChanged();
                 await SendAsync(socket, new { type = "ack", sequence }, cancellationToken);
                 continue;
             }
