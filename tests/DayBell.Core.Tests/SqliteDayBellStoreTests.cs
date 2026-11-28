@@ -109,7 +109,7 @@ public sealed class SqliteDayBellStoreTests
                 Assert.Equal("meeting", queued.AggregateType);
                 Assert.Equal(meeting.Id, queued.AggregateId);
                 Assert.Equal("upsert", queued.Operation);
-                await store.MarkMutationAttemptedAsync(mutationId);
+                await store.MarkMutationAttemptedAsync(mutationId, null);
             }
 
             await using (var restarted = new SqliteDayBellStore(path))
