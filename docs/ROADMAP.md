@@ -51,7 +51,9 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] HTTPS PersonalHub endpoint validation and bearer-token REST connectivity check.
 - [x] DPAPI CurrentUser encrypted credential storage and settings UI.
 - [ ] Device authentication/pairing and token refresh/rotation.
-- [ ] REST snapshot and CRUD mutations.
+- [x] Read-only REST snapshot for meetings and recurrence series, including server revisions and tombstones.
+- [ ] Apply snapshot to local SQLite with safe bootstrap/reconciliation.
+- [ ] REST CRUD mutations.
 - [ ] Durable outbox, immutable retry and revision rebasing.
 - [ ] 409 conflict persistence and explicit resolution.
 - [ ] WebSocket snapshot, replay, cursor and ACK.
