@@ -165,7 +165,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var seriesSkipped = 0;
         foreach (var item in snapshot.RecurrenceSeries)
         {
-            if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, cancellationToken))
+            if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, cancellationToken) ||
+                (item.DeletedAt is not null && await HasPendingSeriesMeetingsAsync(connection, (SqliteTransaction)transaction, item.Series.Id, cancellationToken)))
             {
                 seriesSkipped++;
                 continue;
@@ -192,6 +193,24 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.CommandText = "SELECT EXISTS(SELECT 1 FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('pending','retry','attempted'));";
         command.Parameters.AddWithValue("$type", type);
         command.Parameters.AddWithValue("$id", id.ToString("D"));
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
+    }
+
+    private static async Task<bool> HasPendingSeriesMeetingsAsync(
+        SqliteConnection connection, SqliteTransaction transaction, Guid seriesId, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT EXISTS(
+                SELECT 1 FROM mutation_outbox o
+                INNER JOIN meetings m ON m.id=o.aggregate_id
+                WHERE o.aggregate_type='meeting'
+                  AND m.recurrence_series_id=$series
+                  AND o.status IN ('pending','retry','attempted')
+            );
+            """;
+        command.Parameters.AddWithValue("$series", seriesId.ToString("D"));
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
     }
 
