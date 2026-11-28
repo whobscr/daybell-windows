@@ -65,7 +65,10 @@ public partial class AlarmEditorWindow : Window
             Cancelled = _original?.Cancelled ?? false,
             Completed = _original?.Completed ?? false,
             SnoozeUntil = _original?.SnoozeUntil,
-            SnoozeCount = _original?.SnoozeCount ?? 0
+            SnoozeCount = _original?.SnoozeCount ?? 0,
+            RecurrenceSeriesId = _original?.RecurrenceSeriesId,
+            OccurrenceDate = _original?.OccurrenceDate,
+            IsRecurrenceException = _original?.RecurrenceSeriesId is not null
         }.Validate();
 
         DialogResult = true;
