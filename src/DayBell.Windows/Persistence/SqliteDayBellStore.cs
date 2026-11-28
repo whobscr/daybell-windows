@@ -231,6 +231,17 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             : null;
     }
 
+    public async Task<DayBellRealtimeSyncState?> GetLatestRealtimeSyncStateAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT user_id, credential_fingerprint, last_sequence FROM realtime_sync_state ORDER BY updated_at DESC LIMIT 1;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new DayBellRealtimeSyncState(reader.GetString(0), reader.GetString(1), reader.GetInt64(2))
+            : null;
+    }
+
     public Task<SnapshotApplyResult> ApplyRealtimeSnapshotAsync(
         DayBellServerSnapshot snapshot, string userId, string credentialFingerprint, long sequence,
         CancellationToken cancellationToken = default) =>
