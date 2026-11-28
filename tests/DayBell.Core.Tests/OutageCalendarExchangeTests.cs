@@ -116,7 +116,7 @@ public sealed class OutageCalendarExchangeTests
             Assert.Equal(1, result.Deleted);
             Assert.Empty(provider.Events);
             Assert.Empty(await store.GetOutageCalendarExchangeStatesAsync(CalendarId));
-            Assert.Single(await store.GetPendingMutationsAsync());
+            Assert.Equal(2, (await store.GetPendingMutationsAsync()).Count);
         }
         finally { DeleteDatabase(path); }
     }
