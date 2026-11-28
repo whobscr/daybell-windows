@@ -182,10 +182,14 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     public async Task DeleteMeetingAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = "DELETE FROM meetings WHERE id = $id;";
         command.Parameters.AddWithValue("$id", id.ToString("D"));
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "meeting", id, "delete", JsonSerializer.Serialize(new { id }), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<WeeklyRecurrence>> GetRecurrencesAsync(CancellationToken cancellationToken = default)
@@ -257,6 +261,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         series.CommandText = "DELETE FROM recurrence_series WHERE id = $id;";
         series.Parameters.AddWithValue("$id", id.ToString("D"));
         await series.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "series", id, "delete", JsonSerializer.Serialize(new { id }), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
