@@ -102,4 +102,4 @@ For rollback, download the previous known-good release and run its installer. Th
 
 ## Deployment boundary
 
-This repository documents and builds the Windows application; it does not own server provisioning or infrastructure deployment. The central Ansible source of truth is `whobscr/arch-server`, which owns deployment automation for server applications and infrastructure. Windows endpoint deployment automation, if maintained there, must follow that repository's inventory, vault, and playbook conventions. Pairing remains a user/admin workflow and DPAPI credentials must be created in the target user's own session.
+This repository documents and builds the Windows application; it does not own server provisioning or infrastructure deployment. The central Ansible source of truth is `whobscr/arch-server`, which owns deployment automation for server applications and infrastructure. Pairing remains a user/admin workflow and DPAPI credentials must be created in the target user's own session.
