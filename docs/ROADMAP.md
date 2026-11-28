@@ -77,7 +77,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 - [x] Provider-neutral server-first Calendar projection engine with durable event mappings, server revisions, ETags and external-edit conflict detection.
 - [x] Google Calendar v3 provider adapter with ETag-conditional writes/deletes and Desktop OAuth foundation using DPAPI-protected token storage.
-- [ ] User-facing Google Calendar connection/settings flow and live account validation.
+- [x] User-facing Google Calendar connection/settings flow, writable calendar discovery/selection and live account validation.
 - [ ] Server-first Calendar projection UI and scheduling.
 - [ ] Import only DayBell-owned events with validated stable identity.
 - [ ] Outage-only emergency exchange, preserving unconfirmed mutations.

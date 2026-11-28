@@ -10,7 +10,7 @@ DayBell for Windows is a native Windows desktop client. It must provide the same
 - DayBell.Windows: WPF presentation and Windows-specific integration.
 - DayBell.Core.Tests: tests for platform-independent behavior.
 
-Keep platform APIs out of Core. Add further projects only when a concrete boundary or testability need justifies them.
+Keep platform APIs out of Core. Add further projects only when a concrete boundary or testability need justifies it.
 
 ## Technology
 
@@ -46,6 +46,14 @@ The Windows client now has a Google Calendar v3 implementation of the provider-n
 
 The provider adapter and authorization primitive do not by themselves enable automatic projection: a user-facing connection flow, calendar selection, and orchestration from the server-first sync lifecycle are tracked separately in the roadmap.
 
+## Google Calendar account connection
+
+The PersonalHub settings window also exposes a separate Google Calendar connection section. The user selects a Google OAuth Desktop client-secrets JSON file and starts the browser-based OAuth flow. The resulting OAuth token store lives under `%LOCALAPPDATA%\\DayBell\\google-calendar-tokens` and is encrypted with DPAPI CurrentUser. The selected calendar ID/name and the client-secrets file path are stored separately as non-token preferences in `google-calendar.settings.json`.
+
+After OAuth, the client calls the Google Calendar `CalendarList.list` API, follows all result pages, and offers only calendars for which the account has owner or writer access. This API request is the live account/access validation; it is deliberately user-triggered rather than blocking application startup. The user can change the target calendar or disconnect, which clears the local DPAPI token store and saved selection. No Google credentials are committed or written to application logs.
+
+This connection step does not yet run Calendar projection automatically. Projection scheduling, server-first eligibility orchestration, import and outage recovery remain separate roadmap work.
+
 ## Windows alarm scheduling and recovery
 
 The app keeps only the next active alarm registered in Task Scheduler. The task is created from Task Scheduler XML for the current interactive user, with `WakeToRun` and `StartWhenAvailable` enabled and battery restrictions disabled. The task launches the app with a stable meeting ID; the app reloads the meeting from SQLite and revalidates it before showing the alarm. Reconciliation replaces the task after local state changes and runs at startup and periodically.
@@ -67,4 +75,4 @@ The WPF shell uses a per-user tray icon. Closing or minimizing the main window h
 
 ## Current implementation status
 
-The foundation, local meeting/recurrence persistence and editing UI, Windows Task Scheduler alarm execution, PersonalHub REST outbox and WebSocket snapshot/replay path are implemented in the repository. Device pairing/token refresh and the first conflict review/resolution UI are implemented. Calendar projection/outage recovery, Android/Windows live multi-device validation, physical Windows reliability validation and release packaging remain incomplete. The Windows client now also supports tray lifecycle, single-instance activation forwarding and optional per-user startup registration.
+The foundation, local meeting/recurrence persistence and editing UI, Windows Task Scheduler alarm execution, PersonalHub REST outbox and WebSocket snapshot/replay path are implemented in the repository. Device pairing/token refresh and the first conflict review/resolution UI are implemented. Google Calendar Desktop OAuth, DPAPI token persistence, user-facing connection, writable calendar selection and live account validation are implemented. Calendar projection scheduling/outage recovery, Android/Windows live multi-device validation, physical Windows reliability validation and release packaging remain incomplete.
