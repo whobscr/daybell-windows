@@ -61,9 +61,15 @@ public sealed class OutageCalendarExchange(
                     {
                         var tombstoneResult = await PublishEmergencyDeleteAsync(
                             mutation.AggregateId, mutation.MutationId, state, cancellationToken);
-                        if (tombstoneResult == "created") created++;
-                        else if (tombstoneResult == "conflict") conflicts++;
-                        else skipped++;
+                        switch (tombstoneResult)
+                        {
+                            case "created": created++; break;
+                            case "updated": updated++; break;
+                            case "deleted": deleted++; break;
+                            case "unchanged": unchanged++; break;
+                            case "conflict": conflicts++; break;
+                            default: skipped++; break;
+                        }
                     }
                     else
                     {
