@@ -23,18 +23,19 @@ public sealed class CalendarEventImportTests
             var now = DateTimeOffset.UtcNow;
             var provider = new FakeCalendarProvider(
             [
-                Event(validId, CalendarProjectionSync.StableEventId(validId), CalendarProjectionSync.Marker(validId), now),
-                Event(Guid.NewGuid(), "foreign-event-id", "ordinary calendar event", now),
-                Event(wrongIdentityId, "not-the-stable-id", CalendarProjectionSync.Marker(wrongIdentityId), now),
-                Event(Guid.NewGuid(), CalendarProjectionSync.StableEventId(Guid.NewGuid()), "daybell://meeting/not-a-guid", now),
-                Event(Guid.NewGuid(), CalendarProjectionSync.StableEventId(Guid.NewGuid()), CalendarProjectionSync.Marker(Guid.NewGuid()), now, duration: TimeSpan.FromHours(1))
+                Event(CalendarProjectionSync.StableEventId(validId), CalendarProjectionSync.Marker(validId), now),
+                Event("foreign-event-id", "", now),
+                Event("not-the-stable-id", CalendarProjectionSync.Marker(wrongIdentityId), now),
+                Event("malformed-id", "daybell://meeting/not-a-guid", now),
+                Event("duration-mismatch", CalendarProjectionSync.Marker(Guid.NewGuid()), now, duration: TimeSpan.FromHours(1))
             ]);
 
             var result = await new CalendarEventImport(store, provider, CalendarId).ImportAsync(now);
 
             Assert.Equal(1, result.Imported);
             Assert.Equal(0, result.AlreadyPresent);
-            Assert.Equal(4, result.Rejected);
+            Assert.Equal(1, result.Ignored);
+            Assert.Equal(3, result.Rejected);
             var imported = Assert.IsType<Meeting>(await store.GetMeetingAsync(validId));
             Assert.Equal("Imported DayBell meeting", imported.Title);
             Assert.Equal("Google Calendar", imported.Source);
@@ -62,8 +63,7 @@ public sealed class CalendarEventImportTests
             };
             await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
                 [new ServerMeetingSnapshot(meeting, 4, DateTimeOffset.UtcNow)], []));
-            var provider = new FakeCalendarProvider([Event(
-                meeting.Id, CalendarProjectionSync.StableEventId(meeting.Id),
+            var provider = new FakeCalendarProvider([Event(CalendarProjectionSync.StableEventId(meeting.Id),
                 CalendarProjectionSync.Marker(meeting.Id), meeting.MeetingAt)]);
 
             var result = await new CalendarEventImport(store, provider, CalendarId).ImportAsync();
@@ -105,7 +105,7 @@ public sealed class CalendarEventImportTests
     }
 
     private static CalendarEventSnapshot Event(
-        Guid markerId, string eventId, string marker, DateTimeOffset startsAt,
+        string eventId, string marker, DateTimeOffset startsAt,
         TimeSpan? duration = null) =>
         new(eventId, marker, "Imported DayBell meeting", "Imported description",
             startsAt, startsAt + (duration ?? CalendarEventImport.ExpectedDayBellDuration), "\"etag\"");
