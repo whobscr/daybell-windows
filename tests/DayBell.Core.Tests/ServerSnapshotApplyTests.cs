@@ -97,6 +97,8 @@ public sealed class ServerSnapshotApplyTests
             await store.InitializeAsync();
             var series = NewSeries();
             await store.SaveRecurrenceAsync(series);
+            var seriesMutation = Assert.Single(await store.GetPendingMutationsAsync());
+            await store.MarkMutationCommittedAsync(seriesMutation.MutationId);
             var occurrence = NewMeeting("Pending exception") with
             {
                 RecurrenceSeriesId = series.Id,
