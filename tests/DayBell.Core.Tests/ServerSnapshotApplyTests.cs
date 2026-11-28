@@ -32,6 +32,7 @@ public sealed class ServerSnapshotApplyTests
             command.CommandText = "SELECT revision FROM server_aggregate_state WHERE aggregate_type='meeting' AND aggregate_id=$id;";
             command.Parameters.AddWithValue("$id", meeting.Id.ToString("D"));
             Assert.Equal(4L, (long)(await command.ExecuteScalarAsync())!);
+            await connection.CloseAsync();
         }
         finally { DeleteDatabase(path); }
     }
@@ -83,6 +84,8 @@ public sealed class ServerSnapshotApplyTests
             Assert.True(await reader.ReadAsync());
             Assert.Equal(9L, reader.GetInt64(0));
             Assert.False(reader.IsDBNull(1));
+            await reader.DisposeAsync();
+            await connection.CloseAsync();
         }
         finally { DeleteDatabase(path); }
     }
