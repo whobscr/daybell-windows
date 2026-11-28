@@ -1,0 +1,92 @@
+name: Versioned Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read and validate release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = "${{env:GITHUB_REF_NAME}" -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            throw "Tag must be vMAJOR.MINOR.PATCH (optionally with a prerelease suffix); got $env:GITHUB_REF_NAME"
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Restore
+        run: dotnet restore DayBell.sln
+
+      - name: Build
+        run: dotnet build DayBell.sln --configuration Release --no-restore -p:Version=${{steps.version.outputs.value} -p:AssemblyVersion=${{steps.version.outputs.value}.0 -p:FileVersion=${{steps.version.outputs.value}.0 -p:InformationalVersion=${{steps.version.outputs.value}
+
+      - name: Test
+        run: dotnet test DayBell.sln --configuration Release --no-build
+
+      - name: Restore self-contained Windows x64 publish
+        run: dotnet restore src/DayBell.Windows/DayBell.Windows.csproj --runtime win-x64
+
+      - name: Publish self-contained application
+        run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained -p:Version=${{steps.version.outputs.value} -p:AssemblyVersion=${{steps.version.outputs.value}.0 -p:FileVersion=${{steps.version.outputs.value}.0 -p:InformationalVersion=${{steps.version.outputs.value}
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found at $compiler" }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler "/DAppVersion=${{steps.version.outputs.value}" installer/DayBell.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign application and installer (optional)
+        if: ${{secrets.WINDOWS_CERTIFICATE_BASE64 != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != ''}}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{secrets.WINDOWS_CERTIFICATE_BASE64}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{secrets.WINDOWS_CERTIFICATE_PASSWORD}
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP "daybell-signing.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+            $securePassword = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword
+            if (!$cert) { throw "Could not import the signing certificate" }
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            if (!$signtool) { throw "Windows SDK signtool.exe was not found" }
+            $targets = @("artifacts/publish/DayBell.Windows.exe", "artifacts/DayBell-Setup.exe")
+            foreach ($target in $targets) {
+              & $signtool.FullName sign /sha1 $cert.Thumbprint /s My /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 $target
+              if ($LASTEXITCODE -ne 0) { throw "Signing failed for $target" }
+            }
+          }
+          finally {
+            if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
+          }
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: DayBell ${{github.ref_name}
+          generate_release_notes: true
+          files: artifacts/DayBell-Setup.exe
