@@ -100,6 +100,6 @@ Releases are created by pushing a version tag in the form `vMAJOR.MINOR.PATCH`. 
 
 For rollback, download the previous known-good release and run its installer. The installer does not automatically downgrade or migrate the user's data backward; before a rollback involving database schema changes, preserve a backup and verify compatibility. Do not assume an older application can read a database written by a newer version.
 
-## Automation boundary
+## Deployment boundary
 
-Ansible can download and install/update the per-user application on Windows endpoints, but it does not provision PersonalHub, pair a device, configure Google OAuth, or guarantee alarm delivery. Pairing remains a user/admin workflow and DPAPI credentials must be created in the target user's own session. See [the Ansible handoff](../ansible/README.md).
+This repository documents and builds the Windows application; it does not own server provisioning or infrastructure deployment. The central Ansible source of truth is `whobscr/arch-server`, which owns deployment automation for server applications and infrastructure. Windows endpoint deployment automation, if maintained there, must follow that repository's inventory, vault, and playbook conventions. Pairing remains a user/admin workflow and DPAPI credentials must be created in the target user's own session.
