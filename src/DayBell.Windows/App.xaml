@@ -1,0 +1,26 @@
+<Application x:Class="DayBell.Windows.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Color x:Key="DayBellAccentColor">#465DCE</Color>
+      <SolidColorBrush x:Key="DayBellAccent" Color="{StaticResource DayBellAccentColor}" />
+      <SolidColorBrush x:Key="DayBellAccentSoft" Color="#E7EAFE" />
+      <SolidColorBrush x:Key="DayBellSurface" Color="#F6F5FA" />
+      <SolidColorBrush x:Key="DayBellCard" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DayBellText" Color="#20212A" />
+      <SolidColorBrush x:Key="DayBellMuted" Color="#777987" />
+      <SolidColorBrush x:Key="DayBellLine" Color="#E8E7EE" />
+      <Style TargetType="Button" x:Key="TextActionButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Cursor" Value="Hand" />
+      </Style>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>
