@@ -252,6 +252,53 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<OutboxMutation>> GetPendingMutationsAsync(int limit = 100, CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT sequence, mutation_id, aggregate_type, aggregate_id, operation, payload_json, expected_revision, status, created_at, attempt_count, last_error FROM mutation_outbox WHERE status IN ('pending','retry') ORDER BY sequence LIMIT $limit;";
+        command.Parameters.AddWithValue("$limit", limit);
+        var result = new List<OutboxMutation>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add(new OutboxMutation(reader.GetInt64(0), Guid.Parse(reader.GetString(1)), reader.GetString(2), Guid.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetInt32(6), reader.GetString(7), DateTimeOffset.Parse(reader.GetString(8)), reader.GetInt32(9), reader.IsDBNull(10) ? null : reader.GetString(10)));
+        return result;
+    }
+
+    public Task MarkMutationAttemptedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='attempted', attempt_count=attempt_count+1, last_error=NULL WHERE mutation_id=$id;", null, cancellationToken);
+
+    public Task MarkMutationCommittedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='committed', last_error=NULL WHERE mutation_id=$id;", null, cancellationToken);
+
+    public Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='retry', last_error=$error WHERE mutation_id=$id;", error, cancellationToken);
+
+    private async Task UpdateOutboxAsync(Guid mutationId, string sql, string? error, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        if (error is not null) command.Parameters.AddWithValue("$error", error);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private async Task EnqueueAsync(SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, string operation, string payload, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "INSERT INTO mutation_outbox (mutation_id, aggregate_type, aggregate_id, operation, payload_json, status, created_at) VALUES ($mutation,$type,$id,$operation,$payload,'pending',$created);";
+        command.Parameters.AddWithValue("$mutation", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        command.Parameters.AddWithValue("$operation", operation);
+        command.Parameters.AddWithValue("$payload", payload);
+        command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
