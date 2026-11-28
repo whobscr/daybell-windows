@@ -1,0 +1,29 @@
+name: Windows package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore Windows x64 dependencies
+        run: dotnet restore src/DayBell.Windows/DayBell.Windows.csproj --runtime win-x64
+      - name: Publish self-contained application
+        run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
+      - name: Create portable package
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/DayBell-win-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daybell-windows-win-x64
+          path: artifacts/DayBell-win-x64.zip
+          if-no-files-found: error
+          retention-days: 14
