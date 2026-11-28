@@ -149,6 +149,41 @@ public sealed class PersonalHubOutboxSyncTests
         }
     }
 
+    [Fact]
+    public async Task Revision_conflict_blocks_later_mutations_for_the_same_aggregate()
+    {
+        var path = NewPath();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = new Meeting { Id = Guid.NewGuid(), MeetingAt = DateTimeOffset.UtcNow.AddHours(1), Title = "Conflict" };
+            await store.SaveMeetingAsync(meeting);
+            await store.SaveMeetingAsync(meeting with { Title = "Later edit" });
+
+            var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict)
+            {
+                Content = new StringContent("{\"detail\":{\"code\":\"revision_conflict\",\"current_revision\":3}}", Encoding.UTF8, "application/json")
+            }));
+            using var client = new PersonalHubClient(new PersonalHubCredentials("http://localhost:8000", "test-token"), handler);
+
+            var result = await new PersonalHubOutboxSync(store, client).SyncAsync();
+
+            Assert.Equal(1, result.Conflicts);
+            Assert.True(await store.HasConflictedMutationAsync("meeting", meeting.Id));
+            var remaining = Assert.Single(await store.GetPendingMutationsAsync());
+            Assert.Equal("pending", remaining.Status);
+            Assert.Equal("Later edit", JsonDocument.Parse(remaining.PayloadJson).RootElement.GetProperty("Title").GetString());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
+            if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
+        }
+    }
+
     private static string NewPath() => Path.Combine(Path.GetTempPath(), $"daybell-outbox-{Guid.NewGuid():N}.db");
 
     private sealed class StubHandler(
