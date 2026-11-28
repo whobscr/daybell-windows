@@ -526,7 +526,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             var meeting = reader.IsDBNull(0) ? null : ReadMeeting(reader);
             var meetingId = meeting?.Id ?? Guid.Parse(reader.GetString(13));
             var revision = reader.GetInt32(14);
-            var deletedAt = reader.IsDBNull(15)
+            DateTimeOffset? deletedAt = reader.IsDBNull(15)
                 ? null
                 : DateTimeOffset.Parse(reader.GetString(15), null, System.Globalization.DateTimeStyles.RoundtripKind);
             if (meeting is null && deletedAt is null) continue;
