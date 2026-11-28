@@ -125,6 +125,10 @@ public sealed class OutageCalendarExchangeTests
             var overlay = Assert.Single(provider.Events.Where(item =>
                 item.EventId == OutageCalendarExchange.StableEventId(meeting.Id)));
             Assert.Contains("удаление не подтверждено", overlay.Title, StringComparison.OrdinalIgnoreCase);
+            var repeated = await new OutageCalendarExchange(store, provider, CalendarId)
+                .SyncAsync(personalHubUnavailable: true);
+            Assert.Equal(1, repeated.Unchanged);
+            Assert.Equal(2, provider.Events.Count);
             Assert.Single(await store.GetPendingMutationsAsync());
         }
         finally { DeleteDatabase(path); }
