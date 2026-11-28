@@ -214,24 +214,38 @@ public partial class PersonalHubSettingsWindow : Window
     {
         try
         {
-            var clientSecretsPath = GoogleClientSecretsPathBox.Text.Trim();
-            if (!File.Exists(clientSecretsPath) || GoogleCalendarBox.SelectedItem is not GoogleCalendarInfo selected)
+            var settings = await _googleSettingsStore.LoadAsync();
+            if (settings is null || !File.Exists(settings.ClientSecretsPath))
             {
                 GoogleCalendarProjectionEnabledCheckBox.IsChecked = false;
-                throw new InvalidOperationException("Сначала подключите Google Calendar и выберите календарь.");
+                throw new InvalidOperationException("Сначала подключите Google Calendar и выберите OAuth client secrets JSON.");
             }
 
-            var settings = new GoogleCalendarConnectionSettings(
-                clientSecretsPath, selected.Id, selected.DisplayName,
-                GoogleCalendarProjectionEnabledCheckBox.IsChecked == true);
-            await _googleSettingsStore.SaveAsync(settings);
-            GoogleCalendarStatusText.Text = settings.ProjectionEnabled
-                ? "Автоматическая проекция включена. Синхронизация выполняется при запуске и каждые 5 минут."
-                : "Автоматическая проекция приостановлена.";
+            var updated = settings with
+            {
+                ProjectionEnabled = GoogleCalendarProjectionEnabledCheckBox.IsChecked == true
+            };
+            await _googleSettingsStore.SaveAsync(updated);
+            if (updated.ProjectionEnabled)
+            {
+                GoogleCalendarStatusText.Text = "Включаем проекцию и выполняем первую синхронизацию…";
+                var result = await _syncCalendarProjection();
+                GoogleCalendarStatusText.Text =
+                    $"Автопроекция включена. Первая синхронизация: создано {result.Created}, " +
+                    $"обновлено {result.Updated}, удалено {result.Deleted}, конфликтов {result.Conflicts}.";
+            }
+            else
+            {
+                GoogleCalendarStatusText.Text = "Автоматическая проекция приостановлена. Ручная синхронизация остаётся доступна.";
+            }
         }
         catch (Exception exception)
         {
+            GoogleCalendarProjectionEnabledCheckBox.IsChecked = false;
             GoogleCalendarStatusText.Text = exception.Message;
+            var settings = await _googleSettingsStore.LoadAsync();
+            if (settings is not null && settings.ProjectionEnabled)
+                await _googleSettingsStore.SaveAsync(settings with { ProjectionEnabled = false });
         }
     }
 
