@@ -27,7 +27,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 1)
+        if (version > 2)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -73,6 +73,36 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                     CHECK (local_time_minutes BETWEEN 0 AND 1439)
                 );
                 PRAGMA user_version = 1;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 1;
+        }
+
+        if (version == 1)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                CREATE TABLE mutation_outbox (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    mutation_id TEXT NOT NULL UNIQUE,
+                    aggregate_type TEXT NOT NULL,
+                    aggregate_id TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    expected_revision INTEGER NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at TEXT NOT NULL,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT NULL
+                );
+                CREATE INDEX ix_mutation_outbox_status_sequence
+                    ON mutation_outbox(status, sequence);
+                CREATE INDEX ix_mutation_outbox_aggregate_sequence
+                    ON mutation_outbox(aggregate_type, aggregate_id, sequence);
+                PRAGMA user_version = 2;
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
