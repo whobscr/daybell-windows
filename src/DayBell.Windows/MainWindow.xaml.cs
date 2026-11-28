@@ -203,7 +203,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<CalendarProjectionResult> SyncCalendarProjectionAsync()
+    private Task<CalendarProjectionResult> SyncCalendarProjectionNowAsync() =>
+        SyncCalendarProjectionAsync(force: true);
+
+    private async Task<CalendarProjectionResult> SyncCalendarProjectionAsync(bool force = false)
     {
         if (!await _calendarProjectionGate.WaitAsync(0))
             return new CalendarProjectionResult(0, 0, 0, 0, 0);
@@ -211,7 +214,9 @@ public partial class MainWindow : Window
         try
         {
             var settings = await _googleCalendarSettingsStore.LoadAsync();
-            if (settings is null || !settings.ProjectionEnabled)
+            if (settings is null)
+                throw new InvalidOperationException("Сначала подключите Google Calendar в настройках DayBell.");
+            if (!settings.ProjectionEnabled && !force)
                 return new CalendarProjectionResult(0, 0, 0, 0, 0);
 
             if (!File.Exists(settings.ClientSecretsPath))
@@ -305,7 +310,7 @@ public partial class MainWindow : Window
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
             await TrySyncCalendarProjectionAsync();
-        }, SyncCalendarProjectionAsync) { Owner = this };
+        }, SyncCalendarProjectionNowAsync) { Owner = this };
         dialog.ShowDialog();
     }
 
