@@ -4,7 +4,7 @@ Native Windows desktop client for DayBell, designed to provide the same alarm, r
 
 ## Status
 
-The project is being implemented in phases. See [ROADMAP.md](docs/ROADMAP.md) for implemented versus planned functionality.
+The project is being implemented in phases. See [ROADMAP.md](docs/ROADMAP.md) for implemented versus planned functionality. To connect a Windows device, follow [the pairing guide](docs/WINDOWS_PAIRING.md).
 
 ## Technology
 
