@@ -20,7 +20,6 @@ public partial class MainWindow : Window
     private bool _isFiring;
     private bool _isSyncing;
     private CancellationTokenSource? _realtimeSyncCancellation;
-    private Task? _realtimeSyncTask;
 
     public MainWindow()
     {
@@ -53,7 +52,7 @@ public partial class MainWindow : Window
             await ReconcileScheduleAsync();
             await SyncOutboxAsync();
             _realtimeSyncCancellation = new CancellationTokenSource();
-            _realtimeSyncTask = RunRealtimeSyncLoopAsync(_realtimeSyncCancellation.Token);
+            _ = RunRealtimeSyncLoopAsync(_realtimeSyncCancellation.Token);
             var args = Environment.GetCommandLineArgs();
             var fireIndex = Array.FindIndex(args, x => string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
             if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
