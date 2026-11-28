@@ -38,7 +38,7 @@ public sealed class PersonalHubConnectionTests
             await store.SaveAsync(expected);
 
             var encrypted = await File.ReadAllBytesAsync(path);
-            Assert.DoesNotContain(System.Text.Encoding.UTF8.GetBytes("test-token"), encrypted);
+            Assert.DoesNotContain("test-token", System.Text.Encoding.UTF8.GetString(encrypted));
 
             var actual = await store.LoadAsync();
             Assert.Equal("https://hub.example.com", actual?.BaseUrl);
