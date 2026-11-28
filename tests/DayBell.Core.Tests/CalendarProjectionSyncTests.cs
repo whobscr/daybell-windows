@@ -30,6 +30,7 @@ public sealed class CalendarProjectionSyncTests
             var created = Assert.Single(provider.Events);
             Assert.Equal(CalendarProjectionSync.StableEventId(meeting.Id), created.EventId);
             Assert.Equal(CalendarProjectionSync.Marker(meeting.Id), created.Marker);
+            Assert.Matches("^[a-v0-9]{5,1024}$", created.EventId);
             var state = Assert.Single(await store.GetCalendarProjectionStatesAsync(CalendarId));
             Assert.Equal(3, state.ServerRevision);
             Assert.Equal("synced", state.Status);
