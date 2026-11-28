@@ -36,6 +36,11 @@ At application startup, Windows first fetches and applies the REST aggregate sna
 
 Socket sessions are bounded to four minutes and use heartbeat/reconnect backoff. Alarm scheduling is reconciled after canonical meeting/series changes. The socket is a delivery channel only; REST remains the mutation API and SQLite remains the local offline working copy.
 
+
+## Google Calendar projection state
+
+SQLite schema v6 stores a per-meeting, per-calendar projection mapping: stable provider event ID, last projected fingerprint, server revision, provider ETag and an explicit conflict state. Only meeting aggregates with a server revision and no pending, attempted, retrying or conflicted local mutation are eligible for projection. Tombstones are retained as projection records so a previously owned Calendar event can be removed after checking that it has not been externally edited. A provider adapter must perform ETag-conditional updates/deletes; an event whose fingerprint changed outside DayBell is never overwritten automatically. The projection engine is provider-neutral and does not itself establish Google OAuth credentials.
+
 ## Runtime principles
 
 - The local database is the immediate working copy; alarm execution never waits for the server.
