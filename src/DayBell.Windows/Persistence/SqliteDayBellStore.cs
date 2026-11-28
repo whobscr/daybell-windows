@@ -1,0 +1,253 @@
+using System.IO;
+using DayBell.Core.Meetings;
+using DayBell.Core.Persistence;
+using DayBell.Core.Recurrence;
+using Microsoft.Data.Sqlite;
+
+namespace DayBell.Windows.Persistence;
+
+/// <summary>SQLite-backed local working copy. Schema changes are versioned with PRAGMA user_version.</summary>
+public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
+{
+    private readonly string _connectionString = new SqliteConnectionStringBuilder
+    {
+        DataSource = databasePath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Cache = SqliteCacheMode.Shared,
+        Pooling = false
+    }.ToString();
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(databasePath));
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+
+        await using var connection = await OpenAsync(cancellationToken);
+        var versionCommand = connection.CreateCommand();
+        versionCommand.CommandText = "PRAGMA user_version;";
+        var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
+
+        if (version > 1)
+            throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
+
+        if (version == 0)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                CREATE TABLE meetings (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    meeting_at TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    lead_minutes INTEGER NOT NULL,
+                    cancelled INTEGER NOT NULL,
+                    completed INTEGER NOT NULL,
+                    snooze_until TEXT NULL,
+                    snooze_count INTEGER NOT NULL,
+                    recurrence_series_id TEXT NULL,
+                    occurrence_date TEXT NULL,
+                    is_recurrence_exception INTEGER NOT NULL,
+                    CHECK (lead_minutes BETWEEN 0 AND 1440),
+                    CHECK (snooze_count >= 0),
+                    CHECK ((recurrence_series_id IS NULL) = (occurrence_date IS NULL))
+                );
+                CREATE INDEX ix_meetings_at ON meetings(meeting_at);
+                CREATE UNIQUE INDEX ux_meetings_series_date ON meetings(recurrence_series_id, occurrence_date) WHERE recurrence_series_id IS NOT NULL;
+                CREATE TABLE recurrence_series (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    lead_minutes INTEGER NOT NULL,
+                    days_of_week_mask INTEGER NOT NULL,
+                    local_time_minutes INTEGER NOT NULL,
+                    time_zone_id TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NULL,
+                    is_active INTEGER NOT NULL,
+                    CHECK (lead_minutes BETWEEN 0 AND 1440),
+                    CHECK (days_of_week_mask BETWEEN 1 AND 127),
+                    CHECK (local_time_minutes BETWEEN 0 AND 1439)
+                );
+                PRAGMA user_version = 1;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
+    public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM meetings ORDER BY meeting_at;";
+        var result = new List<Meeting>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken)) result.Add(ReadMeeting(reader));
+        return result;
+    }
+
+    public async Task<Meeting?> GetMeetingAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM meetings WHERE id = $id LIMIT 1;";
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadMeeting(reader) : null;
+    }
+
+    public async Task SaveMeetingAsync(Meeting meeting, CancellationToken cancellationToken = default)
+    {
+        meeting.Validate();
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO meetings VALUES (
+                $id,$at,$title,$source,$description,$lead,$cancelled,$completed,$snooze,
+                $snoozeCount,$series,$date,$exception
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                meeting_at=excluded.meeting_at,title=excluded.title,source=excluded.source,
+                description=excluded.description,lead_minutes=excluded.lead_minutes,
+                cancelled=excluded.cancelled,completed=excluded.completed,snooze_until=excluded.snooze_until,
+                snooze_count=excluded.snooze_count,recurrence_series_id=excluded.recurrence_series_id,
+                occurrence_date=excluded.occurrence_date,is_recurrence_exception=excluded.is_recurrence_exception;
+            """;
+        command.Parameters.AddWithValue("$id", meeting.Id.ToString("D"));
+        command.Parameters.AddWithValue("$at", meeting.MeetingAt.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("$title", meeting.Title);
+        command.Parameters.AddWithValue("$source", meeting.Source);
+        command.Parameters.AddWithValue("$description", meeting.Description);
+        command.Parameters.AddWithValue("$lead", meeting.LeadMinutes);
+        command.Parameters.AddWithValue("$cancelled", meeting.Cancelled ? 1 : 0);
+        command.Parameters.AddWithValue("$completed", meeting.Completed ? 1 : 0);
+        command.Parameters.AddWithValue("$snooze", (object?)meeting.SnoozeUntil?.ToUniversalTime().ToString("O") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$snoozeCount", meeting.SnoozeCount);
+        command.Parameters.AddWithValue("$series", (object?)meeting.RecurrenceSeriesId?.ToString("D") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$date", (object?)meeting.OccurrenceDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$exception", meeting.IsRecurrenceException ? 1 : 0);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task DeleteMeetingAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM meetings WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<WeeklyRecurrence>> GetRecurrencesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM recurrence_series ORDER BY start_date, local_time_minutes;";
+        var result = new List<WeeklyRecurrence>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken)) result.Add(ReadRecurrence(reader));
+        return result;
+    }
+
+    public async Task<WeeklyRecurrence?> GetRecurrenceAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM recurrence_series WHERE id = $id LIMIT 1;";
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadRecurrence(reader) : null;
+    }
+
+    public async Task SaveRecurrenceAsync(WeeklyRecurrence recurrence, CancellationToken cancellationToken = default)
+    {
+        recurrence.Validate();
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO recurrence_series VALUES (
+                $id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                title=excluded.title,source=excluded.source,description=excluded.description,
+                lead_minutes=excluded.lead_minutes,days_of_week_mask=excluded.days_of_week_mask,
+                local_time_minutes=excluded.local_time_minutes,time_zone_id=excluded.time_zone_id,
+                start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active;
+            """;
+        command.Parameters.AddWithValue("$id", recurrence.Id.ToString("D"));
+        command.Parameters.AddWithValue("$title", recurrence.Title);
+        command.Parameters.AddWithValue("$source", recurrence.Source);
+        command.Parameters.AddWithValue("$description", recurrence.Description);
+        command.Parameters.AddWithValue("$lead", recurrence.LeadMinutes);
+        command.Parameters.AddWithValue("$days", recurrence.DaysOfWeekMask);
+        command.Parameters.AddWithValue("$time", recurrence.LocalTimeMinutes);
+        command.Parameters.AddWithValue("$zone", recurrence.TimeZoneId);
+        command.Parameters.AddWithValue("$start", recurrence.StartDate.ToString("yyyy-MM-dd"));
+        command.Parameters.AddWithValue("$end", (object?)recurrence.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$active", recurrence.IsActive ? 1 : 0);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task DeleteRecurrenceAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var meetings = connection.CreateCommand();
+        meetings.Transaction = (SqliteTransaction)transaction;
+        meetings.CommandText = "DELETE FROM meetings WHERE recurrence_series_id = $id;";
+        meetings.Parameters.AddWithValue("$id", id.ToString("D"));
+        await meetings.ExecuteNonQueryAsync(cancellationToken);
+
+        var series = connection.CreateCommand();
+        series.Transaction = (SqliteTransaction)transaction;
+        series.CommandText = "DELETE FROM recurrence_series WHERE id = $id;";
+        series.Parameters.AddWithValue("$id", id.ToString("D"));
+        await series.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
+    private static Meeting ReadMeeting(SqliteDataReader reader) => new()
+    {
+        Id = Guid.Parse(reader.GetString(0)),
+        MeetingAt = DateTimeOffset.Parse(reader.GetString(1), null, System.Globalization.DateTimeStyles.RoundtripKind),
+        Title = reader.GetString(2),
+        Source = reader.GetString(3),
+        Description = reader.GetString(4),
+        LeadMinutes = reader.GetInt32(5),
+        Cancelled = reader.GetInt32(6) != 0,
+        Completed = reader.GetInt32(7) != 0,
+        SnoozeUntil = reader.IsDBNull(8) ? null : DateTimeOffset.Parse(reader.GetString(8), null, System.Globalization.DateTimeStyles.RoundtripKind),
+        SnoozeCount = reader.GetInt32(9),
+        RecurrenceSeriesId = reader.IsDBNull(10) ? null : Guid.Parse(reader.GetString(10)),
+        OccurrenceDate = reader.IsDBNull(11) ? null : DateOnly.Parse(reader.GetString(11)),
+        IsRecurrenceException = reader.GetInt32(12) != 0
+    };
+
+    private static WeeklyRecurrence ReadRecurrence(SqliteDataReader reader) => new()
+    {
+        Id = Guid.Parse(reader.GetString(0)),
+        Title = reader.GetString(1),
+        Source = reader.GetString(2),
+        Description = reader.GetString(3),
+        LeadMinutes = reader.GetInt32(4),
+        DaysOfWeekMask = reader.GetInt32(5),
+        LocalTimeMinutes = reader.GetInt32(6),
+        TimeZoneId = reader.GetString(7),
+        StartDate = DateOnly.Parse(reader.GetString(8)),
+        EndDate = reader.IsDBNull(9) ? null : DateOnly.Parse(reader.GetString(9)),
+        IsActive = reader.GetInt32(10) != 0
+    };
+}

@@ -92,26 +92,51 @@
         <StackPanel Margin="42,30,42,38">
           <Grid Margin="0,0,0,20">
             <StackPanel><TextBlock Text="Будильники" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="Управляйте своим расписанием" FontSize="13" Foreground="{StaticResource DayBellMuted}" Margin="0,5,0,0" /></StackPanel>
-            <Button HorizontalAlignment="Right" VerticalAlignment="Center" Background="{StaticResource DayBellAccent}" Foreground="White" BorderThickness="0" Padding="18,11" Cursor="Hand">
-              <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Plus" Width="18" Height="18" Margin="0,0,8,0" /><TextBlock Text="Новый будильник" FontWeight="SemiBold" /></StackPanel>
-            </Button>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Button Background="{StaticResource DayBellCard}" Foreground="{StaticResource DayBellAccent}" BorderBrush="{StaticResource DayBellLine}" Padding="14,11" Margin="0,0,8,0" Cursor="Hand" Click="AddRecurrence_Click">
+                <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Repeat" Width="17" Height="17" Margin="0,0,7,0" /><TextBlock Text="Повторение" FontWeight="SemiBold" /></StackPanel>
+              </Button>
+              <Button Background="{StaticResource DayBellAccent}" Foreground="White" BorderThickness="0" Padding="18,11" Cursor="Hand" Click="AddAlarm_Click">
+                <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Plus" Width="18" Height="18" Margin="0,0,8,0" /><TextBlock Text="Новый будильник" FontWeight="SemiBold" /></StackPanel>
+              </Button>
+            </StackPanel>
           </Grid>
           <ItemsControl ItemsSource="{Binding Alarms}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Border Style="{StaticResource AlarmCard}">
                   <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="5" /><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="5" /><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Border Background="{Binding Accent}" CornerRadius="3" />
                     <TextBlock Grid.Column="1" Text="{Binding Time}" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" VerticalAlignment="Center" Margin="17,0,0,0" />
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0"><TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="{Binding Schedule}" FontSize="12" Foreground="{StaticResource DayBellMuted}" Margin="0,4,0,0" /></StackPanel>
-                    <CheckBox Grid.Column="3" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    <CheckBox Grid.Column="3" IsChecked="{Binding IsEnabled, Mode=OneWay}" Click="Enabled_Click" VerticalAlignment="Center" Margin="12,0,14,0" />
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button Content="Изменить" Padding="10,6" Margin="0,0,6,0" Click="EditAlarm_Click" />
+                      <Button Content="Удалить" Padding="10,6" Click="DeleteAlarm_Click" />
+                    </StackPanel>
                   </Grid>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Text="Это демонстрационные данные интерфейса. Управление будильниками и локальное хранение будут реализованы в следующем этапе." TextWrapping="Wrap" FontSize="11" Foreground="#92939E" Margin="2,6,0,0" />
+          <TextBlock Text="Будильники сохраняются локально на этом компьютере." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource DayBellMuted}" Margin="2,6,0,24" />
+          <Grid Margin="0,12,0,14">
+            <StackPanel><TextBlock Text="Повторения" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="Еженедельные серии будильников" FontSize="12" Foreground="{StaticResource DayBellMuted}" Margin="0,4,0,0" /></StackPanel>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Recurrences}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource AlarmCard}">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel><TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="{Binding Schedule}" FontSize="12" Foreground="{StaticResource DayBellMuted}" Margin="0,4,0,0" /></StackPanel>
+                    <Button Grid.Column="1" Content="Удалить серию" Padding="10,6" Tag="{Binding Id}" Click="DeleteRecurrence_Click" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </StackPanel>
     </ScrollViewer>

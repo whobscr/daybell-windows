@@ -8,16 +8,29 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Material Design 3 resource foundation and DayBell visual tokens.
 - [x] Desktop main-screen preview with restrained diagonal accent hero.
 - [x] Initial accent palette helper and unit tests.
-- [x] Windows CI build/test workflow.
-- [ ] Verify first CI run and refine any build issues.
+- [x] Windows GitHub Actions workflow for restore, Release build and tests.
+- [x] Initial Windows CI build and tests passed on the Phase 1 commit.
 
 ## Phase 2 — Alarm domain and local persistence
 
-- [ ] Alarm and recurrence domain model matching Android semantics.
-- [ ] SQLite schema and migrations.
-- [ ] CRUD, enable/disable, snooze and recurrence exceptions.
-- [ ] Durable local queue boundary (without PersonalHub transport yet).
-- [ ] Unit and persistence tests.
+- [x] Platform-independent meeting model with validation and per-meeting lead time.
+- [x] Weekly recurrence rules with captured time zone, inclusive end date and DST gap/overlap handling.
+- [x] Stable deterministic occurrence IDs compatible with Android's nameUUIDFromBytes convention.
+- [x] Recurrence materializer that preserves existing/overridden occurrences.
+- [x] SQLite schema v1 with indexed meeting and recurrence tables and a versioned initialization path.
+- [x] SQLite create/read/update/delete operations for meetings and recurrence series.
+- [x] Unit tests for domain rules and SQLite round trips.
+- [x] WPF startup initializes the local DB under LocalAppData/DayBell.
+- [x] Main screen loads actual stored meetings; demo fixtures have been removed.
+- [x] Create, edit, delete and enable/disable one-off meetings from the UI.
+- [x] Weekly recurrence creation and deletion UI.
+- [x] Weekly occurrences materialized for a rolling 90-day window.
+- [x] Editing, disabling or deleting a single recurrence occurrence persists an explicit exception.
+- [x] Recurrence series deletion removes its exceptions and generated future occurrences.
+- [x] Windows timezone IDs are converted to IANA IDs for Android/PersonalHub interoperability.
+- [x] Unique SQLite constraint prevents duplicate exceptions for one series/date.
+- [ ] Durable local mutation outbox and operation ordering for later PersonalHub sync.
+- [x] Windows CI passes on the latest recurrence UI and exception-test head (16 tests).
 
 ## Phase 3 — Windows alarm execution
 
