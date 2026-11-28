@@ -146,7 +146,10 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var meetingsSkipped = 0;
         foreach (var item in snapshot.Meetings)
         {
-            if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, cancellationToken))
+            var parentSeriesPending = item.Meeting.RecurrenceSeriesId is { } parentSeriesId &&
+                await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", parentSeriesId, cancellationToken);
+            if (parentSeriesPending ||
+                await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, cancellationToken))
             {
                 meetingsSkipped++;
                 continue;
