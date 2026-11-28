@@ -4,7 +4,7 @@ Native Windows desktop client for DayBell, designed to provide the same alarm, r
 
 ## Status
 
-The project is being implemented in phases. See [ROADMAP.md](docs/ROADMAP.md) for implemented versus planned functionality. To connect a Windows device, follow [the pairing guide](docs/WINDOWS_PAIRING.md).
+The project is being implemented in phases. See [ROADMAP.md](docs/ROADMAP.md) for implemented versus planned functionality. To connect a Windows device, follow [the pairing guide](docs/WINDOWS_PAIRING.md). Google Calendar account setup is documented in [Google Calendar connection](docs/GOOGLE_CALENDAR.md).
 
 ## Technology
 
@@ -27,4 +27,4 @@ dotnet test DayBell.sln --configuration Release
 
 ## Development
 
-Read [AGENTS.md](AGENTS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DAYBELL_SYNC.md](docs/DAYBELL_SYNC.md) before making architectural changes.
+Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DAYBELL_SYNC.md`, and `docs/ROADMAP.md` before making architectural changes.
