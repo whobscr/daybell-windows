@@ -57,11 +57,21 @@ public sealed class OutageCalendarExchange(
                 statesByMeeting.TryGetValue(mutation.AggregateId, out var state);
                 if (mutation.Operation == "delete")
                 {
-                    if (state is null) continue;
-                    var deleteResult = await DeleteEmergencyEventAsync(state, cancellationToken);
-                    if (deleteResult == "deleted") deleted++;
-                    else if (deleteResult == "conflict") conflicts++;
-                    else unchanged++;
+                    if (state is null)
+                    {
+                        var tombstoneResult = await PublishEmergencyDeleteAsync(
+                            mutation.AggregateId, mutation.MutationId, cancellationToken);
+                        if (tombstoneResult == "created") created++;
+                        else if (tombstoneResult == "conflict") conflicts++;
+                        else skipped++;
+                    }
+                    else
+                    {
+                        var deleteResult = await DeleteEmergencyEventAsync(state, cancellationToken);
+                        if (deleteResult == "deleted") deleted++;
+                        else if (deleteResult == "conflict") conflicts++;
+                        else unchanged++;
+                    }
                     continue;
                 }
 
@@ -124,6 +134,35 @@ public sealed class OutageCalendarExchange(
 
     public static string Marker(Guid meetingId, Guid mutationId) =>
         $"daybell://outage/meeting/{meetingId:D}/{mutationId:D}";
+
+    private async Task<string> PublishEmergencyDeleteAsync(
+        Guid meetingId,
+        Guid mutationId,
+        CancellationToken cancellationToken)
+    {
+        // Keep the last server-confirmed Calendar event intact while the delete is
+        // unconfirmed. A separate overlay communicates the pending deletion.
+        var confirmed = await provider.GetEventAsync(
+            calendarId, CalendarProjectionSync.StableEventId(meetingId), cancellationToken);
+        if (confirmed is null || confirmed.Marker != CalendarProjectionSync.Marker(meetingId))
+            return "skipped";
+
+        var marker = Marker(meetingId, mutationId);
+        var draft = new CalendarEventDraft(
+            StableEventId(meetingId),
+            marker,
+            $"⏳ [DayBell — удаление не подтверждено] {confirmed.Title}",
+            (string.IsNullOrWhiteSpace(confirmed.Description) ? "" : confirmed.Description + Environment.NewLine + Environment.NewLine) +
+            "⏳ DayBell: встреча удалена локально, но PersonalHub ещё не подтвердил удаление. Исходное событие оставлено без изменений.",
+            confirmed.StartsAt,
+            confirmed.EndsAt);
+        var created = await provider.CreateEventAsync(calendarId, draft, cancellationToken);
+        if (created.EventId != draft.EventId || created.Marker != marker)
+            throw new InvalidOperationException("Calendar provider returned an unexpected emergency deletion identity.");
+        await SaveStateAsync(meetingId, mutationId, created,
+            CalendarProjectionSync.Fingerprint(draft), "pending", null, cancellationToken);
+        return "created";
+    }
 
     private async Task<string> PublishEmergencyEventAsync(
         Guid meetingId,
