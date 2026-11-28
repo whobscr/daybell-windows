@@ -55,7 +55,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                     CHECK ((recurrence_series_id IS NULL) = (occurrence_date IS NULL))
                 );
                 CREATE INDEX ix_meetings_at ON meetings(meeting_at);
-                CREATE INDEX ix_meetings_series_date ON meetings(recurrence_series_id, occurrence_date);
+                CREATE UNIQUE INDEX ux_meetings_series_date ON meetings(recurrence_series_id, occurrence_date) WHERE recurrence_series_id IS NOT NULL;
                 CREATE TABLE recurrence_series (
                     id TEXT NOT NULL PRIMARY KEY,
                     title TEXT NOT NULL,
