@@ -7,6 +7,7 @@ namespace DayBell.Windows.Sync;
 public interface ICalendarEventProvider
 {
     Task<CalendarEventSnapshot?> GetEventAsync(string calendarId, string eventId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CalendarEventSnapshot>> ListEventsAsync(string calendarId, DateTimeOffset timeMin, DateTimeOffset timeMax, CancellationToken cancellationToken = default);
     Task<CalendarEventSnapshot> CreateEventAsync(string calendarId, CalendarEventDraft draft, CancellationToken cancellationToken = default);
     Task<CalendarEventSnapshot> UpdateEventAsync(string calendarId, CalendarEventSnapshot existing, CalendarEventDraft draft, CancellationToken cancellationToken = default);
     Task DeleteEventAsync(string calendarId, CalendarEventSnapshot existing, CancellationToken cancellationToken = default);
