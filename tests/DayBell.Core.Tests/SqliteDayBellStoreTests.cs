@@ -33,7 +33,7 @@ public sealed class SqliteDayBellStoreTests
             Assert.Equal(meeting.MeetingAt.ToUniversalTime(), loaded.MeetingAt.ToUniversalTime());
             Assert.Equal(meeting.Title, loaded.Title);
             Assert.Equal(meeting.SnoozeUntil, loaded.SnoozeUntil);
-            Assert.Equal(1, (await store.GetMeetingsAsync()).Count);
+            Assert.Single(await store.GetMeetingsAsync());
 
             await store.SaveMeetingAsync(meeting with { Title = "Updated", Completed = true });
             Assert.Equal("Updated", (await store.GetMeetingAsync(meeting.Id))!.Title);
