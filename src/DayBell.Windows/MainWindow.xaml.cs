@@ -208,9 +208,7 @@ public partial class MainWindow : Window
 
     private async Task<CalendarProjectionResult> SyncCalendarProjectionAsync(bool force = false)
     {
-        if (!await _calendarProjectionGate.WaitAsync(0))
-            return new CalendarProjectionResult(0, 0, 0, 0, 0);
-
+        await _calendarProjectionGate.WaitAsync();
         try
         {
             var settings = await _googleCalendarSettingsStore.LoadAsync();
