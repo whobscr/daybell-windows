@@ -27,8 +27,9 @@ dotnet test DayBell.sln --configuration Release
 
 ## Windows installation
 
-DayBell is distributed as a single self-contained Windows x64 installer, `DayBell-Setup.exe`. Run it to install DayBell, create a Start menu entry and (optionally) a desktop shortcut. Download the latest `DayBell-Setup.exe` from [GitHub Releases](https://github.com/whobscr/daybell-windows/releases). See [the release guide](docs/RELEASE.md) for versioning and updates, [the operations guide](docs/OPERATIONS.md) for troubleshooting and data handling, and [the Ansible handoff](ansible/README.md) for managed Windows deployment.
+DayBell is distributed as a single self-contained Windows x64 installer, `DayBell-Setup.exe`. Run it to install DayBell, create a Start menu entry and (optionally) a desktop shortcut. Download the latest `DayBell-Setup.exe` from [GitHub Releases](https://github.com/whobscr/daybell-windows/releases). See [the release guide](docs/RELEASE.md) for versioning and updates and [the operations guide](docs/OPERATIONS.md) for troubleshooting and data handling.
 
 ## Development
 
 Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DAYBELL_SYNC.md`, and `docs/ROADMAP.md` before making architectural changes.
+```
