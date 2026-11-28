@@ -166,6 +166,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             if (parentSeriesPending ||
                 await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, cancellationToken))
             {
+                // Preserve local edits, but retain the canonical revision as their update baseline.
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, item.Revision, item.DeletedAt, cancellationToken);
                 meetingsSkipped++;
                 continue;
             }
@@ -186,6 +188,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, cancellationToken) ||
                 (item.DeletedAt is not null && await HasPendingSeriesMeetingsAsync(connection, (SqliteTransaction)transaction, item.Series.Id, cancellationToken)))
             {
+                // Preserve local edits, but retain the canonical revision as their update baseline.
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, item.Revision, item.DeletedAt, cancellationToken);
                 seriesSkipped++;
                 continue;
             }
