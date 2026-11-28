@@ -152,6 +152,10 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 stoppedByNetworkFailure = true;
                 break;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException)
             {
                 await store.RecordMutationFailureAsync(next.MutationId, exception.Message, cancellationToken);
