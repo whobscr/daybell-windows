@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using DayBell.Core.Meetings;
 using DayBell.Core.Persistence;
 using DayBell.Core.Recurrence;
@@ -104,6 +105,17 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                     ON mutation_outbox(aggregate_type, aggregate_id, sequence);
                 PRAGMA user_version = 2;
                 """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 1;
+        }
+
+        if (version == 1)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = "CREATE TABLE mutation_outbox (sequence INTEGER PRIMARY KEY AUTOINCREMENT, mutation_id TEXT NOT NULL UNIQUE, aggregate_type TEXT NOT NULL, aggregate_id TEXT NOT NULL, operation TEXT NOT NULL, payload_json TEXT NOT NULL, expected_revision INTEGER NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, attempt_count INTEGER NOT NULL DEFAULT 0, last_error TEXT NULL); CREATE INDEX ix_mutation_outbox_status_sequence ON mutation_outbox(status, sequence); PRAGMA user_version = 2;";
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
