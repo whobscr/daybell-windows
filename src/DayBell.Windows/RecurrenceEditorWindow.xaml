@@ -1,0 +1,56 @@
+<Window x:Class="DayBell.Windows.RecurrenceEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Повторяющийся будильник" Width="500" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="{StaticResource DayBellSurface}" FontFamily="Segoe UI Variable, Segoe UI">
+  <Border Background="{StaticResource DayBellCard}" CornerRadius="20" Padding="28" Margin="14">
+    <StackPanel>
+      <TextBlock Text="Новое повторение" FontSize="23" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" />
+      <TextBlock Text="Будильник будет создаваться в выбранные дни недели." FontSize="12" Foreground="{StaticResource DayBellMuted}" Margin="0,5,0,20" />
+      <TextBlock Text="Название" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+      <TextBox x:Name="TitleInput" Margin="0,6,0,14" Padding="10" />
+      <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+      <UniformGrid Columns="7" Margin="0,8,0,16">
+        <CheckBox x:Name="Monday" Content="Пн" HorizontalAlignment="Center" />
+        <CheckBox x:Name="Tuesday" Content="Вт" HorizontalAlignment="Center" />
+        <CheckBox x:Name="Wednesday" Content="Ср" HorizontalAlignment="Center" />
+        <CheckBox x:Name="Thursday" Content="Чт" HorizontalAlignment="Center" />
+        <CheckBox x:Name="Friday" Content="Пт" HorizontalAlignment="Center" />
+        <CheckBox x:Name="Saturday" Content="Сб" HorizontalAlignment="Center" />
+        <CheckBox x:Name="Sunday" Content="Вс" HorizontalAlignment="Center" />
+      </UniformGrid>
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="120" /></Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Начать с" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+          <DatePicker x:Name="StartDateInput" Margin="0,6,12,14" Padding="7" />
+        </StackPanel>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="Время" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+          <TextBox x:Name="TimeInput" Margin="0,6,0,14" Padding="10" Text="08:00" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Text="Дата окончания (необязательно)" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+      <DatePicker x:Name="EndDateInput" Margin="0,6,0,14" Padding="7" />
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Источник / категория" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+          <TextBox x:Name="SourceInput" Margin="0,6,10,14" Padding="10" />
+        </StackPanel>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="Предупредить за (мин)" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+          <TextBox x:Name="LeadInput" Margin="0,6,0,14" Padding="10" Text="5" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Text="Описание" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+      <TextBox x:Name="DescriptionInput" Margin="0,6,0,18" Padding="10" Height="58" AcceptsReturn="True" TextWrapping="Wrap" />
+      <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Отмена" Padding="16,9" Margin="0,0,8,0" Click="Cancel_Click" />
+        <Button Content="Сохранить" Padding="18,9" Background="{StaticResource DayBellAccent}" Foreground="White" BorderThickness="0" Click="Save_Click" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

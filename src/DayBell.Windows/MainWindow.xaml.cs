@@ -1,12 +1,157 @@
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using DayBell.Core.Meetings;
+using DayBell.Core.Recurrence;
+using DayBell.Windows.Persistence;
+using DayBell.Windows.Runtime;
 
 namespace DayBell.Windows;
 
 public partial class MainWindow : Window
 {
+    private readonly MainWindowViewModel _viewModel;
+    private readonly AlarmRuntime _alarmRuntime = new(new WindowsAlarmScheduler());
+    private readonly DispatcherTimer _reconcileTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private bool _isFiring;
+
     public MainWindow()
     {
         InitializeComponent();
-        DataContext = new MainWindowViewModel();
+        var dataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DayBell");
+        var store = new SqliteDayBellStore(Path.Combine(dataDirectory, "daybell.db"));
+        _viewModel = new MainWindowViewModel(store);
+        DataContext = _viewModel;
+        Loaded += MainWindow_Loaded;
+        _reconcileTimer.Tick += async (_, _) => await ReconcileScheduleAsync();
+        _reconcileTimer.Start();
+        Closed += (_, _) => _reconcileTimer.Stop();
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _viewModel.LoadAsync();
+            await ReconcileScheduleAsync();
+            var args = Environment.GetCommandLineArgs();
+            var fireIndex = Array.FindIndex(args, x => string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
+            if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
+                Guid.TryParse(args[fireIndex + 1], out var meetingId))
+                await FireAsync(meetingId);
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
+                "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task ReconcileScheduleAsync()
+    {
+        try { await _alarmRuntime.ReconcileAsync(_viewModel.GetAllMeetings()); }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"Alarm schedule reconciliation failed: {exception}");
+        }
+    }
+
+    private async Task FireAsync(Guid meetingId)
+    {
+        if (_isFiring) return;
+        var meeting = await _viewModel.GetMeetingAsync(meetingId);
+        if (meeting is null || !_alarmRuntime.IsDue(meeting, DateTimeOffset.Now)) return;
+
+        _isFiring = true;
+        try
+        {
+            var dialog = new AlarmDialog(meeting) { Owner = this };
+            dialog.ShowDialog();
+            var updated = dialog.Result switch
+            {
+                AlarmDialogResult.Snooze => meeting with
+                {
+                    SnoozeUntil = DateTimeOffset.Now.AddMinutes(5),
+                    SnoozeCount = meeting.SnoozeCount + 1,
+                    IsRecurrenceException = meeting.RecurrenceSeriesId is not null
+                },
+                AlarmDialogResult.Dismiss => meeting with
+                {
+                    Completed = true,
+                    SnoozeUntil = null,
+                    IsRecurrenceException = meeting.RecurrenceSeriesId is not null
+                },
+                _ => meeting
+            };
+            if (dialog.Result != AlarmDialogResult.None)
+                await _viewModel.SaveAsync(updated);
+            await ReconcileScheduleAsync();
+        }
+        finally { _isFiring = false; }
+    }
+
+    private async void AddAlarm_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new AlarmEditorWindow { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Result is not null)
+            await RunSafelyAsync(() => _viewModel.SaveAsync(dialog.Result));
+    }
+
+    private async void EditAlarm_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
+        var current = await _viewModel.GetMeetingAsync(item.Id);
+        if (current is null) return;
+        var dialog = new AlarmEditorWindow(current) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Result is not null)
+            await RunSafelyAsync(() => _viewModel.SaveAsync(dialog.Result));
+    }
+
+    private async void AddRecurrence_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new RecurrenceEditorWindow { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Result is not null)
+            await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.Result));
+    }
+
+    private async void DeleteRecurrence_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: Guid id }) return;
+        var answer = MessageBox.Show(this, "Удалить серию и её исключения? Будущие повторения исчезнут.",
+            "Удаление повторения", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes)
+            await RunSafelyAsync(() => _viewModel.DeleteRecurrenceAsync(id));
+    }
+
+    private async void DeleteAlarm_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
+        var answer = MessageBox.Show(this, $"Удалить будильник «{item.Title}»?",
+            "Удаление будильника", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes)
+            await RunSafelyAsync(() => _viewModel.DeleteAsync(item.Id));
+    }
+
+    private async void Enabled_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: AlarmListItem item } checkBox) return;
+        await RunSafelyAsync(() => _viewModel.SetEnabledAsync(item.Id, checkBox.IsChecked == true));
+    }
+
+    private async Task RunSafelyAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            await ReconcileScheduleAsync();
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this, exception.Message, "Не удалось сохранить изменения",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }
