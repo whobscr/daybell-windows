@@ -101,7 +101,7 @@
               <DataTemplate>
                 <Border Style="{StaticResource AlarmCard}">
                   <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="5" /><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="5" /><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Border Background="{Binding Accent}" CornerRadius="3" />
                     <TextBlock Grid.Column="1" Text="{Binding Time}" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" VerticalAlignment="Center" Margin="17,0,0,0" />
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0"><TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="{Binding Schedule}" FontSize="12" Foreground="{StaticResource DayBellMuted}" Margin="0,4,0,0" /></StackPanel>
