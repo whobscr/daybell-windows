@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using DayBell.Core.Meetings;
 using DayBell.Core.Persistence;
 using DayBell.Core.Recurrence;
@@ -27,7 +28,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 1)
+        if (version > 2)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -76,7 +77,39 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            version = 1;
         }
+
+        if (version == 1)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                CREATE TABLE mutation_outbox (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    mutation_id TEXT NOT NULL UNIQUE,
+                    aggregate_type TEXT NOT NULL,
+                    aggregate_id TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    expected_revision INTEGER NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at TEXT NOT NULL,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT NULL
+                );
+                CREATE INDEX ix_mutation_outbox_status_sequence
+                    ON mutation_outbox(status, sequence);
+                CREATE INDEX ix_mutation_outbox_aggregate_sequence
+                    ON mutation_outbox(aggregate_type, aggregate_id, sequence);
+                PRAGMA user_version = 2;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 2;
+        }
+
     }
 
     public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken = default)
@@ -104,7 +137,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     {
         meeting.Validate();
         await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
             INSERT INTO meetings VALUES (
                 $id,$at,$title,$source,$description,$lead,$cancelled,$completed,$snooze,
@@ -131,15 +166,21 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$date", (object?)meeting.OccurrenceDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$exception", meeting.IsRecurrenceException ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "meeting", meeting.Id, "upsert", JsonSerializer.Serialize(meeting), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task DeleteMeetingAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = "DELETE FROM meetings WHERE id = $id;";
         command.Parameters.AddWithValue("$id", id.ToString("D"));
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "meeting", id, "delete", JsonSerializer.Serialize(new { id }), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<WeeklyRecurrence>> GetRecurrencesAsync(CancellationToken cancellationToken = default)
@@ -167,7 +208,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     {
         recurrence.Validate();
         await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
             INSERT INTO recurrence_series VALUES (
                 $id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active
@@ -190,6 +233,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$end", (object?)recurrence.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", recurrence.IsActive ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "series", recurrence.Id, "upsert", JsonSerializer.Serialize(recurrence), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task DeleteRecurrenceAsync(Guid id, CancellationToken cancellationToken = default)
@@ -207,7 +252,55 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         series.CommandText = "DELETE FROM recurrence_series WHERE id = $id;";
         series.Parameters.AddWithValue("$id", id.ToString("D"));
         await series.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "series", id, "delete", JsonSerializer.Serialize(new { id }), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<OutboxMutation>> GetPendingMutationsAsync(int limit = 100, CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT sequence, mutation_id, aggregate_type, aggregate_id, operation, payload_json, expected_revision, status, created_at, attempt_count, last_error FROM mutation_outbox WHERE status IN ('pending','retry','attempted') ORDER BY sequence LIMIT $limit;";
+        command.Parameters.AddWithValue("$limit", limit);
+        var result = new List<OutboxMutation>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add(new OutboxMutation(reader.GetInt64(0), Guid.Parse(reader.GetString(1)), reader.GetString(2), Guid.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetInt32(6), reader.GetString(7), DateTimeOffset.Parse(reader.GetString(8)), reader.GetInt32(9), reader.IsDBNull(10) ? null : reader.GetString(10)));
+        return result;
+    }
+
+    public Task MarkMutationAttemptedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='attempted', attempt_count=attempt_count+1, last_error=NULL WHERE mutation_id=$id;", null, cancellationToken);
+
+    public Task MarkMutationCommittedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='committed', last_error=NULL WHERE mutation_id=$id;", null, cancellationToken);
+
+    public Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='retry', last_error=$error WHERE mutation_id=$id;", error, cancellationToken);
+
+    private async Task UpdateOutboxAsync(Guid mutationId, string sql, string? error, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        if (error is not null) command.Parameters.AddWithValue("$error", error);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private async Task EnqueueAsync(SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, string operation, string payload, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "INSERT INTO mutation_outbox (mutation_id, aggregate_type, aggregate_id, operation, payload_json, status, created_at) VALUES ($mutation,$type,$id,$operation,$payload,'pending',$created);";
+        command.Parameters.AddWithValue("$mutation", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        command.Parameters.AddWithValue("$operation", operation);
+        command.Parameters.AddWithValue("$payload", payload);
+        command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
