@@ -88,5 +88,5 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 - [x] Choose a self-contained Windows x64 publish and build a single per-user Inno Setup installer with Start menu and optional desktop shortcuts.
 - [x] Centralized application version metadata, version-tagged GitHub Release workflow and optional Authenticode signing through protected repository secrets.
-- [ ] Operational docs and Ansible integration handoff.
+- [x] Operational docs and Ansible integration handoff (operations guide plus version-pinned Windows deployment playbook).
 - [ ] End-to-end acceptance across Android, Windows and PersonalHub.
