@@ -46,6 +46,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
         var serverCursor = ready.RootElement.GetProperty("acknowledged_sequence").GetInt64();
         var awaitingSnapshot = previousState is null ||
             !string.Equals(previousState.UserId, userId, StringComparison.Ordinal) ||
+            !string.Equals(previousState.CredentialFingerprint, fingerprint, StringComparison.Ordinal) ||
             serverCursor > previousState.LastSequence;
         if (awaitingSnapshot)
             await SendAsync(socket, new { type = "snapshot", channel = "user:" + userId }, cancellationToken);
