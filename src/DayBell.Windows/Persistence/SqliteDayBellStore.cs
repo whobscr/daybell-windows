@@ -764,6 +764,151 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         return result;
     }
 
+    public async Task<IReadOnlyList<OutboxMutation>> GetConflictedMutationsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT sequence, mutation_id, aggregate_type, aggregate_id, operation, payload_json, expected_revision, status, created_at, attempt_count, COALESCE(conflict_detail,last_error) FROM mutation_outbox WHERE status='conflict' ORDER BY sequence;";
+        var result = new List<OutboxMutation>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add(new OutboxMutation(reader.GetInt64(0), Guid.Parse(reader.GetString(1)), reader.GetString(2), Guid.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetInt32(6), reader.GetString(7), DateTimeOffset.Parse(reader.GetString(8)), reader.GetInt32(9), reader.IsDBNull(10) ? null : reader.GetString(10)));
+        return result;
+    }
+
+    public async Task ResolveConflictKeepLocalAsync(Guid mutationId, DayBellServerSnapshot latestServerState, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(latestServerState);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var conflict = await ReadConflictAggregateAsync(connection, (SqliteTransaction)transaction, mutationId, cancellationToken);
+        var latest = await ReadLatestAggregateMutationAsync(connection, (SqliteTransaction)transaction, conflict.AggregateType, conflict.AggregateId, cancellationToken);
+        var revision = FindServerRevision(latestServerState, conflict.AggregateType, conflict.AggregateId);
+        if (revision.Deleted)
+            throw new InvalidOperationException("PersonalHub has deleted this item. Keeping the local version is not safe until the deleted item is explicitly recreated.");
+
+        var supersede = connection.CreateCommand();
+        supersede.Transaction = (SqliteTransaction)transaction;
+        supersede.CommandText = "UPDATE mutation_outbox SET status='superseded', last_error=NULL WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('conflict','pending','retry','attempted');";
+        supersede.Parameters.AddWithValue("$type", conflict.AggregateType);
+        supersede.Parameters.AddWithValue("$id", conflict.AggregateId.ToString("D"));
+        await supersede.ExecuteNonQueryAsync(cancellationToken);
+
+        // A delete of an object that is already absent on the server is a no-op.
+        if (latest.Operation != "delete" || revision.Revision is not null)
+        {
+            var enqueue = connection.CreateCommand();
+            enqueue.Transaction = (SqliteTransaction)transaction;
+            enqueue.CommandText = "INSERT INTO mutation_outbox(mutation_id,aggregate_type,aggregate_id,operation,payload_json,expected_revision,status,created_at,attempt_count) VALUES($mutation,$type,$id,$operation,$payload,$revision,'pending',$created,0);";
+            enqueue.Parameters.AddWithValue("$mutation", Guid.NewGuid().ToString("D"));
+            enqueue.Parameters.AddWithValue("$type", conflict.AggregateType);
+            enqueue.Parameters.AddWithValue("$id", conflict.AggregateId.ToString("D"));
+            enqueue.Parameters.AddWithValue("$operation", latest.Operation);
+            enqueue.Parameters.AddWithValue("$payload", latest.PayloadJson);
+            enqueue.Parameters.AddWithValue("$revision", (object?)revision.Revision ?? DBNull.Value);
+            enqueue.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O"));
+            await enqueue.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (revision.Revision is { } serverRevision)
+            await SaveServerStateAsync(connection, (SqliteTransaction)transaction, conflict.AggregateType, conflict.AggregateId, serverRevision, null, cancellationToken);
+        else
+            await DeleteServerStateAsync(connection, (SqliteTransaction)transaction, conflict.AggregateType, conflict.AggregateId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task ResolveConflictKeepServerAsync(Guid mutationId, DayBellServerSnapshot latestServerState, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(latestServerState);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var conflict = await ReadConflictAggregateAsync(connection, (SqliteTransaction)transaction, mutationId, cancellationToken);
+
+        var supersede = connection.CreateCommand();
+        supersede.Transaction = (SqliteTransaction)transaction;
+        supersede.CommandText = "UPDATE mutation_outbox SET status='superseded', last_error=NULL WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('conflict','pending','retry','attempted');";
+        supersede.Parameters.AddWithValue("$type", conflict.AggregateType);
+        supersede.Parameters.AddWithValue("$id", conflict.AggregateId.ToString("D"));
+        await supersede.ExecuteNonQueryAsync(cancellationToken);
+
+        if (conflict.AggregateType == "meeting")
+        {
+            var item = latestServerState.Meetings.FirstOrDefault(x => x.Meeting.Id == conflict.AggregateId);
+            if (item is null || item.DeletedAt is not null)
+                await DeleteServerMeetingAsync(connection, (SqliteTransaction)transaction, conflict.AggregateId, cancellationToken);
+            else
+                await UpsertServerMeetingAsync(connection, (SqliteTransaction)transaction, item.Meeting, cancellationToken);
+            if (item is not null)
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "meeting", conflict.AggregateId, item.Revision, item.DeletedAt, cancellationToken);
+            else
+                await DeleteServerStateAsync(connection, (SqliteTransaction)transaction, "meeting", conflict.AggregateId, cancellationToken);
+        }
+        else if (conflict.AggregateType == "series")
+        {
+            var item = latestServerState.RecurrenceSeries.FirstOrDefault(x => x.Series.Id == conflict.AggregateId);
+            if (item is null || item.DeletedAt is not null)
+            {
+                var children = connection.CreateCommand();
+                children.Transaction = (SqliteTransaction)transaction;
+                children.CommandText = "UPDATE mutation_outbox SET status='superseded', last_error=NULL WHERE aggregate_type='meeting' AND aggregate_id IN (SELECT id FROM meetings WHERE recurrence_series_id=$series) AND status IN ('conflict','pending','retry','attempted');";
+                children.Parameters.AddWithValue("$series", conflict.AggregateId.ToString("D"));
+                await children.ExecuteNonQueryAsync(cancellationToken);
+                await DeleteServerSeriesAsync(connection, (SqliteTransaction)transaction, conflict.AggregateId, cancellationToken);
+            }
+            else
+                await UpsertServerSeriesAsync(connection, (SqliteTransaction)transaction, item.Series, cancellationToken);
+            if (item is not null)
+                await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "series", conflict.AggregateId, item.Revision, item.DeletedAt, cancellationToken);
+            else
+                await DeleteServerStateAsync(connection, (SqliteTransaction)transaction, "series", conflict.AggregateId, cancellationToken);
+        }
+        else throw new InvalidOperationException($"Unsupported conflict aggregate type: {conflict.AggregateType}");
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task<(string AggregateType, Guid AggregateId)> ReadConflictAggregateAsync(
+        SqliteConnection connection, SqliteTransaction transaction, Guid mutationId, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT aggregate_type,aggregate_id FROM mutation_outbox WHERE mutation_id=$id AND status='conflict';";
+        command.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException("This conflict is no longer active. Refresh the conflict list.");
+        return (reader.GetString(0), Guid.Parse(reader.GetString(1)));
+    }
+
+    private static async Task<(string Operation, string PayloadJson)> ReadLatestAggregateMutationAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT operation,payload_json FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('conflict','pending','retry','attempted') ORDER BY sequence DESC LIMIT 1;";
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException("No local mutation remains for this conflict.");
+        return (reader.GetString(0), reader.GetString(1));
+    }
+
+    private static (int? Revision, bool Deleted) FindServerRevision(DayBellServerSnapshot snapshot, string type, Guid id)
+    {
+        if (type == "meeting")
+        {
+            var item = snapshot.Meetings.FirstOrDefault(x => x.Meeting.Id == id);
+            return item is null ? (null, false) : (item.Revision, item.DeletedAt is not null);
+        }
+        if (type == "series")
+        {
+            var item = snapshot.RecurrenceSeries.FirstOrDefault(x => x.Series.Id == id);
+            return item is null ? (null, false) : (item.Revision, item.DeletedAt is not null);
+        }
+        throw new InvalidOperationException($"Unsupported conflict aggregate type: {type}");
+    }
+
     public async Task<int?> GetServerRevisionAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
