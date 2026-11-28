@@ -157,10 +157,11 @@ public partial class MainWindow : Window
             var credentialsPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "DayBell", "personalhub.credentials");
-            var credentials = await new PersonalHubCredentialStore(credentialsPath).LoadAsync();
+            var credentialStore = new PersonalHubCredentialStore(credentialsPath);
+            var credentials = await credentialStore.LoadFreshAsync();
             if (credentials is null) return;
 
-            using var client = new PersonalHubClient(credentials);
+            using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
             var result = await new PersonalHubOutboxSync(_store, client).SyncAsync();
             if (result.Conflicts > 0)
                 System.Diagnostics.Debug.WriteLine($"PersonalHub sync paused on {result.Conflicts} conflict(s).");
