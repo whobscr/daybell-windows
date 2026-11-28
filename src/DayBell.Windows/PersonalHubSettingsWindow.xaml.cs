@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using DayBell.Core.Persistence;
 using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
@@ -9,9 +10,13 @@ public partial class PersonalHubSettingsWindow : Window
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "DayBell", "personalhub.credentials"));
+    private readonly IDayBellStore _store;
+    private readonly Func<Task> _onSnapshotApplied;
 
-    public PersonalHubSettingsWindow()
+    public PersonalHubSettingsWindow(IDayBellStore store, Func<Task> onSnapshotApplied)
     {
+        _store = store;
+        _onSnapshotApplied = onSnapshotApplied;
         InitializeComponent();
         Loaded += async (_, _) =>
         {
@@ -59,11 +64,12 @@ public partial class PersonalHubSettingsWindow : Window
             StatusText.Text = "Загружаем серверный снимок…";
             using var client = new PersonalHubClient(ReadCredentials());
             var snapshot = await client.GetSnapshotAsync();
-            var deletedMeetings = snapshot.Meetings.Count(x => x.DeletedAt is not null);
-            var deletedSeries = snapshot.RecurrenceSeries.Count(x => x.DeletedAt is not null);
-            StatusText.Text = $"Снимок получен: {snapshot.Meetings.Count} встреч " +
-                $"(удалённых: {deletedMeetings}), {snapshot.RecurrenceSeries.Count} серий " +
-                $"(удалённых: {deletedSeries}). Локальная база не изменялась.";
+            await _store.InitializeAsync();
+            var result = await _store.ApplyServerSnapshotAsync(snapshot.ToDomainSnapshot());
+            await _onSnapshotApplied();
+            StatusText.Text = $"Синхронизация снимка завершена. Встреч применено: {result.MeetingsApplied}, " +
+                $"пропущено из-за локальных изменений: {result.MeetingsSkippedWithPendingMutations}. " +
+                $"Серий применено: {result.SeriesApplied}, пропущено: {result.SeriesSkippedWithPendingMutations}.";
         }
         catch (Exception exception)
         {
