@@ -8,6 +8,7 @@ using DayBell.Core.Recurrence;
 using DayBell.Windows.Persistence;
 using DayBell.Windows.Runtime;
 using DayBell.Windows.Sync;
+using Forms = System.Windows.Forms;
 
 namespace DayBell.Windows;
 
@@ -17,8 +18,10 @@ public partial class MainWindow : Window
     private readonly SqliteDayBellStore _store;
     private readonly AlarmRuntime _alarmRuntime = new(new WindowsAlarmScheduler());
     private readonly DispatcherTimer _reconcileTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly Forms.NotifyIcon _trayIcon;
     private bool _isFiring;
     private bool _isSyncing;
+    private bool _allowClose;
     private CancellationTokenSource? _realtimeSyncCancellation;
 
     public MainWindow()
@@ -30,6 +33,21 @@ public partial class MainWindow : Window
         _store = new SqliteDayBellStore(Path.Combine(dataDirectory, "daybell.db"));
         _viewModel = new MainWindowViewModel(_store);
         DataContext = _viewModel;
+
+        _trayIcon = CreateTrayIcon();
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized)
+                HideToTray();
+        };
+        Closing += (_, e) =>
+        {
+            if (!_allowClose)
+            {
+                e.Cancel = true;
+                HideToTray();
+            }
+        };
         Loaded += MainWindow_Loaded;
         _reconcileTimer.Tick += async (_, _) =>
         {
@@ -41,7 +59,78 @@ public partial class MainWindow : Window
         {
             _reconcileTimer.Stop();
             _realtimeSyncCancellation?.Cancel();
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
         };
+    }
+
+    private Forms.NotifyIcon CreateTrayIcon()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        var openItem = new Forms.ToolStripMenuItem("Открыть DayBell");
+        openItem.Click += (_, _) => ShowFromTray();
+        var startupItem = new Forms.ToolStripMenuItem("Запускать вместе с Windows")
+        {
+            CheckOnClick = true
+        };
+        startupItem.Checked = WindowsStartupRegistration.IsEnabled();
+        startupItem.CheckedChanged += (_, _) =>
+        {
+            try { WindowsStartupRegistration.SetEnabled(startupItem.Checked); }
+            catch (Exception exception)
+            {
+                startupItem.Checked = WindowsStartupRegistration.IsEnabled();
+                MessageBox.Show(this, exception.Message, "Автозапуск", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        };
+        var exitItem = new Forms.ToolStripMenuItem("Выход");
+        exitItem.Click += (_, _) =>
+        {
+            _allowClose = true;
+            Close();
+            Application.Current.Shutdown();
+        };
+        menu.Items.Add(openItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(startupItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(exitItem);
+
+        var icon = new Forms.NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Application,
+            Text = "DayBell — будильники",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        icon.DoubleClick += (_, _) => ShowFromTray();
+        return icon;
+    }
+
+    private void HideToTray()
+    {
+        Hide();
+        _trayIcon.Visible = true;
+    }
+
+    private void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+    }
+
+    public async Task ActivateFromIpcAsync(string payload)
+    {
+        ShowFromTray();
+        var args = App.ParseActivationArguments(payload);
+        var fireIndex = Array.FindIndex(args, x => string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
+        if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
+            Guid.TryParse(args[fireIndex + 1], out var meetingId))
+            await FireAsync(meetingId);
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -56,8 +145,7 @@ public partial class MainWindow : Window
             _ = RunRealtimeSyncLoopAsync(_realtimeSyncCancellation.Token);
             var args = Environment.GetCommandLineArgs();
             var fireIndex = Array.FindIndex(args, x => string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
-            if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
-                Guid.TryParse(args[fireIndex + 1], out var meetingId))
+            if (fireIndex >= 0 && fireIndex + 1 < args.Length && Guid.TryParse(args[fireIndex + 1], out var meetingId))
                 await FireAsync(meetingId);
             else
                 await FireNextMissedAlarmAsync();
@@ -86,7 +174,6 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            // A failed bootstrap must not prevent local alarms or offline editing.
             System.Diagnostics.Debug.WriteLine($"PersonalHub initial snapshot unavailable: {exception.Message}");
         }
     }
@@ -153,7 +240,6 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            // Local alarm and editing flows must remain available when sync fails.
             System.Diagnostics.Debug.WriteLine($"PersonalHub outbox sync failed: {exception}");
         }
         finally { _isSyncing = false; }

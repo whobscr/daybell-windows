@@ -37,7 +37,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Conflict persistence and aggregate queue pause on HTTP 409; explicit conflict resolution UI remains pending.
 - [x] Windows CI passes on the latest recurrence UI and exception-test head (16 tests).
 
-## Phase 3 — Windows alarm execution
+## Phase 3 — Windows alarm execution and desktop lifecycle
 
 - [x] Schedule the next alarm through Windows Task Scheduler (interactive user session).
 - [x] Replace the previous scheduled task whenever local alarm state changes.
@@ -47,7 +47,9 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Launch the app with a stable meeting ID and revalidate the due item against SQLite.
 - [x] Show a topmost alarm dialog with repeating system alert sound, five-minute snooze and dismiss.
 - [x] Persist snooze and completion state, including recurrence occurrence exceptions.
-- [ ] Tray behavior, single-instance IPC and startup registration.
+- [x] Minimize-to-tray behavior with Open and Exit actions.
+- [x] Single-instance mutex and named-pipe activation forwarding, including alarm launch arguments.
+- [x] Optional per-user Windows startup registration, controlled from the tray menu.
 - [ ] Validate restart, sleep/wake, logged-out and missed-alarm scenarios on physical Windows.
 
 ## Phase 4 — PersonalHub integration
