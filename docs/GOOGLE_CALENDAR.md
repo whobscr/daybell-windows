@@ -56,4 +56,4 @@ Accepted events are saved as local meetings (with the DayBell default five-minut
 
 ## Current scope
 
-This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync, background scheduling and outage-only emergency exchange. Provider-specific validation and broader failure-path coverage remain tracked separately in [ROADMAP.md](ROADMAP.md).
+This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync, background scheduling and outage-only emergency exchange. Provider-specific validation tests cover invalid import windows, missing ETag safety guards for update/delete, and invalid provider construction. Google API precondition failures (HTTP 412) are translated into projection conflicts; delete of an already-missing event (HTTP 404) is treated as idempotent.
