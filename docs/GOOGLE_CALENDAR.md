@@ -56,4 +56,4 @@ Accepted events are saved as local meetings (with the DayBell default five-minut
 
 ## Current scope
 
-This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync and background scheduling. Outage-only emergency exchange, recovery/fingerprint verification and provider failure-path coverage remain tracked separately in [ROADMAP.md](ROADMAP.md).
+This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync, background scheduling and outage-only emergency exchange. Recovery/fingerprint verification and provider failure-path coverage remain tracked separately in [ROADMAP.md](ROADMAP.md).
