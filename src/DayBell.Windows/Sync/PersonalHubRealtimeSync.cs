@@ -25,16 +25,13 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
             Scheme = httpUri.Scheme == Uri.UriSchemeHttps ? "wss" : "ws",
             Path = httpUri.AbsolutePath.TrimEnd('/') + "/v1/realtime/ws"
         };
-        var localState = await store.GetRealtimeSyncStateAsync("", cancellationToken);
-        var initialMode = localState is null ? "snapshot" : "replay";
-
         await socket.ConnectAsync(builder.Uri, cancellationToken);
         await SendAsync(socket, new
         {
             type = "auth",
             protocol_version = 1,
             access_token = credentials.AccessToken,
-            sync_mode = initialMode
+            sync_mode = "snapshot"
         }, cancellationToken);
 
         using var ready = await ReceiveJsonAsync(socket, cancellationToken);
@@ -44,11 +41,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
             ?? throw new InvalidOperationException("PersonalHub ready frame has no user ID.");
         var serverCursor = ready.RootElement.GetProperty("acknowledged_sequence").GetInt64();
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint + "|" + userId)));
-        localState = await store.GetRealtimeSyncStateAsync(userId, cancellationToken);
-
-        var requestSnapshot = localState is null || serverCursor > localState.LastSequence;
-        if (requestSnapshot)
-            await SendAsync(socket, new { type = "snapshot", channel = "user:" + userId }, cancellationToken);
+        await SendAsync(socket, new { type = "snapshot", channel = "user:" + userId }, cancellationToken);
 
         var started = DateTimeOffset.UtcNow;
         var lastPing = started;
