@@ -288,7 +288,8 @@ public partial class PersonalHubSettingsWindow : Window
             var result = await _importCalendarEvents();
             GoogleCalendarStatusText.Text =
                 $"Импорт завершён: добавлено {result.Imported}, уже существуют {result.AlreadyPresent}, " +
-                $"отклонено проверкой {result.Rejected}. Новые записи поставлены в обычную очередь PersonalHub.";
+                $"обычных событий пропущено {result.Ignored}, кандидатов отклонено проверкой {result.Rejected}. " +
+                "Новые записи поставлены в обычную очередь PersonalHub.";
         }
         catch (Exception exception)
         {
