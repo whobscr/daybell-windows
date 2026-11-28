@@ -36,6 +36,43 @@ public sealed class GoogleCalendarEventProvider : ICalendarEventProvider, IDispo
         }
     }
 
+    public async Task<IReadOnlyList<CalendarEventSnapshot>> ListEventsAsync(
+        string calendarId, DateTimeOffset timeMin, DateTimeOffset timeMax,
+        CancellationToken cancellationToken = default)
+    {
+        if (timeMax <= timeMin)
+            throw new ArgumentException("The Calendar import end must be later than its start.", nameof(timeMax));
+
+        var events = new List<CalendarEventSnapshot>();
+        var request = _service.Events.List(calendarId);
+        request.TimeMin = timeMin.UtcDateTime;
+        request.TimeMax = timeMax.UtcDateTime;
+        request.SingleEvents = true;
+        request.ShowDeleted = false;
+        request.MaxResults = 2500;
+
+        do
+        {
+            var page = await request.ExecuteAsync(cancellationToken);
+            foreach (var item in page.Items ?? [])
+            {
+                // All-day events and cancelled instances are not DayBell alarm meetings.
+                if (string.Equals(item.Status, "cancelled", StringComparison.OrdinalIgnoreCase) ||
+                    item.Start?.DateTimeDateTimeOffset is null ||
+                    item.End?.DateTimeDateTimeOffset is null ||
+                    string.IsNullOrWhiteSpace(item.Id))
+                    continue;
+
+                events.Add(ToSnapshot(item));
+            }
+
+            request.PageToken = page.NextPageToken;
+        }
+        while (!string.IsNullOrWhiteSpace(request.PageToken));
+
+        return events;
+    }
+
     public async Task<CalendarEventSnapshot> CreateEventAsync(
         string calendarId, CalendarEventDraft draft, CancellationToken cancellationToken = default)
     {

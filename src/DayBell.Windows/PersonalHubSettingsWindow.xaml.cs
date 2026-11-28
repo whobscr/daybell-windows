@@ -18,16 +18,19 @@ public partial class PersonalHubSettingsWindow : Window
     private readonly IDayBellStore _store;
     private readonly Func<Task> _onSnapshotApplied;
     private readonly Func<Task<CalendarProjectionResult>> _syncCalendarProjection;
+    private readonly Func<Task<CalendarEventImportResult>> _importCalendarEvents;
     private bool _loadingGoogleCalendars;
 
     public PersonalHubSettingsWindow(
         IDayBellStore store,
         Func<Task> onSnapshotApplied,
-        Func<Task<CalendarProjectionResult>> syncCalendarProjection)
+        Func<Task<CalendarProjectionResult>> syncCalendarProjection,
+        Func<Task<CalendarEventImportResult>> importCalendarEvents)
     {
         _store = store;
         _onSnapshotApplied = onSnapshotApplied;
         _syncCalendarProjection = syncCalendarProjection;
+        _importCalendarEvents = importCalendarEvents;
         InitializeComponent();
         DeviceNameBox.Text = Environment.MachineName;
         Loaded += async (_, _) =>
@@ -274,6 +277,23 @@ public partial class PersonalHubSettingsWindow : Window
         catch (Exception exception)
         {
             GoogleCalendarStatusText.Text = $"Синхронизация не выполнена: {exception.Message}";
+        }
+    }
+
+    private async void ImportGoogleCalendarEvents_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            GoogleCalendarStatusText.Text = "Ищем события DayBell и проверяем их идентификаторы…";
+            var result = await _importCalendarEvents();
+            GoogleCalendarStatusText.Text =
+                $"Импорт завершён: добавлено {result.Imported}, уже существуют {result.AlreadyPresent}, " +
+                $"обычных событий пропущено {result.Ignored}, кандидатов отклонено проверкой {result.Rejected}. " +
+                "Новые записи поставлены в обычную очередь PersonalHub.";
+        }
+        catch (Exception exception)
+        {
+            GoogleCalendarStatusText.Text = $"Импорт не выполнен: {exception.Message}";
         }
     }
 

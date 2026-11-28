@@ -64,6 +64,10 @@
                     Click="SyncGoogleCalendarNow_Click"/>
             <Button Content="Отключить" Padding="12,6" Click="DisconnectGoogleCalendar_Click"/>
           </StackPanel>
+          <Button Content="Импортировать события DayBell" HorizontalAlignment="Right"
+                  Padding="12,6" Margin="0,8,0,0" Click="ImportGoogleCalendarEvents_Click"/>
+          <TextBlock Text="Импорт проверяет маркер и стабильный ID DayBell; учитываются только 30-минутные события за последние 90 дней и следующие 365 дней."
+                     TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource DayBellMuted}" Margin="0,5,0,0"/>
           <TextBlock x:Name="GoogleCalendarStatusText" Text="Google Calendar не подключён."
                      TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource DayBellMuted}" FontSize="11"/>
         </StackPanel>
