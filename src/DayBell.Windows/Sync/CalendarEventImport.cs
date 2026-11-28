@@ -3,7 +3,7 @@ using DayBell.Core.Persistence;
 
 namespace DayBell.Windows.Sync;
 
-public sealed record CalendarEventImportResult(int Imported, int AlreadyPresent, int Rejected);
+public sealed record CalendarEventImportResult(int Imported, int AlreadyPresent, int Ignored, int Rejected);
 
 /// <summary>
 /// Imports only timed events whose private DayBell marker and deterministic Google event ID
@@ -31,11 +31,18 @@ public sealed class CalendarEventImport(
 
         var imported = 0;
         var alreadyPresent = 0;
+        var ignored = 0;
         var rejected = 0;
 
         foreach (var calendarEvent in events)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!calendarEvent.Marker.StartsWith("daybell://meeting/", StringComparison.Ordinal))
+            {
+                ignored++;
+                continue;
+            }
+
             if (!TryGetMeetingId(calendarEvent, out var meetingId) ||
                 string.IsNullOrWhiteSpace(calendarEvent.Title) ||
                 calendarEvent.EndsAt <= calendarEvent.StartsAt ||
@@ -67,7 +74,7 @@ public sealed class CalendarEventImport(
             imported++;
         }
 
-        return new CalendarEventImportResult(imported, alreadyPresent, rejected);
+        return new CalendarEventImportResult(imported, alreadyPresent, ignored, rejected);
     }
 
     public static bool TryGetMeetingId(CalendarEventSnapshot calendarEvent, out Guid meetingId)
