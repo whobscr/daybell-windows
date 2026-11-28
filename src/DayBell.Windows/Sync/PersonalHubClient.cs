@@ -30,8 +30,13 @@ public sealed class PersonalHubClient : IDisposable
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
-    public async Task TestConnectionAsync(CancellationToken cancellationToken = default) =>
-        _ = await GetAsync<JsonElement>("/v1/daybell/meetings?include_deleted=true", cancellationToken);
+    public async Task TestConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + "/v1/daybell/meetings?include_deleted=true");
+        await AuthorizeAsync(request, cancellationToken);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
 
     public async Task<PersonalHubSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
     {
