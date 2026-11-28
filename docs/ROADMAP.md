@@ -79,7 +79,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Google Calendar v3 provider adapter with ETag-conditional writes/deletes and Desktop OAuth foundation using DPAPI-protected token storage.
 - [x] User-facing Google Calendar connection/settings flow, writable calendar discovery/selection and live account validation.
 - [x] Opt-in server-first Calendar projection UI, manual sync and five-minute background scheduling.
-- [ ] Import only DayBell-owned events with validated stable identity.
+- [x] Explicit import of 30-minute DayBell-owned events with matching private marker and deterministic event ID; skip local duplicates and server tombstones.
 - [ ] Outage-only emergency exchange, preserving unconfirmed mutations.
 - [ ] Recovery, revision checks and Calendar fingerprint verification.
 - [ ] Provider-specific validation and failure-path tests.
