@@ -47,21 +47,8 @@ jobs:
       - name: Publish self-contained application
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained -p:Version=${{ steps.version.outputs.value }} -p:AssemblyVersion=${{ steps.version.outputs.assembly }} -p:FileVersion=${{ steps.version.outputs.assembly }} -p:InformationalVersion=${{ steps.version.outputs.value }}
 
-      - name: Install Inno Setup
-        shell: pwsh
-        run: |
-          choco install innosetup --yes --no-progress
-          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found at $compiler" }
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $compiler "/DAppVersion=${{ steps.version.outputs.value }}" installer/DayBell.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Sign application and installer (optional)
+      - name: Import signing certificate and sign application (optional)
+        id: signing
         if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '' }}
         shell: pwsh
         env:
@@ -76,15 +63,36 @@ jobs:
             if (!$cert) { throw "Could not import the signing certificate" }
             $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
             if (!$signtool) { throw "Windows SDK signtool.exe was not found" }
-            $targets = @("artifacts/publish/DayBell.Windows.exe", "artifacts/DayBell-Setup.exe")
-            foreach ($target in $targets) {
-              & $signtool.FullName sign /sha1 $cert.Thumbprint /s My /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 $target
-              if ($LASTEXITCODE -ne 0) { throw "Signing failed for $target" }
-            }
+            & $signtool.FullName sign /sha1 $cert.Thumbprint /s My /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 artifacts/publish/DayBell.Windows.exe
+            if ($LASTEXITCODE -ne 0) { throw "Signing the application failed" }
+            "thumbprint=$($cert.Thumbprint)" >> $env:GITHUB_OUTPUT
           }
           finally {
             if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
           }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found at $compiler" }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler "/DAppVersion=${{ steps.version.outputs.value }}" installer/DayBell.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign installer (optional)
+        if: ${{ steps.signing.outputs.thumbprint != '' }}
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$signtool) { throw "Windows SDK signtool.exe was not found" }
+          & $signtool.FullName sign /sha1 "${{ steps.signing.outputs.thumbprint }}" /s My /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 artifacts/DayBell-Setup.exe
+          if ($LASTEXITCODE -ne 0) { throw "Signing the installer failed" }
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
