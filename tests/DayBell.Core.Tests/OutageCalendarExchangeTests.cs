@@ -43,6 +43,38 @@ public sealed class OutageCalendarExchangeTests
     }
 
     [Fact]
+    public async Task Updates_existing_emergency_copy_to_latest_pending_snapshot()
+    {
+        var path = NewPath();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = NewMeeting("Initial offline title");
+            await store.SaveMeetingAsync(meeting);
+            var provider = new FakeCalendarProvider();
+            var exchange = new OutageCalendarExchange(store, provider, CalendarId);
+            await exchange.SyncAsync(personalHubUnavailable: true);
+            var originalMutation = Assert.Single(await store.GetPendingMutationsAsync());
+
+            var updatedMeeting = meeting with { Title = "Latest offline title" };
+            await store.SaveMeetingAsync(updatedMeeting);
+            var pending = await store.GetPendingMutationsAsync();
+            var latestMutation = pending.OrderBy(item => item.Sequence).Last();
+
+            var result = await exchange.SyncAsync(personalHubUnavailable: true);
+
+            Assert.Equal(1, result.Updated);
+            var calendarEvent = Assert.Single(provider.Events);
+            Assert.Contains("Latest offline title", calendarEvent.Title);
+            Assert.Equal(OutageCalendarExchange.Marker(meeting.Id, latestMutation.MutationId), calendarEvent.Marker);
+            Assert.NotEqual(originalMutation.MutationId, latestMutation.MutationId);
+            Assert.Equal(2, pending.Count);
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
     public async Task Removes_emergency_copy_only_after_server_receipt()
     {
         var path = NewPath();
