@@ -55,10 +55,13 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
 
             if (next is null) break;
 
-            await store.MarkMutationAttemptedAsync(next.MutationId, cancellationToken);
+            var currentRevision = await store.GetServerRevisionAsync(next.AggregateType, next.AggregateId, cancellationToken);
+            await store.MarkMutationAttemptedAsync(next.MutationId, currentRevision, cancellationToken);
             try
             {
-                var revision = await store.GetServerRevisionAsync(next.AggregateType, next.AggregateId, cancellationToken);
+                // A retry must retain the exact optimistic-concurrency baseline from
+                // its first attempt, even if a later snapshot observes newer server state.
+                var revision = next.ExpectedRevision ?? currentRevision;
                 var deleted = next.Operation == "delete";
                 int serverRevision;
 
@@ -133,12 +136,21 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 await store.MarkMutationConflictAsync(next.MutationId, exception.Message, cancellationToken);
                 conflicts++;
             }
-            catch (HttpRequestException exception) when (exception.StatusCode is not null && (int)exception.StatusCode >= 400 && (int)exception.StatusCode < 500)
+            catch (HttpRequestException exception) when (exception.StatusCode is not null &&
+                (int)exception.StatusCode is 400 or 404 or 410 or 422)
             {
-                // Invalid payload, missing parent, expired credentials and permission
-                // failures need user action; do not hot-loop them as network retries.
+                // Invalid payload or a missing/deleted parent requires explicit repair.
                 await store.MarkMutationConflictAsync(next.MutationId, exception.Message, cancellationToken);
                 conflicts++;
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode is not null)
+            {
+                // Authentication, rate limits and server errors are recoverable after
+                // credentials/service availability are restored.
+                await store.RecordMutationFailureAsync(next.MutationId, exception.Message, cancellationToken);
+                retried++;
+                stoppedByNetworkFailure = true;
+                break;
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException)
             {
