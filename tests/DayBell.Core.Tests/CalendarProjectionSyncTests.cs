@@ -270,6 +270,8 @@ public sealed class CalendarProjectionSyncTests
 
         public Task<CalendarEventSnapshot> UpdateEventAsync(string calendarId, CalendarEventSnapshot existing, CalendarEventDraft draft, CancellationToken cancellationToken = default)
         {
+            if (ThrowOnUpdate)
+                throw new CalendarProviderConcurrencyException("ETag mismatch during update.", new InvalidOperationException());
             var updated = new CalendarEventSnapshot(draft.EventId, draft.Marker, draft.Title, draft.Description,
                 draft.StartsAt, draft.EndsAt, "\"2\"");
             _events[updated.EventId] = updated;
