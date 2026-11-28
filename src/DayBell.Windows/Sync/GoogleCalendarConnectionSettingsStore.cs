@@ -10,7 +10,8 @@ namespace DayBell.Windows.Sync;
 public sealed record GoogleCalendarConnectionSettings(
     string ClientSecretsPath,
     string CalendarId,
-    string CalendarName);
+    string CalendarName,
+    bool ProjectionEnabled = false);
 
 public sealed class GoogleCalendarConnectionSettingsStore(string filePath)
 {
