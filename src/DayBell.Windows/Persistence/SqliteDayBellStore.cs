@@ -28,7 +28,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 2)
+        if (version > 3)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -108,6 +108,199 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             version = 2;
+        }
+
+    }
+
+    public async Task<SnapshotApplyResult> ApplyServerSnapshotAsync(
+        DayBellServerSnapshot snapshot, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        foreach (var item in snapshot.Meetings) item.Meeting.Validate();
+        foreach (var item in snapshot.RecurrenceSeries) item.Series.Validate();
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        var meetingsApplied = 0;
+        var meetingsSkipped = 0;
+        foreach (var item in snapshot.Meetings)
+        {
+            if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, cancellationToken))
+            {
+                meetingsSkipped++;
+                continue;
+            }
+
+            if (item.DeletedAt is null)
+                await UpsertServerMeetingAsync(connection, (SqliteTransaction)transaction, item.Meeting, cancellationToken);
+            else
+                await DeleteServerMeetingAsync(connection, (SqliteTransaction)transaction, item.Meeting.Id, cancellationToken);
+
+            await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "meeting", item.Meeting.Id, item.Revision, item.DeletedAt, cancellationToken);
+            meetingsApplied++;
+        }
+
+        var seriesApplied = 0;
+        var seriesSkipped = 0;
+        foreach (var item in snapshot.RecurrenceSeries)
+        {
+            if (await HasPendingMutationAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, cancellationToken))
+            {
+                seriesSkipped++;
+                continue;
+            }
+
+            if (item.DeletedAt is null)
+                await UpsertServerSeriesAsync(connection, (SqliteTransaction)transaction, item.Series, cancellationToken);
+            else
+                await DeleteServerSeriesAsync(connection, (SqliteTransaction)transaction, item.Series.Id, cancellationToken);
+
+            await SaveServerStateAsync(connection, (SqliteTransaction)transaction, "series", item.Series.Id, item.Revision, item.DeletedAt, cancellationToken);
+            seriesApplied++;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return new SnapshotApplyResult(meetingsApplied, meetingsSkipped, seriesApplied, seriesSkipped);
+    }
+
+    private static async Task<bool> HasPendingMutationAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('pending','retry','attempted'));";
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
+    }
+
+    private static async Task SaveServerStateAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string type, Guid id,
+        int revision, DateTimeOffset? deletedAt, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO server_aggregate_state (aggregate_type, aggregate_id, revision, deleted_at)
+            VALUES ($type,$id,$revision,$deleted)
+            ON CONFLICT(aggregate_type, aggregate_id) DO UPDATE SET
+                revision=excluded.revision, deleted_at=excluded.deleted_at;
+            """;
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        command.Parameters.AddWithValue("$revision", revision);
+        command.Parameters.AddWithValue("$deleted", (object?)deletedAt?.ToUniversalTime().ToString("O") ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task UpsertServerMeetingAsync(
+        SqliteConnection connection, SqliteTransaction transaction, Meeting meeting, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO meetings VALUES ($id,$at,$title,$source,$description,$lead,$cancelled,$completed,$snooze,$snoozeCount,$series,$date,$exception)
+            ON CONFLICT(id) DO UPDATE SET meeting_at=excluded.meeting_at,title=excluded.title,source=excluded.source,
+                description=excluded.description,lead_minutes=excluded.lead_minutes,cancelled=excluded.cancelled,
+                completed=excluded.completed,snooze_until=excluded.snooze_until,snooze_count=excluded.snooze_count,
+                recurrence_series_id=excluded.recurrence_series_id,occurrence_date=excluded.occurrence_date,
+                is_recurrence_exception=excluded.is_recurrence_exception;
+            """;
+        BindMeeting(command, meeting);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task UpsertServerSeriesAsync(
+        SqliteConnection connection, SqliteTransaction transaction, WeeklyRecurrence series, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO recurrence_series VALUES ($id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active)
+            ON CONFLICT(id) DO UPDATE SET title=excluded.title,source=excluded.source,description=excluded.description,
+                lead_minutes=excluded.lead_minutes,days_of_week_mask=excluded.days_of_week_mask,
+                local_time_minutes=excluded.local_time_minutes,time_zone_id=excluded.time_zone_id,
+                start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active;
+            """;
+        BindSeries(command, series);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task DeleteServerMeetingAsync(
+        SqliteConnection connection, SqliteTransaction transaction, Guid id, CancellationToken cancellationToken)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM meetings WHERE id=$id;";
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task DeleteServerSeriesAsync(
+        SqliteConnection connection, SqliteTransaction transaction, Guid id, CancellationToken cancellationToken)
+    {
+        var meetings = connection.CreateCommand();
+        meetings.Transaction = transaction;
+        meetings.CommandText = "DELETE FROM meetings WHERE recurrence_series_id=$id;";
+        meetings.Parameters.AddWithValue("$id", id.ToString("D"));
+        await meetings.ExecuteNonQueryAsync(cancellationToken);
+
+        var series = connection.CreateCommand();
+        series.Transaction = transaction;
+        series.CommandText = "DELETE FROM recurrence_series WHERE id=$id;";
+        series.Parameters.AddWithValue("$id", id.ToString("D"));
+        await series.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static void BindMeeting(SqliteCommand command, Meeting meeting)
+    {
+        command.Parameters.AddWithValue("$id", meeting.Id.ToString("D"));
+        command.Parameters.AddWithValue("$at", meeting.MeetingAt.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("$title", meeting.Title);
+        command.Parameters.AddWithValue("$source", meeting.Source);
+        command.Parameters.AddWithValue("$description", meeting.Description);
+        command.Parameters.AddWithValue("$lead", meeting.LeadMinutes);
+        command.Parameters.AddWithValue("$cancelled", meeting.Cancelled ? 1 : 0);
+        command.Parameters.AddWithValue("$completed", meeting.Completed ? 1 : 0);
+        command.Parameters.AddWithValue("$snooze", (object?)meeting.SnoozeUntil?.ToUniversalTime().ToString("O") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$snoozeCount", meeting.SnoozeCount);
+        command.Parameters.AddWithValue("$series", (object?)meeting.RecurrenceSeriesId?.ToString("D") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$date", (object?)meeting.OccurrenceDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$exception", meeting.IsRecurrenceException ? 1 : 0);
+    }
+
+    private static void BindSeries(SqliteCommand command, WeeklyRecurrence series)
+    {
+        command.Parameters.AddWithValue("$id", series.Id.ToString("D"));
+        command.Parameters.AddWithValue("$title", series.Title);
+        command.Parameters.AddWithValue("$source", series.Source);
+        command.Parameters.AddWithValue("$description", series.Description);
+        command.Parameters.AddWithValue("$lead", series.LeadMinutes);
+        command.Parameters.AddWithValue("$days", series.DaysOfWeekMask);
+        command.Parameters.AddWithValue("$time", series.LocalTimeMinutes);
+        command.Parameters.AddWithValue("$zone", series.TimeZoneId);
+        command.Parameters.AddWithValue("$start", series.StartDate.ToString("yyyy-MM-dd"));
+        command.Parameters.AddWithValue("$end", (object?)series.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$active", series.IsActive ? 1 : 0);
+        if (version == 2)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                CREATE TABLE server_aggregate_state (
+                    aggregate_type TEXT NOT NULL,
+                    aggregate_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL CHECK (revision >= 1),
+                    deleted_at TEXT NULL,
+                    PRIMARY KEY (aggregate_type, aggregate_id)
+                );
+                PRAGMA user_version = 3;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 3;
         }
 
     }
