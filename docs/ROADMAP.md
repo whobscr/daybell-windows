@@ -34,12 +34,14 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 ## Phase 3 — Windows alarm execution
 
-- [ ] Task Scheduler integration and recovery on logon.
-- [ ] Register/update/cancel next alarm safely.
-- [ ] Validate scheduled invocation against SQLite before firing.
-- [ ] Audio playback, snooze and dismiss UX.
-- [ ] Tray behavior and single-instance handling.
-- [ ] Test restart, sleep/wake and missed-alarm scenarios on Windows.
+- [x] Schedule the next alarm through Windows Task Scheduler (interactive user session).
+- [x] Replace the previous scheduled task whenever local alarm state changes.
+- [x] Reconcile the task on application startup and periodically while running.
+- [x] Launch the app with a stable meeting ID and revalidate the due item against SQLite.
+- [x] Show a topmost alarm dialog with repeating system alert sound, five-minute snooze and dismiss.
+- [x] Persist snooze and completion state, including recurrence occurrence exceptions.
+- [ ] Tray behavior, single-instance IPC and startup registration.
+- [ ] Validate restart, sleep/wake, logged-out and missed-alarm scenarios on physical Windows.
 
 ## Phase 4 — PersonalHub integration
 
