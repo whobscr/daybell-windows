@@ -150,6 +150,43 @@ public sealed class PersonalHubOutboxSyncTests
     }
 
     [Fact]
+    public async Task Authentication_failure_does_not_trigger_outage_mode()
+    {
+        var path = NewPath();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = new Meeting
+            {
+                Id = Guid.NewGuid(),
+                MeetingAt = DateTimeOffset.UtcNow.AddHours(1),
+                Title = "Auth failure"
+            };
+            await store.SaveMeetingAsync(meeting);
+            var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent("{\"detail\":\"invalid token\"}", Encoding.UTF8, "application/json")
+            }));
+            using var client = new PersonalHubClient(
+                new PersonalHubCredentials("http://localhost:8000", "expired-token"), handler);
+
+            var result = await new PersonalHubOutboxSync(store, client).SyncAsync();
+
+            Assert.Equal(1, result.Retried);
+            Assert.False(result.StoppedByNetworkFailure);
+            Assert.Equal("retry", Assert.Single(await store.GetPendingMutationsAsync()).Status);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
+            if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
+        }
+    }
+
+    [Fact]
     public async Task Revision_conflict_blocks_later_mutations_for_the_same_aggregate()
     {
         var path = NewPath();
