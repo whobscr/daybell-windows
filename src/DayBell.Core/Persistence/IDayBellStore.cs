@@ -18,5 +18,8 @@ public interface IDayBellStore : IAsyncDisposable
     Task<IReadOnlyList<OutboxMutation>> GetPendingMutationsAsync(int limit = 100, CancellationToken cancellationToken = default);
     Task MarkMutationAttemptedAsync(Guid mutationId, CancellationToken cancellationToken = default);
     Task MarkMutationCommittedAsync(Guid mutationId, CancellationToken cancellationToken = default);
+    Task CompleteMutationAsync(Guid mutationId, int serverRevision, CancellationToken cancellationToken = default);
+    Task MarkMutationConflictAsync(Guid mutationId, string detail, CancellationToken cancellationToken = default);
+    Task<bool> HasConflictedMutationAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default);
     Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default);
 }
