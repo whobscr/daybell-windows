@@ -41,16 +41,7 @@ Do not reuse or move an already published version tag. Publish a new tag for eve
 
 ## Code signing
 
-The release workflow supports optional Authenticode signing. It signs the application executable before packaging and then signs the installer.
-
-To enable signing, configure these repository Actions secrets:
-
-- `WINDOWS_CERTIFICATE_BASE64`: the base64-encoded PFX certificate.
-- `WINDOWS_CERTIFICATE_PASSWORD`: the PFX password.
-
-Without both secrets, the release is built and published unsigned. Windows may show an unknown-publisher / SmartScreen warning. A trusted code-signing certificate is not included with this repository; signing is never simulated or silently treated as successful.
-
-The signing certificate must be suitable for Windows code signing and include its private key. The workflow uses SHA-256 and a DigiCert RFC 3161 timestamp. Keep the PFX and password private; never commit them to the repository.
+Windows releases are intentionally published unsigned. The project does not currently use or require an Authenticode certificate. Windows may show an unknown-publisher / SmartScreen warning; do not treat the absence of a signature as a failed or incomplete release.
 
 ## Build locally
 
