@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,7 +24,7 @@ public static class GoogleCalendarAuthorization
         var secrets = GoogleClientSecrets.FromStream(stream);
         var dataStore = new DpapiTokenDataStore(tokenDirectory);
         return GoogleWebAuthorizationBroker.AuthorizeAsync(
-            secrets, Scopes, Environment.UserName, cancellationToken, dataStore);
+            secrets.Secrets, Scopes, Environment.UserName, cancellationToken, dataStore);
     }
 }
 
