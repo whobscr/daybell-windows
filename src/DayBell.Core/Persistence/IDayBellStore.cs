@@ -15,6 +15,9 @@ public interface IDayBellStore : IAsyncDisposable
     Task<IReadOnlyList<CalendarProjectionState>> GetCalendarProjectionStatesAsync(string calendarId, CancellationToken cancellationToken = default);
     Task SaveCalendarProjectionStateAsync(CalendarProjectionState state, CancellationToken cancellationToken = default);
     Task DeleteCalendarProjectionStateAsync(Guid meetingId, string calendarId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<OutageCalendarExchangeState>> GetOutageCalendarExchangeStatesAsync(string calendarId, CancellationToken cancellationToken = default);
+    Task SaveOutageCalendarExchangeStateAsync(OutageCalendarExchangeState state, CancellationToken cancellationToken = default);
+    Task DeleteOutageCalendarExchangeStateAsync(Guid meetingId, string calendarId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken = default);
     Task<Meeting?> GetMeetingAsync(Guid id, CancellationToken cancellationToken = default);
     Task SaveMeetingAsync(Meeting meeting, CancellationToken cancellationToken = default);
