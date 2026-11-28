@@ -41,6 +41,12 @@ Socket sessions are bounded to four minutes and use heartbeat/reconnect backoff.
 
 SQLite schema v6 stores a per-meeting, per-calendar projection mapping: stable provider event ID, last projected fingerprint, server revision, provider ETag and an explicit conflict state. Only meeting aggregates with a server revision and no pending, attempted, retrying or conflicted local mutation are eligible for projection. Tombstones are retained as projection records so a previously owned Calendar event can be removed after checking that it has not been externally edited. A provider adapter must perform ETag-conditional updates/deletes; an event whose fingerprint changed outside DayBell is never overwritten automatically. The projection engine is provider-neutral and does not itself establish Google OAuth credentials.
 
+## Windows alarm scheduling and recovery
+
+The app keeps only the next active alarm registered in Task Scheduler. The task is created from Task Scheduler XML for the current interactive user, with `WakeToRun` and `StartWhenAvailable` enabled and battery restrictions disabled. The task launches the app with a stable meeting ID; the app reloads the meeting from SQLite and revalidates it before showing the alarm. Reconciliation replaces the task after local state changes and runs at startup and periodically.
+
+If the app is opened normally after a missed trigger, it checks for one due alarm and offers it if it is no more than 15 minutes late. The same 15-minute window applies to delayed Task Scheduler delivery; older alarms are treated as missed to avoid surprising users with stale alerts. This is a software policy, not proof that Windows will wake every hardware/firmware configuration. Physical restart, sleep/wake, battery, logout and missed-trigger validation remains required.
+
 ## Runtime principles
 
 - The local database is the immediate working copy; alarm execution never waits for the server.

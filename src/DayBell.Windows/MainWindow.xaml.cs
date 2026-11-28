@@ -59,6 +59,8 @@ public partial class MainWindow : Window
             if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
                 Guid.TryParse(args[fireIndex + 1], out var meetingId))
                 await FireAsync(meetingId);
+            else
+                await FireNextMissedAlarmAsync();
         }
         catch (Exception exception)
         {
@@ -164,6 +166,17 @@ public partial class MainWindow : Window
         {
             System.Diagnostics.Debug.WriteLine($"Alarm schedule reconciliation failed: {exception}");
         }
+    }
+
+    private async Task FireNextMissedAlarmAsync()
+    {
+        var now = DateTimeOffset.Now;
+        var missed = _viewModel.GetAllMeetings()
+            .Where(meeting => _alarmRuntime.IsDue(meeting, now))
+            .OrderBy(meeting => meeting.SnoozeUntil ?? meeting.TriggerAt)
+            .FirstOrDefault();
+        if (missed is not null)
+            await FireAsync(missed.Id);
     }
 
     private async Task FireAsync(Guid meetingId)

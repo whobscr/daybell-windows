@@ -42,6 +42,8 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Schedule the next alarm through Windows Task Scheduler (interactive user session).
 - [x] Replace the previous scheduled task whenever local alarm state changes.
 - [x] Reconcile the task on application startup and periodically while running.
+- [x] Schedule through Task Scheduler XML with wake-from-sleep and run-when-available settings.
+- [x] Recover a recently missed alarm on normal application startup; cap late delivery at 15 minutes.
 - [x] Launch the app with a stable meeting ID and revalidate the due item against SQLite.
 - [x] Show a topmost alarm dialog with repeating system alert sound, five-minute snooze and dismiss.
 - [x] Persist snooze and completion state, including recurrence occurrence exceptions.
@@ -68,7 +70,9 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 ## Phase 5 — Calendar projection and outage recovery
 
-- [x] Provider-neutral server-first Calendar projection engine with durable event mappings, server revisions, ETags and external-edit conflict detection.\n- [ ] Live Google Calendar API adapter and OAuth setup.\n- [ ] Server-first Calendar projection UI and scheduling.
+- [x] Provider-neutral server-first Calendar projection engine with durable event mappings, server revisions, ETags and external-edit conflict detection.
+- [ ] Live Google Calendar API adapter and OAuth setup.
+- [ ] Server-first Calendar projection UI and scheduling.
 - [ ] Import only DayBell-owned events with validated stable identity.
 - [ ] Outage-only emergency exchange, preserving unconfirmed mutations.
 - [ ] Recovery, revision checks and Calendar fingerprint verification.
