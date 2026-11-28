@@ -133,7 +133,7 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 await store.MarkMutationConflictAsync(next.MutationId, exception.Message, cancellationToken);
                 conflicts++;
             }
-            catch (HttpRequestException exception) when (exception.StatusCode is >= HttpStatusCode.BadRequest)
+            catch (HttpRequestException exception) when (exception.StatusCode is not null && (int)exception.StatusCode >= 400 && (int)exception.StatusCode < 500)
             {
                 // Invalid payload, missing parent, expired credentials and permission
                 // failures need user action; do not hot-loop them as network retries.
