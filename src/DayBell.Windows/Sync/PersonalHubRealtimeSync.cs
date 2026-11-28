@@ -34,7 +34,8 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
             sync_mode = "snapshot"
         }, cancellationToken);
 
-        using var ready = await ReceiveJsonAsync(socket, cancellationToken);
+        using var ready = await ReceiveJsonAsync(socket, cancellationToken)
+            ?? throw new InvalidOperationException("PersonalHub closed before sending the ready frame.");
         if (ready.RootElement.GetProperty("type").GetString() != "ready")
             throw new InvalidOperationException("PersonalHub did not send a WebSocket ready frame.");
         var userId = ready.RootElement.GetProperty("user_id").GetString()
