@@ -29,7 +29,10 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Recurrence series deletion removes its exceptions and generated future occurrences.
 - [x] Windows timezone IDs are converted to IANA IDs for Android/PersonalHub interoperability.
 - [x] Unique SQLite constraint prevents duplicate exceptions for one series/date.
-- [ ] Durable local mutation outbox and operation ordering for later PersonalHub sync.
+- [x] SQLite v2 durable mutation outbox with stable mutation IDs and immutable JSON snapshots.
+- [x] Local meeting/series writes and outbox insertion share one SQLite transaction.
+- [x] Persisted pending/attempted/retry/committed states; interrupted attempts are retried after restart.
+- [ ] Per-aggregate FIFO dispatcher, server receipts and revision rebasing.
 - [x] Windows CI passes on the latest recurrence UI and exception-test head (16 tests).
 
 ## Phase 3 — Windows alarm execution
