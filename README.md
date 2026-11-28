@@ -32,4 +32,3 @@ DayBell is distributed as a single self-contained Windows x64 installer, `DayBel
 ## Development
 
 Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DAYBELL_SYNC.md`, and `docs/ROADMAP.md` before making architectural changes.
-```
