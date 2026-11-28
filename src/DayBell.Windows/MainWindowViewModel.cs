@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using DayBell.Core.Meetings;
 using DayBell.Core.Persistence;
+using DayBell.Core.Recurrence;
 
 namespace DayBell.Windows;
 
@@ -13,6 +14,7 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<AlarmListItem> Alarms { get; } = [];
+    public ObservableCollection<RecurrenceListItem> Recurrences { get; } = [];
 
     public string Greeting => DateTime.Now.Hour switch
     {
@@ -38,15 +40,36 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
     {
         await store.InitializeAsync(cancellationToken);
         var meetings = await store.GetMeetingsAsync(cancellationToken);
+        var series = await store.GetRecurrencesAsync(cancellationToken);
+
         Alarms.Clear();
         foreach (var meeting in meetings)
             Alarms.Add(AlarmListItem.From(meeting));
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var until = today.AddDays(90);
+        foreach (var recurrence in series.Where(x => x.IsActive))
+        {
+            var exceptions = meetings
+                .Where(x => x.RecurrenceSeriesId == recurrence.Id && x.OccurrenceDate is not null)
+                .ToDictionary(x => x.OccurrenceDate!.Value);
+            foreach (var occurrence in RecurrenceMaterializer.CreateOccurrences(recurrence, today, until, exceptions))
+                Alarms.Add(AlarmListItem.From(occurrence));
+        }
+
+        Recurrences.Clear();
+        foreach (var recurrence in series)
+            Recurrences.Add(RecurrenceListItem.From(recurrence));
+
         SortAlarms();
         RefreshNextAlarm();
     }
 
-    public Task<Meeting?> GetMeetingAsync(Guid id, CancellationToken cancellationToken = default) =>
-        store.GetMeetingAsync(id, cancellationToken);
+    public Task<Meeting?> GetMeetingAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var item = Alarms.FirstOrDefault(x => x.Id == id);
+        return Task.FromResult(item?.Meeting);
+    }
 
     public async Task SaveAsync(Meeting meeting, CancellationToken cancellationToken = default)
     {
@@ -62,17 +85,42 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        await store.DeleteMeetingAsync(id, cancellationToken);
         var item = Alarms.FirstOrDefault(x => x.Id == id);
-        if (item is not null) Alarms.Remove(item);
+        if (item is null) return;
+
+        if (item.Meeting.RecurrenceSeriesId is not null)
+        {
+            await SaveAsync(item.Meeting with { Cancelled = true, IsRecurrenceException = true }, cancellationToken);
+            return;
+        }
+
+        await store.DeleteMeetingAsync(id, cancellationToken);
+        Alarms.Remove(item);
         RefreshNextAlarm();
     }
 
     public async Task SetEnabledAsync(Guid id, bool enabled, CancellationToken cancellationToken = default)
     {
-        var meeting = await store.GetMeetingAsync(id, cancellationToken);
-        if (meeting is null) return;
-        await SaveAsync(meeting with { Cancelled = !enabled });
+        var item = Alarms.FirstOrDefault(x => x.Id == id);
+        if (item is null) return;
+        var meeting = item.Meeting with
+        {
+            Cancelled = !enabled,
+            IsRecurrenceException = item.Meeting.RecurrenceSeriesId is not null
+        };
+        await SaveAsync(meeting, cancellationToken);
+    }
+
+    public async Task SaveRecurrenceAsync(WeeklyRecurrence recurrence, CancellationToken cancellationToken = default)
+    {
+        await store.SaveRecurrenceAsync(recurrence, cancellationToken);
+        await LoadAsync(cancellationToken);
+    }
+
+    public async Task DeleteRecurrenceAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await store.DeleteRecurrenceAsync(id, cancellationToken);
+        await LoadAsync(cancellationToken);
     }
 
     private void SortAlarms()
@@ -106,6 +154,7 @@ public sealed class AlarmListItem : INotifyPropertyChanged
     private AlarmListItem(Meeting meeting) => _meeting = meeting;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public Meeting Meeting => _meeting;
     public Guid Id => _meeting.Id;
     public DateTimeOffset MeetingAt => _meeting.MeetingAt;
     public int LeadMinutes => _meeting.LeadMinutes;
@@ -113,7 +162,9 @@ public sealed class AlarmListItem : INotifyPropertyChanged
     public bool Completed => _meeting.Completed;
     public string Time => _meeting.MeetingAt.ToLocalTime().ToString("HH:mm");
     public string Title => _meeting.Title;
-    public string Schedule => $"{_meeting.MeetingAt.ToLocalTime():ddd, dd MMM} · сигнал за {_meeting.LeadMinutes} мин";
+    public string Schedule => _meeting.RecurrenceSeriesId is null
+        ? $"{_meeting.MeetingAt.ToLocalTime():ddd, dd MMM} · сигнал за {_meeting.LeadMinutes} мин"
+        : $"{_meeting.MeetingAt.ToLocalTime():ddd, dd MMM} · повторение · сигнал за {_meeting.LeadMinutes} мин";
     public string Accent => _meeting.Cancelled ? "#A4A5AE" : _meeting.Completed ? "#159A83" : "#465DCE";
     public bool IsEnabled => !_meeting.Cancelled;
 
@@ -122,7 +173,21 @@ public sealed class AlarmListItem : INotifyPropertyChanged
     public void Update(Meeting meeting)
     {
         _meeting = meeting;
-        foreach (var property in new[] { nameof(Time), nameof(Title), nameof(Schedule), nameof(Accent), nameof(IsEnabled), nameof(MeetingAt), nameof(LeadMinutes), nameof(Cancelled), nameof(Completed) })
+        foreach (var property in new[] { nameof(Meeting), nameof(Time), nameof(Title), nameof(Schedule), nameof(Accent), nameof(IsEnabled), nameof(MeetingAt), nameof(LeadMinutes), nameof(Cancelled), nameof(Completed) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+    }
+}
+
+public sealed record RecurrenceListItem(Guid Id, string Title, string Schedule)
+{
+    public static RecurrenceListItem From(WeeklyRecurrence recurrence)
+    {
+        var days = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday };
+        var labels = new[] { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" };
+        var selected = days.Select((day, index) => (day, labels[index]))
+            .Where(x => (recurrence.DaysOfWeekMask & (1 << (((int)x.day + 6) % 7))) != 0)
+            .Select(x => x.Item2);
+        return new RecurrenceListItem(recurrence.Id, recurrence.Title,
+            $"{string.Join(", ", selected)} · {TimeOnly.MinValue.Add(TimeSpan.FromMinutes(recurrence.LocalTimeMinutes)):HH:mm}");
     }
 }
