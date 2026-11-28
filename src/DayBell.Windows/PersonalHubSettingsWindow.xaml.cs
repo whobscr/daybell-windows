@@ -17,12 +17,17 @@ public partial class PersonalHubSettingsWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar.settings.json"));
     private readonly IDayBellStore _store;
     private readonly Func<Task> _onSnapshotApplied;
+    private readonly Func<Task<CalendarProjectionResult>> _syncCalendarProjection;
     private bool _loadingGoogleCalendars;
 
-    public PersonalHubSettingsWindow(IDayBellStore store, Func<Task> onSnapshotApplied)
+    public PersonalHubSettingsWindow(
+        IDayBellStore store,
+        Func<Task> onSnapshotApplied,
+        Func<Task<CalendarProjectionResult>> syncCalendarProjection)
     {
         _store = store;
         _onSnapshotApplied = onSnapshotApplied;
+        _syncCalendarProjection = syncCalendarProjection;
         InitializeComponent();
         DeviceNameBox.Text = Environment.MachineName;
         Loaded += async (_, _) =>
@@ -60,6 +65,7 @@ public partial class PersonalHubSettingsWindow : Window
             }
 
             GoogleClientSecretsPathBox.Text = settings.ClientSecretsPath;
+            GoogleCalendarProjectionEnabledCheckBox.IsChecked = settings.ProjectionEnabled;
             GoogleCalendarStatusText.Text =
                 $"Сохранён календарь «{settings.CalendarName}». Нажмите «Обновить календари», чтобы проверить доступ к аккаунту.";
         }
@@ -172,7 +178,8 @@ public partial class PersonalHubSettingsWindow : Window
             finally { _loadingGoogleCalendars = false; }
 
             await _googleSettingsStore.SaveAsync(new GoogleCalendarConnectionSettings(
-                clientSecretsPath, selected.Id, selected.DisplayName));
+                clientSecretsPath, selected.Id, selected.DisplayName,
+                savedSettings?.ProjectionEnabled ?? GoogleCalendarProjectionEnabledCheckBox.IsChecked == true));
             GoogleCalendarStatusText.Text =
                 $"Аккаунт проверен. Доступно календарей для записи: {calendars.Count}. Выбран: «{selected.DisplayName}» ({selected.AccessRole}).";
         }
@@ -191,13 +198,56 @@ public partial class PersonalHubSettingsWindow : Window
         {
             var clientSecretsPath = GoogleClientSecretsPathBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(clientSecretsPath)) return;
+            var savedSettings = await _googleSettingsStore.LoadAsync();
             await _googleSettingsStore.SaveAsync(new GoogleCalendarConnectionSettings(
-                clientSecretsPath, selected.Id, selected.DisplayName));
+                clientSecretsPath, selected.Id, selected.DisplayName,
+                savedSettings?.ProjectionEnabled ?? GoogleCalendarProjectionEnabledCheckBox.IsChecked == true));
             GoogleCalendarStatusText.Text = $"Выбран календарь «{selected.DisplayName}» ({selected.AccessRole}).";
         }
         catch (Exception exception)
         {
             GoogleCalendarStatusText.Text = $"Не удалось сохранить выбор календаря: {exception.Message}";
+        }
+    }
+
+    private async void GoogleCalendarProjectionEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var clientSecretsPath = GoogleClientSecretsPathBox.Text.Trim();
+            if (!File.Exists(clientSecretsPath) || GoogleCalendarBox.SelectedItem is not GoogleCalendarInfo selected)
+            {
+                GoogleCalendarProjectionEnabledCheckBox.IsChecked = false;
+                throw new InvalidOperationException("Сначала подключите Google Calendar и выберите календарь.");
+            }
+
+            var settings = new GoogleCalendarConnectionSettings(
+                clientSecretsPath, selected.Id, selected.DisplayName,
+                GoogleCalendarProjectionEnabledCheckBox.IsChecked == true);
+            await _googleSettingsStore.SaveAsync(settings);
+            GoogleCalendarStatusText.Text = settings.ProjectionEnabled
+                ? "Автоматическая проекция включена. Синхронизация выполняется при запуске и каждые 5 минут."
+                : "Автоматическая проекция приостановлена.";
+        }
+        catch (Exception exception)
+        {
+            GoogleCalendarStatusText.Text = exception.Message;
+        }
+    }
+
+    private async void SyncGoogleCalendarNow_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            GoogleCalendarStatusText.Text = "Синхронизируем подтверждённые события с Google Calendar…";
+            var result = await _syncCalendarProjection();
+            GoogleCalendarStatusText.Text =
+                $"Синхронизация завершена: создано {result.Created}, обновлено {result.Updated}, " +
+                $"удалено {result.Deleted}, без изменений {result.Unchanged}, конфликтов {result.Conflicts}.";
+        }
+        catch (Exception exception)
+        {
+            GoogleCalendarStatusText.Text = $"Синхронизация не выполнена: {exception.Message}";
         }
     }
 
@@ -215,6 +265,7 @@ public partial class PersonalHubSettingsWindow : Window
             }
             finally { _loadingGoogleCalendars = false; }
             GoogleClientSecretsPathBox.Clear();
+            GoogleCalendarProjectionEnabledCheckBox.IsChecked = false;
             GoogleCalendarStatusText.Text = "Google Calendar отключён. OAuth-токены и выбранный календарь удалены с этого компьютера.";
         }
         catch (Exception exception)
