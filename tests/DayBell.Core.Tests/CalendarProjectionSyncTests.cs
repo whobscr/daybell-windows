@@ -194,6 +194,12 @@ public sealed class CalendarProjectionSyncTests
             return Task.FromResult(result);
         }
 
+        public Task<IReadOnlyList<CalendarEventSnapshot>> ListEventsAsync(
+            string calendarId, DateTimeOffset timeMin, DateTimeOffset timeMax,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CalendarEventSnapshot>>(_events.Values
+                .Where(item => item.StartsAt >= timeMin && item.StartsAt <= timeMax).ToArray());
+
         public Task<CalendarEventSnapshot> CreateEventAsync(string calendarId, CalendarEventDraft draft, CancellationToken cancellationToken = default)
         {
             var created = new CalendarEventSnapshot(draft.EventId, draft.Marker, draft.Title, draft.Description,
