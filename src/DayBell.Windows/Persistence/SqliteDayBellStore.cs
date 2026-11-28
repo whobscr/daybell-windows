@@ -28,7 +28,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 5)
+        if (version > 6)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -154,6 +154,32 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             version = 5;
+        }
+
+        if (version == 5)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                CREATE TABLE calendar_projection_state (
+                    meeting_id TEXT NOT NULL,
+                    calendar_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    fingerprint TEXT NOT NULL,
+                    server_revision INTEGER NOT NULL CHECK (server_revision >= 1),
+                    etag TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'synced',
+                    conflict_detail TEXT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (meeting_id, calendar_id)
+                );
+                CREATE INDEX ix_calendar_projection_calendar ON calendar_projection_state(calendar_id, status);
+                PRAGMA user_version = 6;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 6;
         }
 
     }
@@ -472,6 +498,101 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$start", series.StartDate.ToString("yyyy-MM-dd"));
         command.Parameters.AddWithValue("$end", (object?)series.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", series.IsActive ? 1 : 0);
+    }
+
+
+    public async Task<IReadOnlyList<CalendarProjectionRecord>> GetCalendarProjectionRecordsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT m.id,m.meeting_at,m.title,m.source,m.description,m.lead_minutes,m.cancelled,m.completed,
+                   m.snooze_until,m.snooze_count,m.recurrence_series_id,m.occurrence_date,m.is_recurrence_exception,
+                   s.aggregate_id,s.revision,s.deleted_at
+            FROM server_aggregate_state s
+            LEFT JOIN meetings m ON m.id=s.aggregate_id
+            WHERE s.aggregate_type='meeting'
+              AND NOT EXISTS (
+                  SELECT 1 FROM mutation_outbox o
+                  WHERE o.aggregate_type='meeting' AND o.aggregate_id=s.aggregate_id
+                    AND o.status IN ('pending','retry','attempted','conflict')
+              )
+            ORDER BY COALESCE(m.meeting_at, s.deleted_at);
+            """;
+        var result = new List<CalendarProjectionRecord>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var meeting = reader.IsDBNull(0) ? null : ReadMeeting(reader);
+            var meetingId = meeting?.Id ?? Guid.Parse(reader.GetString(13));
+            var revision = reader.GetInt32(14);
+            DateTimeOffset? deletedAt = reader.IsDBNull(15)
+                ? null
+                : DateTimeOffset.Parse(reader.GetString(15), null, System.Globalization.DateTimeStyles.RoundtripKind);
+            if (meeting is null && deletedAt is null) continue;
+            result.Add(new CalendarProjectionRecord(meetingId, meeting, revision, deletedAt));
+        }
+        return result;
+    }
+
+    public async Task<IReadOnlyList<CalendarProjectionState>> GetCalendarProjectionStatesAsync(
+        string calendarId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId)) throw new ArgumentException("Calendar ID is required.", nameof(calendarId));
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT meeting_id,calendar_id,event_id,fingerprint,server_revision,etag,status,conflict_detail,updated_at
+            FROM calendar_projection_state WHERE calendar_id=$calendar ORDER BY meeting_id;
+            """;
+        command.Parameters.AddWithValue("$calendar", calendarId);
+        var result = new List<CalendarProjectionState>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add(new CalendarProjectionState(
+                Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetInt32(4), reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetString(7),
+                DateTimeOffset.Parse(reader.GetString(8), null, System.Globalization.DateTimeStyles.RoundtripKind)));
+        return result;
+    }
+
+    public async Task SaveCalendarProjectionStateAsync(CalendarProjectionState state, CancellationToken cancellationToken = default)
+    {
+        if (state.MeetingId == Guid.Empty || string.IsNullOrWhiteSpace(state.CalendarId) ||
+            string.IsNullOrWhiteSpace(state.EventId) || string.IsNullOrWhiteSpace(state.Fingerprint) ||
+            state.ServerRevision < 1)
+            throw new ArgumentException("Calendar projection state is incomplete.", nameof(state));
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO calendar_projection_state
+                (meeting_id,calendar_id,event_id,fingerprint,server_revision,etag,status,conflict_detail,updated_at)
+            VALUES ($meeting,$calendar,$event,$fingerprint,$revision,$etag,$status,$detail,$updated)
+            ON CONFLICT(meeting_id,calendar_id) DO UPDATE SET
+                event_id=excluded.event_id,fingerprint=excluded.fingerprint,server_revision=excluded.server_revision,
+                etag=excluded.etag,status=excluded.status,conflict_detail=excluded.conflict_detail,updated_at=excluded.updated_at;
+            """;
+        command.Parameters.AddWithValue("$meeting", state.MeetingId.ToString("D"));
+        command.Parameters.AddWithValue("$calendar", state.CalendarId);
+        command.Parameters.AddWithValue("$event", state.EventId);
+        command.Parameters.AddWithValue("$fingerprint", state.Fingerprint);
+        command.Parameters.AddWithValue("$revision", state.ServerRevision);
+        command.Parameters.AddWithValue("$etag", (object?)state.ETag ?? DBNull.Value);
+        command.Parameters.AddWithValue("$status", state.Status);
+        command.Parameters.AddWithValue("$detail", (object?)state.ConflictDetail ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updated", state.UpdatedAt.ToUniversalTime().ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task DeleteCalendarProjectionStateAsync(Guid meetingId, string calendarId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM calendar_projection_state WHERE meeting_id=$meeting AND calendar_id=$calendar;";
+        command.Parameters.AddWithValue("$meeting", meetingId.ToString("D"));
+        command.Parameters.AddWithValue("$calendar", calendarId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken = default)

@@ -68,7 +68,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 ## Phase 5 — Calendar projection and outage recovery
 
-- [ ] Server-first Calendar projection.
+- [x] Provider-neutral server-first Calendar projection engine with durable event mappings, server revisions, ETags and external-edit conflict detection.\n- [ ] Live Google Calendar API adapter and OAuth setup.\n- [ ] Server-first Calendar projection UI and scheduling.
 - [ ] Import only DayBell-owned events with validated stable identity.
 - [ ] Outage-only emergency exchange, preserving unconfirmed mutations.
 - [ ] Recovery, revision checks and Calendar fingerprint verification.
