@@ -108,7 +108,8 @@ public sealed class OutageCalendarExchange(
             cancellationToken.ThrowIfCancellationRequested();
             if (latest.ContainsKey(state.MeetingId) || state.Status == "conflict")
                 continue;
-            if (await store.HasConflictedMutationAsync("meeting", state.MeetingId, cancellationToken))
+            if (await store.HasPendingMutationAsync("meeting", state.MeetingId, cancellationToken) ||
+                await store.HasConflictedMutationAsync("meeting", state.MeetingId, cancellationToken))
                 continue;
             if (await store.GetServerRevisionAsync("meeting", state.MeetingId, cancellationToken) is null)
                 continue;
