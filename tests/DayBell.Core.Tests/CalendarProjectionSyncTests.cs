@@ -116,6 +116,64 @@ public sealed class CalendarProjectionSyncTests
     }
 
     [Fact]
+    public async Task Persists_conflict_when_conditional_update_loses_an_etag_race()
+    {
+        var path = NewPath();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = NewMeeting("Before");
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                [new ServerMeetingSnapshot(meeting, 1, null)], []));
+            var provider = new FakeCalendarProvider();
+            var sync = new CalendarProjectionSync(store, provider, CalendarId);
+            await sync.SyncAsync();
+
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                [new ServerMeetingSnapshot(meeting with { Title = "Server update" }, 2, null)], []));
+            provider.ThrowOnUpdate = true;
+
+            var result = await sync.SyncAsync();
+
+            Assert.Equal(1, result.Conflicts);
+            Assert.Equal("Before", Assert.Single(provider.Events).Title);
+            var state = Assert.Single(await store.GetCalendarProjectionStatesAsync(CalendarId));
+            Assert.Equal("conflict", state.Status);
+            Assert.Contains("etag", state.ConflictDetail!, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
+    public async Task Persists_conflict_when_conditional_delete_loses_an_etag_race()
+    {
+        var path = NewPath();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = NewMeeting("Keep until verified");
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                [new ServerMeetingSnapshot(meeting, 1, null)], []));
+            var provider = new FakeCalendarProvider();
+            var sync = new CalendarProjectionSync(store, provider, CalendarId);
+            await sync.SyncAsync();
+
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                [new ServerMeetingSnapshot(meeting, 2, DateTimeOffset.UtcNow)], []));
+            provider.ThrowOnDelete = true;
+
+            var result = await sync.SyncAsync();
+
+            Assert.Equal(1, result.Conflicts);
+            Assert.Single(provider.Events);
+            Assert.Equal("conflict", Assert.Single(await store.GetCalendarProjectionStatesAsync(CalendarId)).Status);
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
     public async Task Deletes_unchanged_calendar_event_after_server_tombstone()
     {
         var path = NewPath();
@@ -187,6 +245,8 @@ public sealed class CalendarProjectionSyncTests
     {
         private readonly Dictionary<string, CalendarEventSnapshot> _events = [];
         public IReadOnlyCollection<CalendarEventSnapshot> Events => _events.Values;
+        public bool ThrowOnUpdate { get; set; }
+        public bool ThrowOnDelete { get; set; }
 
         public Task<CalendarEventSnapshot?> GetEventAsync(string calendarId, string eventId, CancellationToken cancellationToken = default)
         {
@@ -218,6 +278,8 @@ public sealed class CalendarProjectionSyncTests
 
         public Task DeleteEventAsync(string calendarId, CalendarEventSnapshot existing, CancellationToken cancellationToken = default)
         {
+            if (ThrowOnDelete)
+                throw new CalendarProviderConcurrencyException("ETag mismatch during delete.", new InvalidOperationException());
             _events.Remove(existing.EventId);
             return Task.CompletedTask;
         }
