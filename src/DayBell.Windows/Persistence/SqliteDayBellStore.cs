@@ -1080,6 +1080,23 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<bool> HasPendingMutationAsync(
+        string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT EXISTS(
+                SELECT 1 FROM mutation_outbox
+                WHERE aggregate_type=$type AND aggregate_id=$id
+                  AND status IN ('pending','retry','attempted')
+            );
+            """;
+        command.Parameters.AddWithValue("$type", aggregateType);
+        command.Parameters.AddWithValue("$id", aggregateId.ToString("D"));
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
+    }
+
     public async Task<bool> HasConflictedMutationAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
