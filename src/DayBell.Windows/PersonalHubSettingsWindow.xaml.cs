@@ -125,7 +125,7 @@ public partial class PersonalHubSettingsWindow : Window
 
     private void BrowseGoogleClientSecrets_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Выберите OAuth client secrets для Google Calendar",
             Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*",
