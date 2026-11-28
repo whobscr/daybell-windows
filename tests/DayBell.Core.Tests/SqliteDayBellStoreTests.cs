@@ -1,4 +1,5 @@
 using DayBell.Core.Meetings;
+using DayBell.Core.Persistence;
 using DayBell.Core.Recurrence;
 using DayBell.Windows.Persistence;
 
@@ -83,6 +84,46 @@ public sealed class SqliteDayBellStoreTests
             await store.DeleteRecurrenceAsync(series.Id);
             Assert.Empty(await store.GetMeetingsAsync());
             Assert.Null(await store.GetRecurrenceAsync(series.Id));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+    [Fact]
+    public async Task Meeting_write_and_outbox_entry_are_durable_and_retryable_after_restart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"daybell-{Guid.NewGuid():N}.db");
+        try
+        {
+            var meeting = new Meeting { Id = Guid.NewGuid(), MeetingAt = DateTimeOffset.UtcNow.AddHours(2), Title = "Outbox test" };
+            Guid mutationId;
+            string payload;
+            await using (var store = new SqliteDayBellStore(path))
+            {
+                await store.InitializeAsync();
+                await store.SaveMeetingAsync(meeting);
+                var queued = Assert.Single(await store.GetPendingMutationsAsync());
+                mutationId = queued.MutationId;
+                payload = queued.PayloadJson;
+                Assert.Equal("meeting", queued.AggregateType);
+                Assert.Equal(meeting.Id, queued.AggregateId);
+                Assert.Equal("upsert", queued.Operation);
+                await store.MarkMutationAttemptedAsync(mutationId);
+            }
+
+            await using (var restarted = new SqliteDayBellStore(path))
+            {
+                await restarted.InitializeAsync();
+                var recovered = Assert.Single(await restarted.GetPendingMutationsAsync());
+                Assert.Equal(mutationId, recovered.MutationId);
+                Assert.Equal(payload, recovered.PayloadJson);
+                Assert.Equal("attempted", recovered.Status);
+                await restarted.RecordMutationFailureAsync(mutationId, "network unavailable");
+                Assert.Equal("network unavailable", Assert.Single(await restarted.GetPendingMutationsAsync()).LastError);
+                await restarted.MarkMutationCommittedAsync(mutationId);
+                Assert.Empty(await restarted.GetPendingMutationsAsync());
+            }
         }
         finally
         {
