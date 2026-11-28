@@ -58,7 +58,7 @@ public partial class RecurrenceEditorWindow : Window
         }
 
         var start = DateOnly.FromDateTime(StartDateInput.SelectedDate.Value);
-        var end = EndDateInput.SelectedDate is null ? null : DateOnly.FromDateTime(EndDateInput.SelectedDate.Value);
+        DateOnly? end = EndDateInput.SelectedDate is null ? null : DateOnly.FromDateTime(EndDateInput.SelectedDate.Value);
         if (end is not null && end < start)
         {
             ShowError("Дата окончания не может быть раньше даты начала.");
