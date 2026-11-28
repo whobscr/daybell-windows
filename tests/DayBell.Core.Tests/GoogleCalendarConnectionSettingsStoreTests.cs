@@ -11,13 +11,37 @@ public sealed class GoogleCalendarConnectionSettingsStoreTests
         var path = Path.Combine(directory, "google-calendar.json");
         var store = new GoogleCalendarConnectionSettingsStore(path);
         var expected = new GoogleCalendarConnectionSettings(
-            @"C:\OAuth\desktop-client.json", "primary@example.test", "Primary calendar");
+            @"C:\OAuth\desktop-client.json", "primary@example.test", "Primary calendar", true);
 
         try
         {
             await store.SaveAsync(expected);
 
             Assert.Equal(expected, await store.LoadAsync());
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Load_OldSettingsDefaultProjectionToDisabled()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "DayBellTests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "google-calendar.json");
+        var store = new GoogleCalendarConnectionSettingsStore(path);
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            await File.WriteAllTextAsync(path,
+                """{"clientSecretsPath":"client.json","calendarId":"calendar-id","calendarName":"Calendar"}""");
+
+            var settings = await store.LoadAsync();
+
+            Assert.NotNull(settings);
+            Assert.False(settings.ProjectionEnabled);
         }
         finally
         {

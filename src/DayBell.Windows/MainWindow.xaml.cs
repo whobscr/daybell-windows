@@ -19,6 +19,9 @@ public partial class MainWindow : Window
     private readonly SqliteDayBellStore _store;
     private readonly AlarmRuntime _alarmRuntime = new(new WindowsAlarmScheduler());
     private readonly DispatcherTimer _reconcileTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly DispatcherTimer _calendarProjectionTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private readonly GoogleCalendarConnectionSettingsStore _googleCalendarSettingsStore;
+    private readonly SemaphoreSlim _calendarProjectionGate = new(1, 1);
     private bool _isFiring;
     private bool _isSyncing;
     private CancellationTokenSource? _realtimeSyncCancellation;
@@ -30,6 +33,8 @@ public partial class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "DayBell");
         _store = new SqliteDayBellStore(Path.Combine(dataDirectory, "daybell.db"));
+        _googleCalendarSettingsStore = new GoogleCalendarConnectionSettingsStore(
+            Path.Combine(dataDirectory, "google-calendar.settings.json"));
         _viewModel = new MainWindowViewModel(_store);
         DataContext = _viewModel;
         Loaded += MainWindow_Loaded;
@@ -39,9 +44,12 @@ public partial class MainWindow : Window
             await SyncOutboxAsync();
         };
         _reconcileTimer.Start();
+        _calendarProjectionTimer.Tick += async (_, _) => await TrySyncCalendarProjectionAsync();
+        _calendarProjectionTimer.Start();
         Closed += (_, _) =>
         {
             _reconcileTimer.Stop();
+            _calendarProjectionTimer.Stop();
             _realtimeSyncCancellation?.Cancel();
         };
     }
@@ -68,6 +76,7 @@ public partial class MainWindow : Window
             await ReconcileScheduleAsync();
             await ReconcilePersonalHubSnapshotAsync();
             await SyncOutboxAsync();
+            await TrySyncCalendarProjectionAsync();
             _realtimeSyncCancellation = new CancellationTokenSource();
             _ = RunRealtimeSyncLoopAsync(_realtimeSyncCancellation.Token);
             var args = Environment.GetCommandLineArgs();
@@ -130,6 +139,7 @@ public partial class MainWindow : Window
                 {
                     await _viewModel.LoadAsync();
                     await ReconcileScheduleAsync();
+                    await TrySyncCalendarProjectionAsync();
                 });
                 await realtime.RunSessionAsync(cancellationToken);
                 retryDelay = TimeSpan.FromSeconds(2);
@@ -167,12 +177,67 @@ public partial class MainWindow : Window
                 System.Diagnostics.Debug.WriteLine($"PersonalHub sync paused on {result.Conflicts} conflict(s).");
             if (result.StoppedByNetworkFailure)
                 System.Diagnostics.Debug.WriteLine("PersonalHub is unavailable; pending mutations remain in the local outbox.");
+            if (result.Committed > 0)
+                await TrySyncCalendarProjectionAsync();
         }
         catch (Exception exception)
         {
             System.Diagnostics.Debug.WriteLine($"PersonalHub outbox sync failed: {exception}");
         }
         finally { _isSyncing = false; }
+    }
+
+    private async Task TrySyncCalendarProjectionAsync()
+    {
+        try
+        {
+            var result = await SyncCalendarProjectionAsync();
+            if (result.Created + result.Updated + result.Deleted + result.Conflicts > 0)
+                System.Diagnostics.Debug.WriteLine(
+                    $"Google Calendar projection: created={result.Created}, updated={result.Updated}, " +
+                    $"deleted={result.Deleted}, conflicts={result.Conflicts}.");
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"Google Calendar projection failed: {exception.Message}");
+        }
+    }
+
+    private Task<CalendarProjectionResult> SyncCalendarProjectionNowAsync() =>
+        SyncCalendarProjectionAsync(force: true);
+
+    private async Task<CalendarProjectionResult> SyncCalendarProjectionAsync(bool force = false)
+    {
+        await _calendarProjectionGate.WaitAsync();
+        try
+        {
+            var settings = await _googleCalendarSettingsStore.LoadAsync();
+            if (settings is null)
+            {
+                if (force)
+                    throw new InvalidOperationException("Сначала подключите Google Calendar в настройках DayBell.");
+                return new CalendarProjectionResult(0, 0, 0, 0, 0);
+            }
+            if (!settings.ProjectionEnabled && !force)
+                return new CalendarProjectionResult(0, 0, 0, 0, 0);
+
+            if (!File.Exists(settings.ClientSecretsPath))
+                throw new FileNotFoundException(
+                    "Не найден OAuth client secrets JSON. Откройте настройки Google Calendar и выберите файл заново.",
+                    settings.ClientSecretsPath);
+
+            var tokenDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DayBell", "google-calendar-tokens");
+            var credential = await GoogleCalendarAuthorization.AuthorizeAsync(
+                settings.ClientSecretsPath, tokenDirectory);
+            using var provider = new GoogleCalendarEventProvider(credential);
+            return await new CalendarProjectionSync(_store, provider, settings.CalendarId).SyncAsync();
+        }
+        finally
+        {
+            _calendarProjectionGate.Release();
+        }
     }
 
     private async Task ReconcileScheduleAsync()
@@ -246,7 +311,8 @@ public partial class MainWindow : Window
         {
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
-        }) { Owner = this };
+            await TrySyncCalendarProjectionAsync();
+        }, SyncCalendarProjectionNowAsync) { Owner = this };
         dialog.ShowDialog();
     }
 

@@ -55,11 +55,17 @@
           <TextBlock Text="Календарь для DayBell" FontWeight="SemiBold" Margin="0,12,0,5"/>
           <ComboBox x:Name="GoogleCalendarBox" Height="36" Padding="8,5"
                     DisplayMemberPath="DisplayName" SelectionChanged="GoogleCalendar_SelectionChanged"/>
-          <DockPanel Margin="0,8,0,0">
-            <Button DockPanel.Dock="Right" Content="Отключить" Padding="12,6" Click="DisconnectGoogleCalendar_Click"/>
-            <TextBlock x:Name="GoogleCalendarStatusText" Text="Google Calendar не подключён."
-                       TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource DayBellMuted}" FontSize="11"/>
-          </DockPanel>
+          <CheckBox x:Name="GoogleCalendarProjectionEnabledCheckBox"
+                    Content="Автоматически проецировать подтверждённые события DayBell"
+                    Margin="0,12,0,0" IsEnabled="True"
+                    Click="GoogleCalendarProjectionEnabled_Click"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button Content="Синхронизировать сейчас" Padding="12,6" Margin="0,0,8,0"
+                    Click="SyncGoogleCalendarNow_Click"/>
+            <Button Content="Отключить" Padding="12,6" Click="DisconnectGoogleCalendar_Click"/>
+          </StackPanel>
+          <TextBlock x:Name="GoogleCalendarStatusText" Text="Google Calendar не подключён."
+                     TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource DayBellMuted}" FontSize="11"/>
         </StackPanel>
       </Border>
       <TextBlock x:Name="StatusText" Grid.Row="5" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,16,0,0" Foreground="{StaticResource DayBellMuted}"/>
