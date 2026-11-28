@@ -7,7 +7,7 @@ namespace DayBell.Windows.Runtime;
 /// <summary>Schedules only the next alarm in Windows Task Scheduler. SQLite remains authoritative locally.</summary>
 public sealed class WindowsAlarmScheduler
 {
-    private const string TaskName = @"\DayBell\NextAlarm";
+    private const string TaskName = "DayBell-NextAlarm";
 
     public async Task ScheduleNextAsync(Meeting? meeting, CancellationToken cancellationToken = default)
     {
@@ -21,7 +21,7 @@ public sealed class WindowsAlarmScheduler
         if (string.IsNullOrWhiteSpace(executable))
             throw new InvalidOperationException("Cannot determine the DayBell executable path.");
 
-        var taskCommand = $"\\"{executable}\\" --fire {meeting.Id:D}";
+        var taskCommand = $"\"{executable}\" --fire {meeting.Id:D}";
         await RunSchtasksAsync([
             "/Create", "/SC", "ONCE",
             "/SD", triggerAt.LocalDateTime.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
