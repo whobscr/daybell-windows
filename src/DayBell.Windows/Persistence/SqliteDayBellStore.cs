@@ -107,7 +107,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            version = 1;
+            version = 2;
         }
 
         if (version == 1)
@@ -270,7 +270,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         if (limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
         await using var connection = await OpenAsync(cancellationToken);
         var command = connection.CreateCommand();
-        command.CommandText = "SELECT sequence, mutation_id, aggregate_type, aggregate_id, operation, payload_json, expected_revision, status, created_at, attempt_count, last_error FROM mutation_outbox WHERE status IN ('pending','retry') ORDER BY sequence LIMIT $limit;";
+        command.CommandText = "SELECT sequence, mutation_id, aggregate_type, aggregate_id, operation, payload_json, expected_revision, status, created_at, attempt_count, last_error FROM mutation_outbox WHERE status IN ('pending','retry','attempted') ORDER BY sequence LIMIT $limit;";
         command.Parameters.AddWithValue("$limit", limit);
         var result = new List<OutboxMutation>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
