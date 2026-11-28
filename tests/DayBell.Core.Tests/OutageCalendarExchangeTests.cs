@@ -96,6 +96,41 @@ public sealed class OutageCalendarExchangeTests
     }
 
     [Fact]
+    public async Task Represents_delete_of_confirmed_meeting_without_removing_confirmed_calendar_event()
+    {
+        var path = NewPath();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = NewMeeting("Confirmed meeting");
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                [new ServerMeetingSnapshot(meeting, 3, null)], []));
+            var provider = new FakeCalendarProvider();
+            var confirmedDraft = new CalendarEventDraft(
+                CalendarProjectionSync.StableEventId(meeting.Id),
+                CalendarProjectionSync.Marker(meeting.Id),
+                meeting.Title, meeting.Description, meeting.MeetingAt,
+                meeting.MeetingAt + TimeSpan.FromMinutes(30));
+            await provider.CreateEventAsync(CalendarId, confirmedDraft);
+            await store.DeleteMeetingAsync(meeting.Id);
+
+            var result = await new OutageCalendarExchange(store, provider, CalendarId)
+                .SyncAsync(personalHubUnavailable: true);
+
+            Assert.Equal(1, result.Created);
+            Assert.Equal(2, provider.Events.Count);
+            Assert.Contains(provider.Events, item => item.EventId == confirmedDraft.EventId &&
+                item.Marker == CalendarProjectionSync.Marker(meeting.Id));
+            var overlay = Assert.Single(provider.Events.Where(item =>
+                item.EventId == OutageCalendarExchange.StableEventId(meeting.Id)));
+            Assert.Contains("удаление не подтверждено", overlay.Title, StringComparison.OrdinalIgnoreCase);
+            Assert.Single(await store.GetPendingMutationsAsync());
+        }
+        finally { DeleteDatabase(path); }
+    }
+
+    [Fact]
     public async Task Deletes_its_emergency_event_when_local_meeting_is_deleted_during_outage()
     {
         var path = NewPath();
