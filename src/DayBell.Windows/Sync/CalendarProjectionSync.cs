@@ -62,7 +62,7 @@ public sealed class CalendarProjectionSync(
                 if (!HasOurMarker(existing, record.MeetingId) ||
                     Fingerprint(existing) != state.Fingerprint)
                 {
-                    await SaveConflictAsync(record, state, "The Calendar event changed outside DayBell; it was not deleted.", cancellationToken);
+                    await SaveConflictAsync(record, state, "The Calendar event changed outside DayBell; it was not deleted.", cancellationToken, existing);
                     conflicts++;
                     continue;
                 }
@@ -93,7 +93,7 @@ public sealed class CalendarProjectionSync(
 
             if (!HasOurMarker(existing, record.MeetingId))
             {
-                await SaveConflictAsync(record, state, "The stable Calendar event ID is occupied by an event not owned by DayBell.", cancellationToken);
+                await SaveConflictAsync(record, state, "The stable Calendar event ID is occupied by an event not owned by DayBell.", cancellationToken, existing);
                 conflicts++;
                 continue;
             }
@@ -108,7 +108,7 @@ public sealed class CalendarProjectionSync(
 
             if (state is null || currentFingerprint != state.Fingerprint)
             {
-                await SaveConflictAsync(record, state, "The Calendar event has changes not present in the last confirmed DayBell projection.", cancellationToken);
+                await SaveConflictAsync(record, state, "The Calendar event has changes not present in the last confirmed DayBell projection.", cancellationToken, existing);
                 conflicts++;
                 continue;
             }
@@ -155,10 +155,10 @@ public sealed class CalendarProjectionSync(
 
     private async Task SaveConflictAsync(
         CalendarProjectionRecord record, CalendarProjectionState? state, string detail,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, CalendarEventSnapshot? observed = null)
     {
-        var fallbackFingerprint = state?.Fingerprint ?? string.Empty;
-        var fallbackEventId = state?.EventId ?? StableEventId(record.MeetingId);
+        var fallbackFingerprint = state?.Fingerprint ?? (observed is null ? "missing" : Fingerprint(observed));
+        var fallbackEventId = state?.EventId ?? observed?.EventId ?? StableEventId(record.MeetingId);
         await store.SaveCalendarProjectionStateAsync(new CalendarProjectionState(
             record.MeetingId, calendarId, fallbackEventId, fallbackFingerprint,
             record.ServerRevision, state?.ETag, "conflict", detail, DateTimeOffset.UtcNow), cancellationToken);
