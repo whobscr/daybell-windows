@@ -1,7 +1,6 @@
 name: Windows installer
 
 on:
-  pull_request:
   workflow_dispatch:
 
 permissions:
