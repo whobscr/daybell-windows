@@ -146,7 +146,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     {
         meeting.Validate();
         await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
             INSERT INTO meetings VALUES (
                 $id,$at,$title,$source,$description,$lead,$cancelled,$completed,$snooze,
@@ -173,6 +175,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$date", (object?)meeting.OccurrenceDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$exception", meeting.IsRecurrenceException ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "meeting", meeting.Id, "upsert", JsonSerializer.Serialize(meeting), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task DeleteMeetingAsync(Guid id, CancellationToken cancellationToken = default)
@@ -209,7 +213,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     {
         recurrence.Validate();
         await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
             INSERT INTO recurrence_series VALUES (
                 $id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active
@@ -232,6 +238,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$end", (object?)recurrence.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", recurrence.IsActive ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await EnqueueAsync(connection, (SqliteTransaction)transaction, "series", recurrence.Id, "upsert", JsonSerializer.Serialize(recurrence), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task DeleteRecurrenceAsync(Guid id, CancellationToken cancellationToken = default)
