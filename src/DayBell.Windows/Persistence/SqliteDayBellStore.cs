@@ -28,7 +28,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 6)
+        if (version > 7)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -180,6 +180,33 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             version = 6;
+        }
+
+        if (version == 6)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                CREATE TABLE outage_calendar_exchange_state (
+                    meeting_id TEXT NOT NULL,
+                    calendar_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    mutation_id TEXT NOT NULL,
+                    fingerprint TEXT NOT NULL,
+                    etag TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    conflict_detail TEXT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (meeting_id, calendar_id)
+                );
+                CREATE INDEX ix_outage_calendar_exchange_calendar
+                    ON outage_calendar_exchange_state(calendar_id, status);
+                PRAGMA user_version = 7;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 7;
         }
 
     }
@@ -601,6 +628,70 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         await using var connection = await OpenAsync(cancellationToken);
         var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM calendar_projection_state WHERE meeting_id=$meeting AND calendar_id=$calendar;";
+        command.Parameters.AddWithValue("$meeting", meetingId.ToString("D"));
+        command.Parameters.AddWithValue("$calendar", calendarId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<OutageCalendarExchangeState>> GetOutageCalendarExchangeStatesAsync(
+        string calendarId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId)) throw new ArgumentException("Calendar ID is required.", nameof(calendarId));
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT meeting_id,calendar_id,event_id,mutation_id,fingerprint,etag,status,conflict_detail,updated_at
+            FROM outage_calendar_exchange_state WHERE calendar_id=$calendar ORDER BY meeting_id;
+            """;
+        command.Parameters.AddWithValue("$calendar", calendarId);
+        var result = new List<OutageCalendarExchangeState>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add(new OutageCalendarExchangeState(
+                Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2),
+                Guid.Parse(reader.GetString(3)), reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                DateTimeOffset.Parse(reader.GetString(8), null, System.Globalization.DateTimeStyles.RoundtripKind)));
+        return result;
+    }
+
+    public async Task SaveOutageCalendarExchangeStateAsync(
+        OutageCalendarExchangeState state, CancellationToken cancellationToken = default)
+    {
+        if (state.MeetingId == Guid.Empty || state.MutationId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(state.CalendarId) || string.IsNullOrWhiteSpace(state.EventId) ||
+            string.IsNullOrWhiteSpace(state.Fingerprint))
+            throw new ArgumentException("Outage Calendar exchange state is incomplete.", nameof(state));
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO outage_calendar_exchange_state
+                (meeting_id,calendar_id,event_id,mutation_id,fingerprint,etag,status,conflict_detail,updated_at)
+            VALUES ($meeting,$calendar,$event,$mutation,$fingerprint,$etag,$status,$detail,$updated)
+            ON CONFLICT(meeting_id,calendar_id) DO UPDATE SET
+                event_id=excluded.event_id,mutation_id=excluded.mutation_id,
+                fingerprint=excluded.fingerprint,etag=excluded.etag,status=excluded.status,
+                conflict_detail=excluded.conflict_detail,updated_at=excluded.updated_at;
+            """;
+        command.Parameters.AddWithValue("$meeting", state.MeetingId.ToString("D"));
+        command.Parameters.AddWithValue("$calendar", state.CalendarId);
+        command.Parameters.AddWithValue("$event", state.EventId);
+        command.Parameters.AddWithValue("$mutation", state.MutationId.ToString("D"));
+        command.Parameters.AddWithValue("$fingerprint", state.Fingerprint);
+        command.Parameters.AddWithValue("$etag", (object?)state.ETag ?? DBNull.Value);
+        command.Parameters.AddWithValue("$status", state.Status);
+        command.Parameters.AddWithValue("$detail", (object?)state.ConflictDetail ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updated", state.UpdatedAt.ToUniversalTime().ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task DeleteOutageCalendarExchangeStateAsync(
+        Guid meetingId, string calendarId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM outage_calendar_exchange_state WHERE meeting_id=$meeting AND calendar_id=$calendar;";
         command.Parameters.AddWithValue("$meeting", meetingId.ToString("D"));
         command.Parameters.AddWithValue("$calendar", calendarId);
         await command.ExecuteNonQueryAsync(cancellationToken);
