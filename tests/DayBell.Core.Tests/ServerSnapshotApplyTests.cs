@@ -55,6 +55,7 @@ public sealed class ServerSnapshotApplyTests
             Assert.Equal(0, result.MeetingsApplied);
             Assert.Equal(1, result.MeetingsSkippedWithPendingMutations);
             Assert.Equal("Local pending edit", (await store.GetMeetingAsync(local.Id))!.Title);
+            Assert.Equal(8, await store.GetServerRevisionAsync("meeting", local.Id));
         }
         finally { DeleteDatabase(path); }
     }
