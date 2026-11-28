@@ -122,7 +122,29 @@ public sealed class CalendarProjectionSync(
         return new CalendarProjectionResult(created, updated, deleted, unchanged, conflicts);
     }
 
-    public static string StableEventId(Guid meetingId) => "db" + meetingId.ToString("N");
+    public static string StableEventId(Guid meetingId)
+    {
+        // Google Calendar event IDs accept only base32hex characters (0-9, a-v).
+        // Encode the stable GUID bytes instead of using Guid.ToString("N"), which
+        // contains characters outside Google's event-ID alphabet.
+        const string alphabet = "0123456789abcdefghijklmnopqrstuv";
+        var bytes = meetingId.ToByteArray();
+        var result = new StringBuilder("db");
+        var buffer = 0;
+        var bits = 0;
+        foreach (var value in bytes)
+        {
+            buffer = (buffer << 8) | value;
+            bits += 8;
+            while (bits >= 5)
+            {
+                bits -= 5;
+                result.Append(alphabet[(buffer >> bits) & 31]);
+            }
+        }
+        if (bits > 0) result.Append(alphabet[(buffer << (5 - bits)) & 31]);
+        return result.ToString();
+    }
 
     public static string Marker(Guid meetingId) => $"daybell://meeting/{meetingId:D}";
 

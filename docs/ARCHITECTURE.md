@@ -40,6 +40,12 @@ Socket sessions are bounded to four minutes and use heartbeat/reconnect backoff.
 
 SQLite schema v6 stores a per-meeting, per-calendar projection mapping: stable provider event ID, last projected fingerprint, server revision, provider ETag and an explicit conflict state. Only meeting aggregates with a server revision and no pending, attempted, retrying or conflicted local mutation are eligible for projection. Tombstones are retained as projection records so a previously owned Calendar event can be removed after checking that it has not been externally edited. A provider adapter must perform ETag-conditional updates/deletes; an event whose fingerprint changed outside DayBell is never overwritten automatically. The projection engine is provider-neutral and does not itself establish Google OAuth credentials.
 
+## Google Calendar provider adapter
+
+The Windows client now has a Google Calendar v3 implementation of the provider-neutral projection boundary. Desktop OAuth uses a Google OAuth client of type Desktop and a loopback redirect. OAuth tokens are encrypted per Windows user with DPAPI CurrentUser; the client-secrets JSON is supplied by the user and must never be committed. Provider updates and deletes use the ETag read from the last event representation as an If-Match precondition. A precondition failure is surfaced as a concurrency conflict and must not be retried as an unconditional write. Stable event IDs are encoded with Google's permitted base32hex alphabet.
+
+The provider adapter and authorization primitive do not by themselves enable automatic projection: a user-facing connection flow, calendar selection, and orchestration from the server-first sync lifecycle are tracked separately in the roadmap.
+
 ## Windows alarm scheduling and recovery
 
 The app keeps only the next active alarm registered in Task Scheduler. The task is created from Task Scheduler XML for the current interactive user, with `WakeToRun` and `StartWhenAvailable` enabled and battery restrictions disabled. The task launches the app with a stable meeting ID; the app reloads the meeting from SQLite and revalidates it before showing the alarm. Reconciliation replaces the task after local state changes and runs at startup and periodically.
