@@ -10,7 +10,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Initial accent palette helper and unit tests.
 - [x] Windows GitHub Actions workflow for restore, Release build and tests.
 - [x] Initial Windows CI build and tests passed on the Phase 1 commit.
-  
+
 ## Phase 2 — Alarm domain and local persistence
 
 - [x] Platform-independent meeting model with validation and per-meeting lead time.
@@ -20,9 +20,13 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] SQLite schema v1 with indexed meeting and recurrence tables and a versioned initialization path.
 - [x] SQLite create/read/update/delete operations for meetings and recurrence series.
 - [x] Unit tests for domain rules and SQLite round trips.
-- [ ] Connect the WPF screens and forms to the persisted store; remove the remaining sample alarm fixtures.
-- [ ] Durable local mutation queue and recurrence exception workflows.
-- [ ] Review and verify CI on this phase's head commit.
+- [x] WPF startup initializes the local database under LocalAppData/DayBell.
+- [x] Main screen loads actual stored meetings; demo fixtures have been removed.
+- [x] Create, edit, delete and enable/disable one-off meetings from the UI.
+- [x] Next-alarm hero derives its content from active persisted meetings.
+- [ ] Add weekly recurrence creation/editing and per-occurrence exception UX.
+- [ ] Add durable local mutation outbox and operation ordering for later PersonalHub sync.
+- [ ] Complete Windows CI for the latest UI + SQLite changes and address any failures.
 
 ## Phase 3 — Windows alarm execution
 
