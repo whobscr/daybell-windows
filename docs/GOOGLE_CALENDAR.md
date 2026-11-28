@@ -38,6 +38,14 @@ Only server-confirmed meeting state is eligible. Local mutations still waiting i
 
 Automatic projection is opt-in and disabled by default. Disabling it pauses scheduled runs without deleting existing projected events or mappings. Disconnecting Google Calendar removes local OAuth credentials and preferences; it does not bulk-delete events already projected to Google Calendar.
 
+## Import DayBell-owned events
+
+The **Import DayBell events** action is explicit; it does not run in the background. It scans the selected calendar for timed events in a rolling window (90 days in the past through 365 days ahead). An event is accepted only when its private `daybell_marker` has the exact form `daybell://meeting/{guid}` and its Google event ID exactly matches the deterministic DayBell ID derived from that same GUID. This pair prevents ordinary unrelated calendar events from being imported.
+
+DayBell currently imports only 30-minute timed events, which matches the duration it writes for projected meetings. All-day events, other durations, malformed markers and mismatched IDs are rejected rather than silently losing information. Existing local meetings and IDs with a known PersonalHub revision (including server tombstones) are skipped; a deleted server meeting is never resurrected by Calendar import.
+
+Accepted events are saved as local meetings and enter the normal durable PersonalHub outbox. They remain unconfirmed until PersonalHub returns a successful mutation receipt. If PersonalHub is unavailable, the import stays queued locally and can be retried by the regular outbox dispatcher. The marker/ID pair is an integrity check for DayBell identity, not a cryptographic signature against someone deliberately forging both fields.
+
 ## Current scope
 
-This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync and background scheduling. Importing user-created events, outage-only emergency exchange, recovery/fingerprint verification and provider failure-path coverage remain tracked separately in [ROADMAP.md](ROADMAP.md).
+This stage implements account authorization, writable calendar selection, opt-in server-first projection, manual sync and background scheduling. Outage-only emergency exchange, recovery/fingerprint verification and provider failure-path coverage remain tracked separately in [ROADMAP.md](ROADMAP.md).
