@@ -5,6 +5,7 @@ using DayBell.Core.Meetings;
 using DayBell.Core.Persistence;
 using DayBell.Windows.Persistence;
 using DayBell.Windows.Sync;
+using Microsoft.Data.Sqlite;
 
 namespace DayBell.Core.Tests;
 
