@@ -18,6 +18,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
     {
         using var socket = new ClientWebSocket();
         socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+        var previousState = await store.GetLatestRealtimeSyncStateAsync(cancellationToken);
         var endpoint = PersonalHubEndpoint.Normalize(credentials.BaseUrl);
         var httpUri = new Uri(endpoint);
         var builder = new UriBuilder(httpUri)
@@ -31,7 +32,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
             type = "auth",
             protocol_version = 1,
             access_token = credentials.AccessToken,
-            sync_mode = "snapshot"
+            sync_mode = previousState is null ? "snapshot" : "replay"
         }, cancellationToken);
 
         using var ready = await ReceiveJsonAsync(socket, cancellationToken)
@@ -41,7 +42,12 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
         var userId = ready.RootElement.GetProperty("user_id").GetString()
             ?? throw new InvalidOperationException("PersonalHub ready frame has no user ID.");
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint + "|" + userId)));
-        await SendAsync(socket, new { type = "snapshot", channel = "user:" + userId }, cancellationToken);
+        var serverCursor = ready.RootElement.GetProperty("acknowledged_sequence").GetInt64();
+        var awaitingSnapshot = previousState is null ||
+            !string.Equals(previousState.UserId, userId, StringComparison.Ordinal) ||
+            serverCursor > previousState.LastSequence;
+        if (awaitingSnapshot)
+            await SendAsync(socket, new { type = "snapshot", channel = "user:" + userId }, cancellationToken);
 
         var started = DateTimeOffset.UtcNow;
         var lastPing = started;
@@ -68,6 +74,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
                 await store.ApplyRealtimeSnapshotAsync(snapshot, userId, fingerprint, sequence, cancellationToken);
                 if (onStateChanged is not null) await onStateChanged();
                 await SendAsync(socket, new { type = "snapshot_ack", sequence }, cancellationToken);
+                awaitingSnapshot = false;
                 continue;
             }
 
@@ -76,6 +83,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
 
             if (type == "event")
             {
+                if (awaitingSnapshot) continue;
                 var sequence = root.GetProperty("sequence").GetInt64();
                 var eventType = root.GetProperty("event_type").GetString() ?? "";
                 var payload = root.GetProperty("payload");
