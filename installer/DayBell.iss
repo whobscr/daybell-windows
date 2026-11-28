@@ -1,5 +1,8 @@
 #define MyAppName "DayBell"
-#define MyAppVersion "0.1.0"
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
+#define MyAppVersion AppVersion
 #define MyAppPublisher "DayBell"
 #define MyAppExeName "DayBell.Windows.exe"
 
