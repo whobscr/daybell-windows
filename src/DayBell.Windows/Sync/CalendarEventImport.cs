@@ -64,7 +64,7 @@ public sealed class CalendarEventImport(
             {
                 Id = meetingId,
                 MeetingAt = calendarEvent.StartsAt,
-                Title = calendarEvent.Title.Trim(),
+                Title = calendarEvent.Title,
                 Source = "Google Calendar",
                 Description = calendarEvent.Description,
                 LeadMinutes = 5
