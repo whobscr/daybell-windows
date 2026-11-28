@@ -8,16 +8,21 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Material Design 3 resource foundation and DayBell visual tokens.
 - [x] Desktop main-screen preview with restrained diagonal accent hero.
 - [x] Initial accent palette helper and unit tests.
-- [x] Windows CI build/test workflow.
-- [ ] Verify first CI run and refine any build issues.
-
+- [x] Windows GitHub Actions workflow for restore, Release build and tests.
+- [x] Initial Windows CI build and tests passed on the Phase 1 commit.
+  
 ## Phase 2 — Alarm domain and local persistence
 
-- [ ] Alarm and recurrence domain model matching Android semantics.
-- [ ] SQLite schema and migrations.
-- [ ] CRUD, enable/disable, snooze and recurrence exceptions.
-- [ ] Durable local queue boundary (without PersonalHub transport yet).
-- [ ] Unit and persistence tests.
+- [x] Platform-independent meeting model with validation and per-meeting lead time.
+- [x] Weekly recurrence rules with captured time zone, inclusive end date and DST gap/overlap handling.
+- [x] Stable deterministic occurrence IDs compatible with Android's nameUUIDFromBytes convention.
+- [x] Recurrence materializer that preserves existing/overridden occurrences.
+- [x] SQLite schema v1 with indexed meeting and recurrence tables and a versioned initialization path.
+- [x] SQLite create/read/update/delete operations for meetings and recurrence series.
+- [x] Unit tests for domain rules and SQLite round trips.
+- [ ] Connect the WPF screens and forms to the persisted store; remove the remaining sample alarm fixtures.
+- [ ] Durable local mutation queue and recurrence exception workflows.
+- [ ] Review and verify CI on this phase's head commit.
 
 ## Phase 3 — Windows alarm execution
 
