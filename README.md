@@ -25,9 +25,9 @@ dotnet build DayBell.sln --configuration Release
 dotnet test DayBell.sln --configuration Release
 ```
 
-## Windows package
+## Windows installation
 
-The first distribution target is a self-contained Windows x64 ZIP package. See [the release guide](docs/RELEASE.md) for local publishing and the manual GitHub Actions package workflow.
+DayBell is distributed as a single self-contained Windows x64 installer, `DayBell-Setup.exe`. Run it to install DayBell, create a Start menu entry and (optionally) a desktop shortcut. See [the release guide](docs/RELEASE.md) for details.
 
 ## Development
 
