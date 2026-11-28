@@ -20,6 +20,7 @@ public sealed class CalendarEventImportTests
             await store.InitializeAsync();
             var validId = Guid.NewGuid();
             var wrongIdentityId = Guid.NewGuid();
+            var durationMismatchId = Guid.NewGuid();
             var now = DateTimeOffset.UtcNow;
             var provider = new FakeCalendarProvider(
             [
@@ -27,7 +28,7 @@ public sealed class CalendarEventImportTests
                 Event("foreign-event-id", "", now),
                 Event("not-the-stable-id", CalendarProjectionSync.Marker(wrongIdentityId), now),
                 Event("malformed-id", "daybell://meeting/not-a-guid", now),
-                Event("duration-mismatch", CalendarProjectionSync.Marker(Guid.NewGuid()), now, duration: TimeSpan.FromHours(1))
+                Event(CalendarProjectionSync.StableEventId(durationMismatchId), CalendarProjectionSync.Marker(durationMismatchId), now, duration: TimeSpan.FromHours(1))
             ]);
 
             var result = await new CalendarEventImport(store, provider, CalendarId).ImportAsync(now);
@@ -92,7 +93,7 @@ public sealed class CalendarEventImportTests
             };
             await store.SaveMeetingAsync(meeting);
             var provider = new FakeCalendarProvider([Event(
-                meeting.Id, CalendarProjectionSync.StableEventId(meeting.Id),
+                CalendarProjectionSync.StableEventId(meeting.Id),
                 CalendarProjectionSync.Marker(meeting.Id), meeting.MeetingAt)]);
 
             var result = await new CalendarEventImport(store, provider, CalendarId).ImportAsync();
