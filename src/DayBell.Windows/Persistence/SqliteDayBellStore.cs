@@ -13,7 +13,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     {
         DataSource = databasePath,
         Mode = SqliteOpenMode.ReadWriteCreate,
-        Cache = SqliteCacheMode.Shared
+        Cache = SqliteCacheMode.Shared,
+        Pooling = false
     }.ToString();
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
