@@ -48,7 +48,9 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 ## Phase 4 — PersonalHub integration
 
-- [ ] Secure credential storage and device authentication/pairing.
+- [x] HTTPS PersonalHub endpoint validation and bearer-token REST connectivity check.
+- [x] DPAPI CurrentUser encrypted credential storage and settings UI.
+- [ ] Device authentication/pairing and token refresh/rotation.
 - [ ] REST snapshot and CRUD mutations.
 - [ ] Durable outbox, immutable retry and revision rebasing.
 - [ ] 409 conflict persistence and explicit resolution.
