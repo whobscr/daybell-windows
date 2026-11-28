@@ -87,6 +87,6 @@ Status reflects this repository only. A feature is not implemented because it ap
 ## Phase 6 — Release and deployment
 
 - [x] Choose a self-contained Windows x64 publish and build a single per-user Inno Setup installer with Start menu and optional desktop shortcuts.
-- [ ] Versioning, signing strategy and version-tagged GitHub Release workflow.
+- [x] Centralized application version metadata, version-tagged GitHub Release workflow and optional Authenticode signing through protected repository secrets.
 - [ ] Operational docs and Ansible integration handoff.
 - [ ] End-to-end acceptance across Android, Windows and PersonalHub.

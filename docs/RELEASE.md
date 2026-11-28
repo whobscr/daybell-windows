@@ -1,4 +1,4 @@
-# Windows installer
+# Windows installer and releases
 
 ## Distribution
 
@@ -8,10 +8,11 @@ The installer is built with Inno Setup and bundles the published application tog
 
 ## Install and launch
 
-1. Download `DayBell-Setup.exe` from the latest successful Windows installer workflow artifact (or, once versioned releases are enabled, from GitHub Releases).
-2. Run the installer.
-3. Keep the desktop shortcut option enabled if you want a DayBell icon on the desktop.
-4. Finish setup and launch DayBell from the desktop shortcut or the Start menu.
+1. Open the repository's [GitHub Releases](https://github.com/whobscr/daybell-windows/releases).
+2. Download `DayBell-Setup.exe` from the latest release.
+3. Run the installer.
+4. Keep the desktop shortcut option enabled if you want a DayBell icon on the desktop.
+5. Finish setup and launch DayBell from the desktop shortcut or the Start menu.
 
 The installer is per-user and does not require administrator privileges. By default, it installs under `%LOCALAPPDATA%\Programs\DayBell`. The Start menu shortcut is always created; the desktop shortcut is selected by default and can be disabled in setup.
 
@@ -22,6 +23,34 @@ Run a newer `DayBell-Setup.exe` to update the existing installation. The install
 Uninstall DayBell through **Settings → Apps → Installed apps** (or the Start menu uninstall entry). The installer does not place user data inside the application directory and does not remove the user's data when uninstalling. SQLite data, settings and DPAPI-protected credentials remain under the user's LocalAppData scope.
 
 Close DayBell before installing an update. The installer closes applications that are using files being replaced.
+
+## Versioning
+
+`Directory.Build.props` is the single source of truth for the development/default version and assembly metadata. It currently declares `0.1.0`.
+
+A release is created by pushing a version tag in the form `vMAJOR.MINOR.PATCH`, for example:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The **Versioned Windows release** workflow validates the tag, applies that version to the .NET assemblies and installer, runs build/tests, publishes a self-contained win-x64 app, builds `DayBell-Setup.exe`, and creates a GitHub Release with generated notes and the installer attached. A prerelease suffix such as `v0.2.0-rc.1` is also accepted. Assembly/FileVersion metadata uses the numeric `MAJOR.MINOR.PATCH.0` portion; InformationalVersion retains the full tag version.
+
+Do not reuse or move an already published version tag. Publish a new tag for every release.
+
+## Code signing
+
+The release workflow supports optional Authenticode signing. It signs the application executable before packaging and then signs the installer.
+
+To enable signing, configure these repository Actions secrets:
+
+- `WINDOWS_CERTIFICATE_BASE64`: the base64-encoded PFX certificate.
+- `WINDOWS_CERTIFICATE_PASSWORD`: the PFX password.
+
+Without both secrets, the release is built and published unsigned. Windows may show an unknown-publisher / SmartScreen warning. A trusted code-signing certificate is not included with this repository; signing is never simulated or silently treated as successful.
+
+The signing certificate must be suitable for Windows code signing and include its private key. The workflow uses SHA-256 and a DigiCert RFC 3161 timestamp. Keep the PFX and password private; never commit them to the repository.
 
 ## Build locally
 
@@ -37,10 +66,4 @@ The installer script is `installer/DayBell.iss`. The output is `artifacts/DayBel
 
 ## CI
 
-Run the **Windows installer** workflow manually from GitHub Actions. It publishes the self-contained app, installs Inno Setup on the runner, compiles the installer and uploads `daybell-windows-installer` for 14 days.
-
-The current installer version is a bootstrap value (`0.1.0`). Centralized versioning and version-tagged GitHub Releases are a separate Phase 6 step.
-
-## Code signing
-
-The installer is currently unsigned. Windows SmartScreen may show an unknown-publisher warning. A trusted code-signing certificate and protected CI secrets are required before signing can be enabled; the workflow does not pretend to sign without them.
+Pull request CI builds and tests the solution and compiles the installer. The **Windows installer** workflow can also be run manually to produce a short-lived validation artifact. Versioned public downloads are published through GitHub Releases by pushing a version tag.
