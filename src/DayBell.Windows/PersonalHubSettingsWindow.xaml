@@ -23,7 +23,7 @@
       <PasswordBox x:Name="TokenBox" Height="38" Padding="10,7"/>
     </StackPanel>
     <Border Grid.Row="3" Background="#F2F1F7" CornerRadius="12" Padding="12" Margin="0,18,0,0">
-      <TextBlock Text="Токен хранится в зашифрованном виде средствами Windows DPAPI и доступен только текущей учётной записи Windows. Для проверки подключения нужны права daybell:read. Пока доступно только чтение серверного снимка. Локальные данные не изменяются." TextWrapping="Wrap" FontSize="11" Foreground="#686A77"/>
+      <TextBlock Text="Токен хранится в зашифрованном виде средствами Windows DPAPI и доступен только текущей учётной записи Windows. Для проверки подключения нужны права daybell:read. Серверные записи применяются атомарно. Локальные агрегаты с незавершёнными изменениями сохраняются без перезаписи." TextWrapping="Wrap" FontSize="11" Foreground="#686A77"/>
     </Border>
     <TextBlock x:Name="StatusText" Grid.Row="4" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,16,0,0" Foreground="{StaticResource DayBellMuted}"/>
     <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">

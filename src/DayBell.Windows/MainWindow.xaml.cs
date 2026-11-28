@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using DayBell.Core.Meetings;
+using DayBell.Core.Persistence;
 using DayBell.Core.Recurrence;
 using DayBell.Windows.Persistence;
 using DayBell.Windows.Runtime;
@@ -12,6 +13,7 @@ namespace DayBell.Windows;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
+    private readonly SqliteDayBellStore _store;
     private readonly AlarmRuntime _alarmRuntime = new(new WindowsAlarmScheduler());
     private readonly DispatcherTimer _reconcileTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _isFiring;
@@ -22,8 +24,8 @@ public partial class MainWindow : Window
         var dataDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "DayBell");
-        var store = new SqliteDayBellStore(Path.Combine(dataDirectory, "daybell.db"));
-        _viewModel = new MainWindowViewModel(store);
+        _store = new SqliteDayBellStore(Path.Combine(dataDirectory, "daybell.db"));
+        _viewModel = new MainWindowViewModel(_store);
         DataContext = _viewModel;
         Loaded += MainWindow_Loaded;
         _reconcileTimer.Tick += async (_, _) => await ReconcileScheduleAsync();
@@ -95,7 +97,11 @@ public partial class MainWindow : Window
 
     private void PersonalHubSettings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new PersonalHubSettingsWindow { Owner = this };
+        var dialog = new PersonalHubSettingsWindow(_store, async () =>
+        {
+            await _viewModel.LoadAsync();
+            await ReconcileScheduleAsync();
+        }) { Owner = this };
         dialog.ShowDialog();
     }
 
