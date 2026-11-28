@@ -20,13 +20,17 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] SQLite schema v1 with indexed meeting and recurrence tables and a versioned initialization path.
 - [x] SQLite create/read/update/delete operations for meetings and recurrence series.
 - [x] Unit tests for domain rules and SQLite round trips.
-- [x] WPF startup initializes the local database under LocalAppData/DayBell.
+- [x] WPF startup initializes the local DB under LocalAppData/DayBell.
 - [x] Main screen loads actual stored meetings; demo fixtures have been removed.
 - [x] Create, edit, delete and enable/disable one-off meetings from the UI.
-- [x] Next-alarm hero derives its content from active persisted meetings.
-- [ ] Add weekly recurrence creation/editing and per-occurrence exception UX.
-- [ ] Add durable local mutation outbox and operation ordering for later PersonalHub sync.
-- [ ] Complete Windows CI for the latest UI + SQLite changes and address any failures.
+- [x] Weekly recurrence creation and deletion UI.
+- [x] Weekly occurrences materialized for a rolling 90-day window.
+- [x] Editing, disabling or deleting a single recurrence occurrence persists an explicit exception.
+- [x] Recurrence series deletion removes its exceptions and generated future occurrences.
+- [x] Windows timezone IDs are converted to IANA IDs for Android/PersonalHub interoperability.
+- [x] Unique SQLite constraint prevents duplicate exceptions for one series/date.
+- [ ] Durable local mutation outbox and operation ordering for later PersonalHub sync.
+- [ ] Complete Windows CI for the latest recurrence UI and exception tests.
 
 ## Phase 3 — Windows alarm execution
 
