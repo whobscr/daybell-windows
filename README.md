@@ -25,6 +25,10 @@ dotnet build DayBell.sln --configuration Release
 dotnet test DayBell.sln --configuration Release
 ```
 
+## Windows package
+
+The first distribution target is a self-contained Windows x64 ZIP package. See [the release guide](docs/RELEASE.md) for local publishing and the manual GitHub Actions package workflow.
+
 ## Development
 
 Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DAYBELL_SYNC.md`, and `docs/ROADMAP.md` before making architectural changes.
