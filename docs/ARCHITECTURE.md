@@ -22,6 +22,10 @@ Keep platform APIs out of Core. Add further projects only when a concrete bounda
 ## Local mutation outbox
 
 SQLite schema v2 stores each local mutation with a stable UUID, aggregate identity, operation, immutable JSON snapshot, creation sequence, attempt count and status. Domain write and outbox insert are committed in the same SQLite transaction. A process restart re-reads `pending`, `retry` and interrupted `attempted` entries; attempted payloads are never regenerated. Server dispatch, revision rebasing and conflict resolution are later phases.
+
+## PersonalHub REST snapshot (read-only)
+
+The Windows client reads `/v1/daybell/meetings?include_deleted=true` and `/v1/daybell/series` using the bearer access token. DTOs retain server revisions, update timestamps and tombstones. The settings window can fetch and summarize a snapshot without modifying SQLite. Applying a snapshot is deliberately separate: it must be implemented as an atomic bootstrap/reconciliation that refuses to overwrite a local database with pending mutations.
 - DPAPI CurrentUser-backed credential storage and a settings UI are implemented. Device pairing and token refresh are pending.
 - Windows Task Scheduler for alarm wake/launch integration.
 - REST and WebSocket protocol v1 for PersonalHub.
