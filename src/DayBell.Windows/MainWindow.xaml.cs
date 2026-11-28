@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Meetings;
+using DayBell.Core.Recurrence;
 using DayBell.Windows.Persistence;
 
 namespace DayBell.Windows;
@@ -51,6 +52,22 @@ public partial class MainWindow : Window
         var dialog = new AlarmEditorWindow(current) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
             await RunSafelyAsync(() => _viewModel.SaveAsync(dialog.Result));
+    }
+
+    private async void AddRecurrence_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new RecurrenceEditorWindow { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Result is not null)
+            await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.Result));
+    }
+
+    private async void DeleteRecurrence_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: Guid id }) return;
+        var answer = MessageBox.Show(this, "Удалить серию и её исключения? Будущие повторения исчезнут.",
+            "Удаление повторения", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes)
+            await RunSafelyAsync(() => _viewModel.DeleteRecurrenceAsync(id));
     }
 
     private async void DeleteAlarm_Click(object sender, RoutedEventArgs e)
