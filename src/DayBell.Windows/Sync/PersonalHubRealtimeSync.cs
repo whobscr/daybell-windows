@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -118,7 +119,7 @@ public sealed class PersonalHubRealtimeSync(IDayBellStore store, PersonalHubCred
         ClientWebSocket socket, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         using var timeoutSource = timeout is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (timeoutSource is not null) timeoutSource.CancelAfter(timeout.Value);
+        if (timeoutSource is not null) timeoutSource.CancelAfter(timeout.GetValueOrDefault());
         var token = timeoutSource?.Token ?? cancellationToken;
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
