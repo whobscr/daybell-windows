@@ -34,6 +34,7 @@ public partial class MainWindow : Window
         _reconcileTimer.Tick += async (_, _) =>
         {
             await ReconcileScheduleAsync();
+            await ReconcilePersonalHubSnapshotAsync();
             await SyncOutboxAsync();
         };
         _reconcileTimer.Start();
@@ -63,6 +64,28 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
                 "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task ReconcilePersonalHubSnapshotAsync()
+    {
+        var credentialsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DayBell", "personalhub.credentials");
+        try
+        {
+            var credentials = await new PersonalHubCredentialStore(credentialsPath).LoadAsync();
+            if (credentials is null) return;
+            using var client = new PersonalHubClient(credentials);
+            var snapshot = await client.GetSnapshotAsync();
+            await _store.ApplyServerSnapshotAsync(snapshot.ToDomainSnapshot());
+            await _viewModel.LoadAsync();
+            await ReconcileScheduleAsync();
+        }
+        catch (Exception exception)
+        {
+            // A failed bootstrap must not prevent local alarms or offline editing.
+            System.Diagnostics.Debug.WriteLine($"PersonalHub initial snapshot unavailable: {exception.Message}");
         }
     }
 
