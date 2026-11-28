@@ -199,10 +199,16 @@ public partial class PersonalHubSettingsWindow : Window
             var clientSecretsPath = GoogleClientSecretsPathBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(clientSecretsPath)) return;
             var savedSettings = await _googleSettingsStore.LoadAsync();
+            var projectionEnabled = savedSettings?.ProjectionEnabled ?? GoogleCalendarProjectionEnabledCheckBox.IsChecked == true;
             await _googleSettingsStore.SaveAsync(new GoogleCalendarConnectionSettings(
-                clientSecretsPath, selected.Id, selected.DisplayName,
-                savedSettings?.ProjectionEnabled ?? GoogleCalendarProjectionEnabledCheckBox.IsChecked == true));
+                clientSecretsPath, selected.Id, selected.DisplayName, projectionEnabled));
             GoogleCalendarStatusText.Text = $"Выбран календарь «{selected.DisplayName}» ({selected.AccessRole}).";
+            if (projectionEnabled)
+            {
+                var result = await _syncCalendarProjection();
+                GoogleCalendarStatusText.Text +=
+                    $" Проекция обновлена: создано {result.Created}, обновлено {result.Updated}, конфликтов {result.Conflicts}.";
+            }
         }
         catch (Exception exception)
         {
