@@ -34,7 +34,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _trayIcon = new Forms.NotifyIcon
         {
-            Icon = Icon.ExtractAssociatedIcon(System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName!) ?? new Icon(SystemIcons.Application, SystemIcons.Application.Size),
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName!) ?? new System.Drawing.Icon(SystemIcons.Application, SystemIcons.Application.Size),
             Text = "DayBell",
             Visible = true
         };
