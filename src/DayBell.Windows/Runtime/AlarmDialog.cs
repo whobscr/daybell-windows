@@ -76,25 +76,16 @@ public sealed class AlarmDialog : Window
         content.Children.Add(actions);
         Content = content;
 
-        var alarmPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-            "Media",
-            "Alarm01.wav");
-
         try
         {
+            var alarmPath = WindowsAlarmSoundSettings.GetSelectedSoundPath();
             if (File.Exists(alarmPath))
             {
                 _alarmPlayer = new SoundPlayer(alarmPath);
                 _alarmPlayer.Load();
             }
         }
-        catch (InvalidOperationException)
-        {
-            _alarmPlayer?.Dispose();
-            _alarmPlayer = null;
-        }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             _alarmPlayer?.Dispose();
             _alarmPlayer = null;
