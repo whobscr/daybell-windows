@@ -1,4 +1,5 @@
 using System.IO;
+using System.Media;
 using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Persistence;
@@ -21,6 +22,8 @@ public partial class PersonalHubSettingsWindow : Window
     private readonly Func<Task<CalendarProjectionResult>> _syncCalendarProjection;
     private readonly Func<Task<CalendarEventImportResult>> _importCalendarEvents;
     private bool _loadingGoogleCalendars;
+    private bool _loadingAlarmSounds;
+    private SoundPlayer? _previewPlayer;
 
     public PersonalHubSettingsWindow(
         IDayBellStore store,
@@ -37,6 +40,8 @@ public partial class PersonalHubSettingsWindow : Window
         AppearanceModeBox.SelectedIndex = ThemeManager.LoadMode() == "Dark" ? 1 : 0;
         StartupEnabledCheckBox.IsChecked = WindowsStartupRegistration.IsEnabled();
         StartupStatusText.Text = StartupEnabledCheckBox.IsChecked == true ? "Автозапуск включён." : "Автозапуск выключен.";
+        LoadAlarmSounds();
+        Closed += (_, _) => StopAlarmPreview();
         Loaded += async (_, _) =>
         {
             try
@@ -58,6 +63,74 @@ public partial class PersonalHubSettingsWindow : Window
 
             await LoadGoogleCalendarSettingsAsync();
         };
+    }
+
+    private void LoadAlarmSounds()
+    {
+        _loadingAlarmSounds = true;
+        try
+        {
+            var sounds = WindowsAlarmSoundSettings.GetAvailableSounds();
+            AlarmSoundBox.ItemsSource = sounds;
+            var selectedName = WindowsAlarmSoundSettings.GetSelectedSoundFileName();
+            AlarmSoundBox.SelectedItem = sounds.FirstOrDefault(sound =>
+                string.Equals(sound.FileName, selectedName, StringComparison.OrdinalIgnoreCase));
+            AlarmSoundStatusText.Text = AlarmSoundBox.SelectedItem is null
+                ? $"Файл {selectedName} не найден. Будет использован системный сигнал."
+                : $"Текущий звук: {selectedName}";
+        }
+        finally { _loadingAlarmSounds = false; }
+    }
+
+    private void AlarmSound_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingAlarmSounds || AlarmSoundBox.SelectedItem is not AlarmSoundOption selected)
+            return;
+
+        try
+        {
+            WindowsAlarmSoundSettings.SaveSelectedSoundFileName(selected.FileName);
+            AlarmSoundStatusText.Text = $"Сохранено: {selected.FileName}";
+            StopAlarmPreview();
+        }
+        catch (Exception exception)
+        {
+            AlarmSoundStatusText.Text = $"Не удалось сохранить звук: {exception.Message}";
+            LoadAlarmSounds();
+        }
+    }
+
+    private void PreviewAlarmSound_Click(object sender, RoutedEventArgs e)
+    {
+        if (AlarmSoundBox.SelectedItem is not AlarmSoundOption selected)
+        {
+            AlarmSoundStatusText.Text = "Сначала выберите доступный системный звук.";
+            return;
+        }
+
+        try
+        {
+            StopAlarmPreview();
+            _previewPlayer = new SoundPlayer(selected.FullPath);
+            _previewPlayer.Load();
+            _previewPlayer.Play();
+            AlarmSoundStatusText.Text = $"Прослушивание: {selected.FileName}";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            StopAlarmPreview();
+            AlarmSoundStatusText.Text = $"Не удалось воспроизвести звук: {exception.Message}";
+        }
+    }
+
+    private void StopAlarmPreview()
+    {
+        if (_previewPlayer is null)
+            return;
+
+        _previewPlayer.Stop();
+        _previewPlayer.Dispose();
+        _previewPlayer = null;
     }
 
     private async Task LoadGoogleCalendarSettingsAsync()
