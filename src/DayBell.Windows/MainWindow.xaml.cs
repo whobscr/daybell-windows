@@ -27,7 +27,6 @@ public partial class MainWindow : Window
     private readonly Forms.NotifyIcon _trayIcon;
     private bool _isFiring;
     private bool _allowExit;
-    private bool _allowExit;
     private bool _isSyncing;
     private CancellationTokenSource? _realtimeSyncCancellation;
 
@@ -90,13 +89,6 @@ public partial class MainWindow : Window
 
     private void ShowAlarms_Click(object sender, RoutedEventArgs e) => SetNavigationView("alarms");
     private void ShowHistory_Click(object sender, RoutedEventArgs e) => SetNavigationView("history");
-
-    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
-    {
-        if (_allowExit) return;
-        e.Cancel = true;
-        Hide();
-    }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
