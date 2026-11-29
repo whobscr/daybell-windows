@@ -28,6 +28,28 @@
       </Setter.Value></Setter>
     </Style>
   </Window.Resources>
+  <Window.Resources>
+    <Style x:Key="DayChip" TargetType="ToggleButton">
+      <Setter Property="Width" Value="38" /><Setter Property="Height" Value="38" />
+      <Setter Property="Margin" Value="1,0" /><Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
+      <Setter Property="Background" Value="{DynamicResource DayBellCard}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DayBellLine}" />
+      <Setter Property="BorderThickness" Value="1" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="Chip" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="19">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chip" Property="Background" Value="{DynamicResource DayBellAccent}" /><Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" /><Setter Property="Foreground" Value="White" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" /><Setter TargetName="Chip" Property="Background" Value="{DynamicResource DayBellAccentSoft}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chip" Property="Opacity" Value="0.72" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="16" Padding="22" Margin="12">
       <StackPanel>
