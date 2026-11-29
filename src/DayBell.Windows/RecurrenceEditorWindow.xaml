@@ -3,16 +3,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Повторяющийся будильник" Width="420" Height="560"
         MinWidth="360" MinHeight="440" ResizeMode="CanResize"
-        WindowStartupLocation="CenterOwner" Background="{StaticResource DayBellSurface}"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Border Background="{StaticResource DayBellCard}" BorderBrush="{StaticResource DayBellLine}" BorderThickness="1" CornerRadius="16" Padding="22" Margin="12">
+    <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="16" Padding="22" Margin="12">
       <StackPanel>
-        <TextBlock Text="Новое повторение" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" />
-        <TextBlock Text="Будильник будет создаваться в выбранные дни недели." FontSize="11" Foreground="{StaticResource DayBellMuted}" Margin="0,4,0,16" />
-        <TextBlock Text="Название" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+        <TextBlock Text="Новое повторение" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+        <TextBlock Text="Будильник будет создаваться в выбранные дни недели." FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,16" />
+        <TextBlock Text="Название" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <TextBox x:Name="TitleInput" Margin="0,5,0,12" />
-        <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+        <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <UniformGrid Columns="7" Margin="0,8,0,14">
           <CheckBox x:Name="Monday" Content="Пн" HorizontalAlignment="Center" />
           <CheckBox x:Name="Tuesday" Content="Вт" HorizontalAlignment="Center" />
@@ -25,28 +25,28 @@
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="104" /></Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="Начать с" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+            <TextBlock Text="Начать с" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
             <DatePicker x:Name="StartDateInput" Margin="0,5,10,12" />
           </StackPanel>
           <StackPanel Grid.Column="1">
-            <TextBlock Text="Время" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+            <TextBlock Text="Время" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
             <TextBox x:Name="TimeInput" Margin="0,5,0,12" Text="08:00" />
           </StackPanel>
         </Grid>
-        <TextBlock Text="Дата окончания (необязательно)" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+        <TextBlock Text="Дата окончания (необязательно)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <DatePicker x:Name="EndDateInput" Margin="0,5,0,12" />
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="Источник / категория" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+            <TextBlock Text="Источник / категория" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
             <TextBox x:Name="SourceInput" Margin="0,5,8,12" />
           </StackPanel>
           <StackPanel Grid.Column="1">
-            <TextBlock Text="Предупредить за (мин)" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+            <TextBlock Text="Предупредить за (мин)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
             <TextBox x:Name="LeadInput" Margin="0,5,0,12" Text="5" />
           </StackPanel>
         </Grid>
-        <TextBlock Text="Описание" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+        <TextBlock Text="Описание" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <TextBox x:Name="DescriptionInput" Margin="0,5,0,14" Height="58" AcceptsReturn="True" TextWrapping="Wrap" />
         <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
         <WrapPanel HorizontalAlignment="Right">
