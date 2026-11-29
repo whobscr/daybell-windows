@@ -329,7 +329,17 @@ public partial class PersonalHubSettingsWindow : Window
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        try { await _credentialStore.SaveAsync(ReadManualCredentials()); DialogResult = true; }
+        try
+        {
+            await _credentialStore.SaveAsync(ReadManualCredentials());
+            var credentials = await _credentialStore.LoadFreshAsync();
+            if (credentials is null) throw new InvalidOperationException("Не удалось сохранить учётные данные.");
+            using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            await client.TestConnectionAsync();
+            await _onSnapshotApplied();
+            StatusText.Text = "Токены сохранены, подключение проверено, синхронизация запущена.";
+            DialogResult = true;
+        }
         catch (Exception exception) { StatusText.Text = exception.Message; }
     }
 
