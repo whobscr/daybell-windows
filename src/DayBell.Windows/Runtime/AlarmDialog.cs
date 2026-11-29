@@ -11,6 +11,7 @@ public sealed class AlarmDialog : Window
 {
     private readonly DispatcherTimer _soundTimer;
     private readonly SoundPlayer? _alarmPlayer;
+    private readonly AlarmAudioSession _audioSession = new();
 
     public AlarmDialog(Meeting meeting)
     {
@@ -95,6 +96,7 @@ public sealed class AlarmDialog : Window
         _soundTimer.Tick += (_, _) => SystemSounds.Exclamation.Play();
         Loaded += (_, _) =>
         {
+            _audioSession.Start();
             if (_alarmPlayer is not null)
             {
                 _alarmPlayer.PlayLooping();
@@ -110,6 +112,7 @@ public sealed class AlarmDialog : Window
             _soundTimer.Stop();
             _alarmPlayer?.Stop();
             _alarmPlayer?.Dispose();
+            _audioSession.Dispose();
         };
     }
 
