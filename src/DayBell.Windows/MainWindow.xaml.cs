@@ -116,9 +116,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            WpfMessageBox.Show(this, $"Не удалось запустить DayBell.\
-\
-{exception.Message}",
+            WpfMessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
                 "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
