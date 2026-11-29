@@ -28,17 +28,11 @@ jobs:
       - name: Publish self-contained Windows application
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
       - name: Install Inno Setup
-        shell: powershell
         run: |
           choco install innosetup --yes --no-progress
-          $compiler = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
-          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found at $compiler" }
+          if not exist "%ProgramFiles(x86)%\\Inno Setup 6\\ISCC.exe" exit /b 1
       - name: Build Windows installer
-        shell: powershell
-        run: |
-          $compiler = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
-          & $compiler installer/DayBell.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: "%ProgramFiles(x86)%\\Inno Setup 6\\ISCC.exe" installer/DayBell.iss
       - uses: actions/upload-artifact@v4
         with:
           name: daybell-windows-installer
