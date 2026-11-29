@@ -49,7 +49,12 @@ public sealed class PersonalHubCredentialStore(string filePath)
         try
         {
             var credentials = await LoadAsync(cancellationToken);
-            if (credentials?.RefreshToken is null || credentials.AccessTokenExpiresAtUtc is null ||
+            if (credentials?.RefreshToken is null)
+                return credentials;
+
+            // A manually supplied refresh token has no known access-token expiry.
+            // Exchange it on first use; thereafter the rotated expiry is persisted.
+            if (credentials.AccessTokenExpiresAtUtc is not null &&
                 credentials.AccessTokenExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(2))
                 return credentials;
 
