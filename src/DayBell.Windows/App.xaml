@@ -185,6 +185,29 @@
           </Setter.Value>
         </Setter>
       </Style>
+      <Style TargetType="{x:Type CheckBox}">
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template"><Setter.Value>
+          <ControlTemplate TargetType="{x:Type CheckBox}">
+            <DockPanel LastChildFill="True" VerticalAlignment="Center">
+              <Grid Width="18" Height="18" Margin="1,0,7,0" DockPanel.Dock="Left">
+                <Border x:Name="BoxChrome" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1.5" CornerRadius="4" />
+                <Path x:Name="CheckMark" Data="M 3,9 L 7,13 L 15,4" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+              </Grid>
+              <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+            </DockPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="BoxChrome" Property="Background" Value="{DynamicResource DayBellAccent}" /><Setter TargetName="BoxChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" /><Setter TargetName="CheckMark" Property="Visibility" Value="Visible" /></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="BoxChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" /></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="BoxChrome" Property="Opacity" Value="0.72" /></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value></Setter>
+      </Style>
+
       <Style TargetType="{x:Type ComboBox}">
         <Setter Property="Background" Value="#FFFFFF" />
         <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
