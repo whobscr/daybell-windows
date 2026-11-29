@@ -51,7 +51,7 @@ jobs:
 
       - name: Install Inno Setup
         run: |
-          curl.exe -fL "https://files.jrsoftware.org/is/6/innosetup-6.7.1.exe" -o "%RUNNER_TEMP%\\innosetup-installer.exe"
+          curl.exe -fL "https://files.jrsoftware.org/is/6/innosetup-6.7.4.exe" -o "%RUNNER_TEMP%\\innosetup-installer.exe"
           if errorlevel 1 exit /b 1
           start "" /wait "%RUNNER_TEMP%\\innosetup-installer.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- "/DIR=%RUNNER_TEMP%\\Inno Setup 6"
           if errorlevel 1 exit /b 1
