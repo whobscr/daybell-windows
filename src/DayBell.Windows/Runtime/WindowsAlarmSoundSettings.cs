@@ -8,7 +8,7 @@ public static class WindowsAlarmSoundSettings
 {
     public const string DefaultSoundFileName = "Alarm01.wav";
 
-    private const string RegistryKeyPath = @"Software\\DayBell";
+    private const string RegistryKeyPath = @"Software\DayBell";
     private const string RegistryValueName = "AlarmSoundFileName";
 
     public static IReadOnlyList<AlarmSoundOption> GetAvailableSounds()
