@@ -79,11 +79,18 @@ public partial class PersonalHubSettingsWindow : Window
     }
 
     private PersonalHubCredentials ReadManualCredentials() =>
-        new(PersonalHubEndpoint.Normalize(BaseUrlBox.Text), TokenBox.Password);
+        new(PersonalHubEndpoint.Normalize(BaseUrlBox.Text), TokenBox.Password,
+            string.IsNullOrWhiteSpace(RefreshTokenBox.Password) ? null : RefreshTokenBox.Password.Trim());
 
     private async Task<PersonalHubCredentials> GetCredentialsAsync()
     {
-        if (!string.IsNullOrWhiteSpace(TokenBox.Password)) return ReadManualCredentials();
+        if (!string.IsNullOrWhiteSpace(TokenBox.Password))
+        {
+            var manual = ReadManualCredentials();
+            await _credentialStore.SaveAsync(manual);
+            return await _credentialStore.LoadFreshAsync()
+                ?? throw new InvalidOperationException("Не удалось загрузить сохранённые учётные данные.");
+        }
         return await _credentialStore.LoadFreshAsync()
             ?? throw new InvalidOperationException("Сначала привяжите устройство по pairing code или укажите access token.");
     }
@@ -95,7 +102,7 @@ public partial class PersonalHubSettingsWindow : Window
             StatusText.Text = "Привязываем устройство…";
             var credentials = await PersonalHubIdentityClient.PairAsync(BaseUrlBox.Text, PairingCodeBox.Text, DeviceNameBox.Text);
             await _credentialStore.SaveAsync(credentials);
-            PairingCodeBox.Clear(); TokenBox.Clear();
+            PairingCodeBox.Clear(); TokenBox.Clear(); RefreshTokenBox.Clear();
             StatusText.Text = "Устройство успешно привязано. Refresh token сохранён в DPAPI; обновление access token будет автоматическим.";
             DialogResult = true;
         }
@@ -328,7 +335,7 @@ public partial class PersonalHubSettingsWindow : Window
 
     private void Disconnect_Click(object sender, RoutedEventArgs e)
     {
-        _credentialStore.Delete(); TokenBox.Clear(); PairingCodeBox.Clear();
+        _credentialStore.Delete(); TokenBox.Clear(); RefreshTokenBox.Clear(); PairingCodeBox.Clear();
         StatusText.Text = "Учётные данные удалены с этого компьютера. Серверную сессию можно отозвать отдельно в PersonalHub.";
     }
 }
