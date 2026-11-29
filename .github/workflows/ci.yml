@@ -28,15 +28,12 @@ jobs:
       - name: Publish self-contained Windows application
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
       - name: Install Inno Setup
-        shell: powershell
         run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-installer.exe'
-          $installDir = Join-Path $env:RUNNER_TEMP 'Inno Setup 6'
-          Invoke-WebRequest -Uri 'https://jrsoftware.org/download.php/is.exe' -OutFile $installer
-          $process = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ("/DIR=" + '"' + $installDir + '"' )) -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "Inno Setup installer exited with code $($process.ExitCode)" }
-          if (-not (Test-Path (Join-Path $installDir 'ISCC.exe'))) { throw 'ISCC.exe was not installed' }
+          curl.exe -fL "https://jrsoftware.org/download.php/is.exe" -o "%RUNNER_TEMP%\innosetup-installer.exe"
+          if errorlevel 1 exit /b 1
+          start "" /wait "%RUNNER_TEMP%\innosetup-installer.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- "/DIR=%RUNNER_TEMP%\Inno Setup 6"
+          if errorlevel 1 exit /b 1
+          if not exist "%RUNNER_TEMP%\Inno Setup 6\ISCC.exe" exit /b 1
       - name: Build Windows installer
         run: |
           "%RUNNER_TEMP%\Inno Setup 6\ISCC.exe" installer/DayBell.iss
