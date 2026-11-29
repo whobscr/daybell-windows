@@ -5,6 +5,30 @@
         MinWidth="360" MinHeight="440" ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
+  <Window.Resources>
+    <Style x:Key="DayChip" TargetType="ToggleButton">
+      <Setter Property="Width" Value="38" /><Setter Property="Height" Value="38" />
+      <Setter Property="Margin" Value="1,0" /><Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
+      <Setter Property="Background" Value="{DynamicResource DayBellCard}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DayBellLine}" />
+      <Setter Property="BorderThickness" Value="1" /><Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="Chip" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="19">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chip" Property="Background" Value="{DynamicResource DayBellAccent}" /><Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" /><Setter Property="Foreground" Value="White" /></Trigger>
+            <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsChecked" Value="False" /></MultiTrigger.Conditions><Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" /><Setter TargetName="Chip" Property="Background" Value="{DynamicResource DayBellAccentSoft}" /></MultiTrigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chip" Property="Opacity" Value="0.72" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
+>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="16" Padding="22" Margin="12">
       <StackPanel>
@@ -14,13 +38,13 @@
         <TextBox x:Name="TitleInput" Margin="0,5,0,12" />
         <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <UniformGrid Columns="7" Margin="0,8,0,14">
-          <CheckBox x:Name="Monday" Content="Пн" HorizontalAlignment="Center" />
-          <CheckBox x:Name="Tuesday" Content="Вт" HorizontalAlignment="Center" />
-          <CheckBox x:Name="Wednesday" Content="Ср" HorizontalAlignment="Center" />
-          <CheckBox x:Name="Thursday" Content="Чт" HorizontalAlignment="Center" />
-          <CheckBox x:Name="Friday" Content="Пт" HorizontalAlignment="Center" />
-          <CheckBox x:Name="Saturday" Content="Сб" HorizontalAlignment="Center" />
-          <CheckBox x:Name="Sunday" Content="Вс" HorizontalAlignment="Center" />
+          <ToggleButton x:Name="Monday" Style="{StaticResource DayChip}" Content="Пн" />
+          <ToggleButton x:Name="Tuesday" Style="{StaticResource DayChip}" Content="Вт" />
+          <ToggleButton x:Name="Wednesday" Style="{StaticResource DayChip}" Content="Ср" />
+          <ToggleButton x:Name="Thursday" Style="{StaticResource DayChip}" Content="Чт" />
+          <ToggleButton x:Name="Friday" Style="{StaticResource DayChip}" Content="Пт" />
+          <ToggleButton x:Name="Saturday" Style="{StaticResource DayChip}" Content="Сб" />
+          <ToggleButton x:Name="Sunday" Style="{StaticResource DayChip}" Content="Вс" />
         </UniformGrid>
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="104" /></Grid.ColumnDefinitions>

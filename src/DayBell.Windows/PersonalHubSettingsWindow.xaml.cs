@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Persistence;
 using DayBell.Windows.Sync;
+using DayBell.Windows.Runtime;
 using Microsoft.Win32;
 
 namespace DayBell.Windows;
@@ -34,6 +35,8 @@ public partial class PersonalHubSettingsWindow : Window
         InitializeComponent();
         DeviceNameBox.Text = Environment.MachineName;
         AppearanceModeBox.SelectedIndex = ThemeManager.LoadMode() == "Dark" ? 1 : 0;
+        StartupEnabledCheckBox.IsChecked = WindowsStartupRegistration.IsEnabled();
+        StartupStatusText.Text = StartupEnabledCheckBox.IsChecked == true ? "Автозапуск включён." : "Автозапуск выключен.";
         Loaded += async (_, _) =>
         {
             try
@@ -342,6 +345,21 @@ public partial class PersonalHubSettingsWindow : Window
             DialogResult = true;
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
+    }
+
+    private void StartupEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var enabled = StartupEnabledCheckBox.IsChecked == true;
+            WindowsStartupRegistration.SetEnabled(enabled);
+            StartupStatusText.Text = enabled ? "DayBell будет запускаться вместе с Windows." : "Автозапуск отключён.";
+        }
+        catch (Exception exception)
+        {
+            StartupEnabledCheckBox.IsChecked = WindowsStartupRegistration.IsEnabled();
+            StartupStatusText.Text = $"Не удалось изменить автозапуск: {exception.Message}";
+        }
     }
 
     private void AppearanceMode_SelectionChanged(object sender, SelectionChangedEventArgs e)

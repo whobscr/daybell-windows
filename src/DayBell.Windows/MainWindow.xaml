@@ -58,7 +58,6 @@
           <Button x:Name="AlarmsNavButton" Style="{StaticResource NavButton}" Background="#EEEFFE" Foreground="{DynamicResource DayBellAccent}" Click="ShowAlarms_Click">
             <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Будильники" FontWeight="SemiBold" /></StackPanel>
           </Button>
-          <Button x:Name="ScheduleNavButton" Style="{StaticResource NavButton}" Click="ShowSchedule_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="CalendarMonthOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Расписание" /></StackPanel></Button>
           <Button x:Name="HistoryNavButton" Style="{StaticResource NavButton}" Click="ShowHistory_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="History" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="История" /></StackPanel></Button>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
@@ -139,27 +138,6 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
-        </StackPanel>
-        <StackPanel x:Name="ScheduleView" Visibility="Collapsed" Margin="28,28,28,30">
-          <TextBlock Text="Расписание" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
-          <TextBlock Text="Предстоящие активные встречи и сигналы" FontSize="12" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,18" />
-          <ItemsControl ItemsSource="{Binding ScheduleAlarms}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Style="{StaticResource AlarmCard}">
-                  <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="92" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Time}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" /><TextBlock Text="{Binding Schedule}" FontSize="11" Foreground="{DynamicResource DayBellMuted}" /></StackPanel>
-                    <Button Grid.Column="2" Content="Изменить" Padding="8,5" Click="EditAlarm_Click" />
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <TextBlock Text="Предстоящих встреч пока нет." Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,0">
-            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding ScheduleAlarms.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-          </TextBlock>
         </StackPanel>
         <StackPanel x:Name="HistoryView" Visibility="Collapsed" Margin="28,28,28,30">
           <TextBlock Text="История" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />

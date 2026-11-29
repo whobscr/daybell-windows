@@ -1,3 +1,4 @@
+using DayBell.Windows.Runtime;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -29,6 +30,10 @@ public partial class App : WpfApplication
 
         base.OnStartup(e);
         ThemeManager.Apply(ThemeManager.LoadMode());
+        else
+            WindowsStartupRegistration.SetEnabled(WindowsStartupRegistration.IsPreferredEnabled());
+        if (!WindowsStartupRegistration.HasSetting())
+            WindowsStartupRegistration.SetEnabled(true);
         var window = new MainWindow();
         MainWindow = window;
         window.Show();

@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim _calendarProjectionGate = new(1, 1);
     private readonly Forms.NotifyIcon _trayIcon;
     private bool _isFiring;
+    private bool _allowExit;
     private bool _isSyncing;
     private CancellationTokenSource? _realtimeSyncCancellation;
 
@@ -40,9 +41,11 @@ public partial class MainWindow : Window
         };
         var trayMenu = new Forms.ContextMenuStrip();
         trayMenu.Items.Add("Открыть DayBell", null, (_, _) => RestoreFromTray());
-        trayMenu.Items.Add("Выход", null, (_, _) => Close());
+        trayMenu.Items.Add("Выйти", null, (_, _) => { _allowExit = true; Close(); });
         _trayIcon.ContextMenuStrip = trayMenu;
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        Closing += MainWindow_Closing;
+        System.Windows.Application.Current.SessionEnding += (_, _) => _allowExit = true;
         StateChanged += (_, _) =>
         {
             if (WindowState == WindowState.Minimized) Hide();
@@ -77,19 +80,22 @@ public partial class MainWindow : Window
     private void SetNavigationView(string view)
     {
         DashboardView.Visibility = view == "alarms" ? Visibility.Visible : Visibility.Collapsed;
-        ScheduleView.Visibility = view == "schedule" ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = view == "history" ? Visibility.Visible : Visibility.Collapsed;
         AlarmsNavButton.Background = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
-        ScheduleNavButton.Background = view == "schedule" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
         HistoryNavButton.Background = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
         AlarmsNavButton.Foreground = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
-        ScheduleNavButton.Foreground = view == "schedule" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
         HistoryNavButton.Foreground = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
     }
 
     private void ShowAlarms_Click(object sender, RoutedEventArgs e) => SetNavigationView("alarms");
-    private void ShowSchedule_Click(object sender, RoutedEventArgs e) => SetNavigationView("schedule");
     private void ShowHistory_Click(object sender, RoutedEventArgs e) => SetNavigationView("history");
+
+    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_allowExit) return;
+        e.Cancel = true;
+        Hide();
+    }
 
     private void RestoreFromTray()
     {
