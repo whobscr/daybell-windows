@@ -207,8 +207,6 @@
           </ControlTemplate>
         </Setter.Value></Setter>
       </Style>
-
-tyle>
       <Style TargetType="{x:Type ComboBox}">
         <Setter Property="Background" Value="#FFFFFF" />
         <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
