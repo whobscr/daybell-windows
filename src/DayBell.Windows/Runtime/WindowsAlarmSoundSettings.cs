@@ -10,6 +10,7 @@ public static class WindowsAlarmSoundSettings
 
     private const string RegistryKeyPath = @"Software\DayBell";
     private const string RegistryValueName = "AlarmSoundFileName";
+    private const string AutoUnmuteValueName = "AlarmAutoUnmute";
 
     public static IReadOnlyList<AlarmSoundOption> GetAvailableSounds()
     {
@@ -41,6 +42,18 @@ public static class WindowsAlarmSoundSettings
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             "Media",
             GetSelectedSoundFileName());
+
+    public static bool IsAutoUnmuteEnabled()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath, writable: false);
+        return key?.GetValue(AutoUnmuteValueName) is int value && value != 0;
+    }
+
+    public static void SetAutoUnmuteEnabled(bool enabled)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath, writable: true);
+        key.SetValue(AutoUnmuteValueName, enabled ? 1 : 0, RegistryValueKind.DWord);
+    }
 
     public static void SaveSelectedSoundFileName(string fileName)
     {
