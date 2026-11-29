@@ -18,6 +18,30 @@
       <SolidColorBrush x:Key="DayBellFieldFocus" Color="#465DCE" />
 
       <!-- Every action looks and behaves like a button, never like bare text. -->
+      <Style TargetType="{x:Type TabItem}">
+        <Setter Property="Foreground" Value="{StaticResource DayBellMuted}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="14,9" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type TabItem}">
+              <Border x:Name="TabChrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
+                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter TargetName="TabChrome" Property="BorderBrush" Value="{StaticResource DayBellAccent}" />
+                  <Setter Property="Foreground" Value="{StaticResource DayBellAccent}" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter Property="Foreground" Value="{StaticResource DayBellAccent}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
       <Style TargetType="{x:Type Button}">
         <Setter Property="Background" Value="#FFFFFF" />
         <Setter Property="Foreground" Value="#30313A" />
