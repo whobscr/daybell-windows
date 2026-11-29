@@ -449,7 +449,10 @@ public partial class MainWindow : Window
     private async void AddAlarm_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new AlarmEditorWindow { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.Result is not null)
+        if (dialog.ShowDialog() != true) return;
+        if (dialog.RecurrenceResult is not null)
+            await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.RecurrenceResult));
+        else if (dialog.Result is not null)
             await RunSafelyAsync(() => _viewModel.SaveAsync(dialog.Result));
     }
 
