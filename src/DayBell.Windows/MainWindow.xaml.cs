@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Drawing;
+using Forms = System.Windows.Forms;
 using WpfCheckBox = System.Windows.Controls.CheckBox;
 using WpfMessageBox = System.Windows.MessageBox;
 using DayBell.Core.Meetings;
@@ -22,6 +24,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _calendarProjectionTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly GoogleCalendarConnectionSettingsStore _googleCalendarSettingsStore;
     private readonly SemaphoreSlim _calendarProjectionGate = new(1, 1);
+    private readonly Forms.NotifyIcon _trayIcon;
     private bool _isFiring;
     private bool _isSyncing;
     private CancellationTokenSource? _realtimeSyncCancellation;
@@ -29,6 +32,21 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _trayIcon = new Forms.NotifyIcon
+        {
+            Icon = Icon.ExtractAssociatedIcon(System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName!) ?? SystemIcons.Application,
+            Text = "DayBell",
+            Visible = true
+        };
+        var trayMenu = new Forms.ContextMenuStrip();
+        trayMenu.Items.Add("Открыть DayBell", null, (_, _) => RestoreFromTray());
+        trayMenu.Items.Add("Выход", null, (_, _) => Close());
+        _trayIcon.ContextMenuStrip = trayMenu;
+        _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized) Hide();
+        };
         var dataDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "DayBell");
@@ -51,10 +69,12 @@ public partial class MainWindow : Window
             _reconcileTimer.Stop();
             _calendarProjectionTimer.Stop();
             _realtimeSyncCancellation?.Cancel();
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
         };
     }
 
-    public async Task ActivateFromIpcAsync(string payload)
+    private void RestoreFromTray()\n    {\n        Show();\n        WindowState = WindowState.Normal;\n        Activate();\n    }\n\n    public async Task ActivateFromIpcAsync(string payload)
     {
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
@@ -393,6 +413,8 @@ public partial class MainWindow : Window
     {
         var dialog = new PersonalHubSettingsWindow(_store, async () =>
         {
+            await ReconcilePersonalHubSnapshotAsync();
+            await SyncOutboxAsync();
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
             await TrySyncCalendarProjectionAsync();
