@@ -13,9 +13,9 @@ public sealed class AlarmDialog : Window
     public AlarmDialog(Meeting meeting)
     {
         Title = "DayBell — время!";
-        Width = 400;
-        Height = 270;
-        MinWidth = 340;
+        Width = 360;
+        Height = 240;
+        MinWidth = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Topmost = true;
         ResizeMode = ResizeMode.NoResize;
