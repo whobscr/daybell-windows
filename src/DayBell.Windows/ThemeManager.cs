@@ -1,0 +1,46 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+
+namespace DayBell.Windows;
+
+public static class ThemeManager
+{
+    private static readonly string SettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "DayBell", "appearance.mode");
+
+    public static string LoadMode()
+    {
+        try { return File.Exists(SettingsPath) && File.ReadAllText(SettingsPath).Trim() == "Dark" ? "Dark" : "Light"; }
+        catch { return "Light"; }
+    }
+
+    public static void SaveMode(string mode)
+    {
+        var directory = Path.GetDirectoryName(SettingsPath)!;
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(SettingsPath, mode == "Dark" ? "Dark" : "Light");
+    }
+
+    public static void Apply(string mode)
+    {
+        if (Application.Current is null) return;
+        var dark = mode == "Dark";
+        Set("DayBellAccent", dark ? "#8293FF" : "#465DCE");
+        Set("DayBellAccentSoft", dark ? "#303958" : "#E7EAFE");
+        Set("DayBellSurface", dark ? "#171923" : "#F6F5FA");
+        Set("DayBellCard", dark ? "#242735" : "#FFFFFF");
+        Set("DayBellText", dark ? "#F1F2F8" : "#20212A");
+        Set("DayBellMuted", dark ? "#B0B4C4" : "#777987");
+        Set("DayBellLine", dark ? "#414657" : "#DADCE6");
+        Set("DayBellField", dark ? "#303545" : "#FFFFFF");
+        Set("DayBellFieldFocus", dark ? "#8293FF" : "#465DCE");
+    }
+
+    private static void Set(string key, string color)
+    {
+        if (Application.Current.Resources[key] is SolidColorBrush brush)
+            brush.Color = (Color)ColorConverter.ConvertFromString(color);
+    }
+}
