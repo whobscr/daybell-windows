@@ -171,7 +171,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Border Style="{StaticResource AlarmCard}">
-                  <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="{Binding Schedule}" FontSize="11" Foreground="{StaticResource DayBellMuted}" /><TextBlock Text="{Binding Completed, StringFormat=Завершено: {0}}" FontSize="10" Foreground="{StaticResource DayBellMuted}" /></StackPanel>
+                  <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="{Binding Schedule}" FontSize="11" Foreground="{StaticResource DayBellMuted}" /><TextBlock Text="{Binding Completed, StringFormat='Завершено: {0}'}" FontSize="10" Foreground="{StaticResource DayBellMuted}" /></StackPanel>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
