@@ -23,7 +23,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
         env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}\dotnet
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}\\dotnet
 
       - name: Read and validate release version
         id: version
@@ -51,15 +51,15 @@ jobs:
 
       - name: Install Inno Setup
         run: |
-          curl.exe -fL "https://jrsoftware.org/download.php/is.exe" -o "%RUNNER_TEMP%\innosetup-installer.exe"
+          curl.exe -fL "https://files.jrsoftware.org/is/6/innosetup-6.7.1.exe" -o "%RUNNER_TEMP%\\innosetup-installer.exe"
           if errorlevel 1 exit /b 1
-          start "" /wait "%RUNNER_TEMP%\innosetup-installer.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- "/DIR=%RUNNER_TEMP%\Inno Setup 6"
+          start "" /wait "%RUNNER_TEMP%\\innosetup-installer.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- "/DIR=%RUNNER_TEMP%\\Inno Setup 6"
           if errorlevel 1 exit /b 1
-          if not exist "%RUNNER_TEMP%\Inno Setup 6\ISCC.exe" exit /b 1
- 
+          if not exist "%RUNNER_TEMP%\\Inno Setup 6\\ISCC.exe" exit /b 1
+
       - name: Build installer
         run: |
-          "%RUNNER_TEMP%\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.version.outputs.value }}" installer/DayBell.iss
+          "%RUNNER_TEMP%\\Inno Setup 6\\ISCC.exe" "/DAppVersion=${{ steps.version.outputs.value }}" installer/DayBell.iss
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
