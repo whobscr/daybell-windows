@@ -34,7 +34,7 @@ public sealed class AlarmAudioSession : IDisposable
                 _changedMute = true;
             }
         }
-        catch (Exception exception) when (exception is COMException or InvalidCastException or InvalidOperationException)
+        catch (Exception exception)
         {
             ReleaseComObject(_volume);
             _volume = null;
