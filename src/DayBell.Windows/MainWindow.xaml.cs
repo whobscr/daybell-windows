@@ -74,7 +74,14 @@ public partial class MainWindow : Window
         };
     }
 
-    private void RestoreFromTray()\n    {\n        Show();\n        WindowState = WindowState.Normal;\n        Activate();\n    }\n\n    public async Task ActivateFromIpcAsync(string payload)
+    private void RestoreFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    public async Task ActivateFromIpcAsync(string payload)
     {
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
@@ -109,7 +116,9 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            WpfMessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
+            WpfMessageBox.Show(this, $"Не удалось запустить DayBell.\
+\
+{exception.Message}",
                 "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
