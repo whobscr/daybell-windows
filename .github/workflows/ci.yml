@@ -1,9 +1,12 @@
+# IMPORTANT: This workflow runs on a slow, self-hosted Windows runner.
+# Keep it restricted to pushes to main (merges) only.
+# NEVER add pull_request, feature/side-branch push, or workflow_dispatch triggers here:
+# they flood the local runner's queue with builds for every commit and PR update.
+# Release builds are handled separately by release.yml on version tags.
 name: CI
 on:
   push:
-    branches: [main, "feature/**"]
-  pull_request:
-  workflow_dispatch:
+    branches: [main]
 jobs:
   build-and-test:
     runs-on: [self-hosted, Windows, X64]
