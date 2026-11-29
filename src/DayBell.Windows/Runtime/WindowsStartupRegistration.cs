@@ -27,7 +27,7 @@ public static class WindowsStartupRegistration
         {
             var executable = Environment.ProcessPath
                 ?? throw new InvalidOperationException("Не удалось определить путь к DayBell.exe.");
-            key.SetValue(ValueName, $"\\"{executable}\\"");
+            key.SetValue(ValueName, $"\"{executable}\"");
         }
         else
         {
