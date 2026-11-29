@@ -12,7 +12,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-          install-dir: ${{ runner.temp }}/dotnet
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}\dotnet
       - name: Restore
         run: dotnet restore DayBell.sln
       - name: Build
