@@ -32,6 +32,8 @@ public partial class App : WpfApplication
         ThemeManager.Apply(ThemeManager.LoadMode());
         if (!WindowsStartupRegistration.HasSetting())
             WindowsStartupRegistration.SetEnabled(true);
+        else
+            WindowsStartupRegistration.SetEnabled(WindowsStartupRegistration.IsPreferredEnabled());
         if (!WindowsStartupRegistration.HasSetting())
             WindowsStartupRegistration.SetEnabled(true);
         var window = new MainWindow();
