@@ -22,6 +22,7 @@ OutputBaseFilename=DayBell-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\\src\\DayBell.Windows\\Assets\\daybell.ico
 UninstallDisplayName=DayBell
 UninstallDisplayIcon={app}\{#MyAppExeName}
 CloseApplications=yes
@@ -37,6 +38,9 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Files]
 Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DayBell"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\DayBell"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
