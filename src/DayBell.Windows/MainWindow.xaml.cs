@@ -46,7 +46,6 @@ public partial class MainWindow : Window
         _trayIcon.ContextMenuStrip = trayMenu;
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
         Closing += MainWindow_Closing;
-        Closing += MainWindow_Closing;
         StateChanged += (_, _) =>
         {
             if (WindowState == WindowState.Minimized) Hide();
