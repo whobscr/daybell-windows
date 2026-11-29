@@ -33,6 +33,7 @@ public partial class PersonalHubSettingsWindow : Window
         _importCalendarEvents = importCalendarEvents;
         InitializeComponent();
         DeviceNameBox.Text = Environment.MachineName;
+        AppearanceModeBox.SelectedIndex = ThemeManager.LoadMode() == "Dark" ? 1 : 0;
         Loaded += async (_, _) =>
         {
             try
@@ -341,6 +342,14 @@ public partial class PersonalHubSettingsWindow : Window
             DialogResult = true;
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
+    }
+
+    private void AppearanceMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || AppearanceModeBox.SelectedItem is not ComboBoxItem { Tag: string mode })
+            return;
+        ThemeManager.SaveMode(mode);
+        ThemeManager.Apply(mode);
     }
 
     private void Disconnect_Click(object sender, RoutedEventArgs e)
