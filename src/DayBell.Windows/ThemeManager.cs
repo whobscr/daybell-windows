@@ -25,7 +25,7 @@ public static class ThemeManager
 
     public static void Apply(string mode)
     {
-        if (Application.Current is null) return;
+        if (System.Windows.Application.Current is null) return;
         var dark = mode == "Dark";
         Set("DayBellAccent", dark ? "#8293FF" : "#465DCE");
         Set("DayBellAccentSoft", dark ? "#303958" : "#E7EAFE");
@@ -40,7 +40,7 @@ public static class ThemeManager
 
     private static void Set(string key, string color)
     {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-        Application.Current.Resources[key] = brush;
+        var brush = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color));
+        System.Windows.Application.Current.Resources[key] = brush;
     }
 }
