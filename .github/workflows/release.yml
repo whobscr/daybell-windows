@@ -56,7 +56,7 @@ jobs:
           $installer = Join-Path $env:RUNNER_TEMP 'innosetup-installer.exe'
           $installDir = Join-Path $env:RUNNER_TEMP 'Inno Setup 6'
           Invoke-WebRequest -Uri 'https://jrsoftware.org/download.php/is.exe' -OutFile $installer
-          $process = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir") -Wait -PassThru
+          $process = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ("/DIR=" + '"' + $installDir + '"' )) -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Inno Setup installer exited with code $($process.ExitCode)" }
           if (-not (Test-Path (Join-Path $installDir 'ISCC.exe'))) { throw 'ISCC.exe was not installed' }
  
