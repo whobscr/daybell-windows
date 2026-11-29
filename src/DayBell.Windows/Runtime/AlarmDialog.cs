@@ -13,40 +13,51 @@ public sealed class AlarmDialog : Window
     public AlarmDialog(Meeting meeting)
     {
         Title = "DayBell — время!";
-        Width = 430;
-        Height = 300;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Width = 400;
+        Height = 270;
+        MinWidth = 340;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         Background = System.Windows.Media.Brushes.White;
 
-        var content = new StackPanel { Margin = new Thickness(30), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+        var content = new StackPanel { Margin = new Thickness(22), VerticalAlignment = System.Windows.VerticalAlignment.Center };
         content.Children.Add(new TextBlock
         {
             Text = meeting.Title,
-            FontSize = 27,
+            FontSize = 24,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+            MaxHeight = 76,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center
         });
-        content.Children.Add(new TextBlock
+        if (!string.IsNullOrWhiteSpace(meeting.Description))
         {
-            Text = meeting.Description,
-            FontSize = 13,
-            Margin = new Thickness(0, 10, 0, 22),
-            TextWrapping = TextWrapping.Wrap,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center
-        });
+            content.Children.Add(new TextBlock
+            {
+                Text = meeting.Description,
+                FontSize = 12,
+                Margin = new Thickness(0, 8, 0, 18),
+                TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 56,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center
+            });
+        }
+        else
+        {
+            content.Children.Add(new TextBlock { Text = "Пора выполнить запланированное дело.", FontSize = 12,
+                Margin = new Thickness(0, 8, 0, 18), Foreground = System.Windows.Media.Brushes.Gray,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center });
+        }
 
-        var actions = new StackPanel
-        {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center
-        };
+        var actions = new WrapPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
         var snooze = new System.Windows.Controls.Button
         {
             Content = "Отложить на 5 минут",
-            Padding = new Thickness(14, 10, 14, 10),
+            Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(0, 0, 8, 0),
             IsDefault = true
         };
@@ -54,7 +65,7 @@ public sealed class AlarmDialog : Window
         var dismiss = new System.Windows.Controls.Button
         {
             Content = "Отключить",
-            Padding = new Thickness(14, 10, 14, 10),
+            Padding = new Thickness(12, 8, 12, 8),
             IsCancel = true
         };
         dismiss.Click += (_, _) => { Result = AlarmDialogResult.Dismiss; Close(); };
