@@ -6,31 +6,24 @@
         WindowStartupLocation="CenterOwner" Background="{StaticResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Grid Margin="18">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel Margin="0,0,0,14">
       <TextBlock Text="Конфликты синхронизации" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}"/>
       <TextBlock Text="Выбери, какую версию оставить. Перед разрешением DayBell заново читает актуальное состояние PersonalHub." Margin="0,5,0,0" Foreground="{StaticResource DayBellMuted}" TextWrapping="Wrap" FontSize="11"/>
       <TextBlock x:Name="StatusText" Margin="0,8,0,0" Foreground="{StaticResource DayBellMuted}" TextWrapping="Wrap" FontSize="11"/>
     </StackPanel>
     <Grid Grid.Row="1">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="minmax(160, 0.8*)"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*" MinWidth="160"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
       <Border Background="White" BorderBrush="{StaticResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="8">
-        <ListBox x:Name="ConflictList" BorderThickness="0" SelectionChanged="ConflictList_SelectionChanged"
-                 DisplayMemberPath="Title" Background="Transparent"/>
+        <ListBox x:Name="ConflictList" BorderThickness="0" SelectionChanged="ConflictList_SelectionChanged" DisplayMemberPath="Title" Background="Transparent"/>
       </Border>
       <Grid Grid.Column="2">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <GroupBox Header="Локальная версия" Padding="8" Margin="0,0,0,6">
-          <TextBox x:Name="LocalPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                   HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="4"/>
+          <TextBox x:Name="LocalPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="4"/>
         </GroupBox>
         <GroupBox Grid.Row="1" Header="Текущая версия PersonalHub" Padding="8" Margin="0,6,0,0">
-          <TextBox x:Name="ServerPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                   HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="4"/>
+          <TextBox x:Name="ServerPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="4"/>
         </GroupBox>
       </Grid>
     </Grid>
