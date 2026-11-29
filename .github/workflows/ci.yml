@@ -16,7 +16,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
         env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}\\dotnet
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}\dotnet
       - name: Restore
         run: dotnet restore DayBell.sln
       - name: Build
@@ -29,14 +29,24 @@ jobs:
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
       - name: Install Inno Setup
         run: |
-          curl.exe -fL "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe" -o "%RUNNER_TEMP%\\innosetup-installer.exe"
+          set "INNO_INSTALLER=%RUNNER_TEMP%\innosetup-installer.exe"
+          set "INNO_DIR=%RUNNER_TEMP%\Inno Setup 6"
+          curl.exe -fL "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe" -o "%INNO_INSTALLER%"
           if errorlevel 1 exit /b 1
-          start "" /wait "%RUNNER_TEMP%\\innosetup-installer.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- "/DIR=%RUNNER_TEMP%\\Inno Setup 6"
-          if errorlevel 1 exit /b 1
-          if not exist "%RUNNER_TEMP%\\Inno Setup 6\\ISCC.exe" exit /b 1
+          if not exist "%INNO_INSTALLER%" exit /b 1
+          "%INNO_INSTALLER%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="%INNO_DIR%"
+          if errorlevel 1 (
+            echo Inno Setup installer returned errorlevel %errorlevel%.
+            exit /b 1
+          )
+          if not exist "%INNO_DIR%\ISCC.exe" (
+            echo ISCC.exe was not found at "%INNO_DIR%\ISCC.exe".
+            dir "%INNO_DIR%"
+            exit /b 1
+          )
       - name: Build Windows installer
         run: |
-          "%RUNNER_TEMP%\\Inno Setup 6\\ISCC.exe" installer/DayBell.iss
+          "%RUNNER_TEMP%\Inno Setup 6\ISCC.exe" installer/DayBell.iss
       - uses: actions/upload-artifact@v4
         with:
           name: daybell-windows-installer
