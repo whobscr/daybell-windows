@@ -23,14 +23,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
         env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}\dotnet
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}\\dotnet
 
       - name: Read and validate release version
         id: version
-        shell: pwsh
+        shell: powershell
         run: |
           $version = "$env:GITHUB_REF_NAME" -replace '^v', ''
-          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+          if ($version -notmatch '^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$') {
             throw "Tag must be vMAJOR.MINOR.PATCH (optionally with a prerelease suffix); got $env:GITHUB_REF_NAME"
           }
           $assemblyVersion = ($version -split '-')[0] + '.0'
@@ -53,16 +53,16 @@ jobs:
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained -p:Version=${{ steps.version.outputs.value }} -p:AssemblyVersion=${{ steps.version.outputs.assembly }} -p:FileVersion=${{ steps.version.outputs.assembly }} -p:InformationalVersion=${{ steps.version.outputs.value }}
 
       - name: Install Inno Setup
-        shell: pwsh
+        shell: powershell
         run: |
           choco install innosetup --yes --no-progress
-          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
           if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found at $compiler" }
 
       - name: Build installer
-        shell: pwsh
+        shell: powershell
         run: |
-          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
           & $compiler "/DAppVersion=${{ steps.version.outputs.value }}" installer/DayBell.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
