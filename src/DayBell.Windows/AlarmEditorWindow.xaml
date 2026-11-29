@@ -22,6 +22,23 @@
             <TextBox x:Name="TimeInput" Margin="0,5,0,12" Text="08:00" />
           </StackPanel>
         </Grid>
+        <CheckBox x:Name="RepeatWeeklyCheckBox" Content="Повторять по дням недели" Margin="0,0,0,12" Checked="RepeatWeekly_Changed" Unchecked="RepeatWeekly_Changed" />
+        <Border x:Name="RepeatOptionsPanel" Visibility="Collapsed" Background="#F0F1F8" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+            <UniformGrid Columns="7" Margin="0,8,0,10">
+              <CheckBox x:Name="Monday" Content="Пн" HorizontalAlignment="Center" IsChecked="True" />
+              <CheckBox x:Name="Tuesday" Content="Вт" HorizontalAlignment="Center" IsChecked="True" />
+              <CheckBox x:Name="Wednesday" Content="Ср" HorizontalAlignment="Center" IsChecked="True" />
+              <CheckBox x:Name="Thursday" Content="Чт" HorizontalAlignment="Center" IsChecked="True" />
+              <CheckBox x:Name="Friday" Content="Пт" HorizontalAlignment="Center" IsChecked="True" />
+              <CheckBox x:Name="Saturday" Content="Сб" HorizontalAlignment="Center" />
+              <CheckBox x:Name="Sunday" Content="Вс" HorizontalAlignment="Center" />
+            </UniformGrid>
+            <TextBlock Text="Дата окончания (необязательно)" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
+            <DatePicker x:Name="RepeatEndDateInput" Margin="0,5,0,0" />
+          </StackPanel>
+        </Border>
         <TextBlock Text="Источник / категория" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
         <TextBox x:Name="SourceInput" Margin="0,5,0,12" />
         <TextBlock Text="Описание" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource DayBellMuted}" />
