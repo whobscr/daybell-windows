@@ -15,6 +15,8 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<AlarmListItem> Alarms { get; } = [];
     public ObservableCollection<RecurrenceListItem> Recurrences { get; } = [];
+    public ObservableCollection<AlarmListItem> ScheduleAlarms { get; } = [];
+    public ObservableCollection<AlarmListItem> HistoryAlarms { get; } = [];
 
     public string Greeting => DateTime.Now.Hour switch
     {
@@ -62,6 +64,7 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
             Recurrences.Add(RecurrenceListItem.From(recurrence));
 
         SortAlarms();
+        RefreshViews();
         RefreshNextAlarm();
     }
 
@@ -83,6 +86,7 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
         else
             existing.Update(meeting);
         SortAlarms();
+        RefreshViews();
         RefreshNextAlarm();
     }
 
@@ -99,6 +103,7 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
 
         await store.DeleteMeetingAsync(id, cancellationToken);
         Alarms.Remove(item);
+        RefreshViews();
         RefreshNextAlarm();
     }
 
@@ -124,6 +129,17 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
     {
         await store.DeleteRecurrenceAsync(id, cancellationToken);
         await LoadAsync(cancellationToken);
+    }
+
+    private void RefreshViews()
+    {
+        var now = DateTimeOffset.Now;
+        ScheduleAlarms.Clear();
+        foreach (var item in Alarms.Where(x => !x.Cancelled && !x.Completed && x.MeetingAt >= now))
+            ScheduleAlarms.Add(item);
+        HistoryAlarms.Clear();
+        foreach (var item in Alarms.Where(x => x.Completed || x.MeetingAt < now).OrderByDescending(x => x.MeetingAt))
+            HistoryAlarms.Add(item);
     }
 
     private void SortAlarms()
