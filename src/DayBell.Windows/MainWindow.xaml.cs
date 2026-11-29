@@ -117,7 +117,13 @@ public partial class MainWindow : Window
             string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
         if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
             Guid.TryParse(args[fireIndex + 1], out var meetingId))
-            await FireAsync(meetingId);
+        {
+            try { await FireAsync(meetingId); }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine($"Forwarded alarm activation failed: {exception}");
+            }
+        }
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
