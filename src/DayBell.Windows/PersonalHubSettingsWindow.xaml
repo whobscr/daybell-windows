@@ -1,8 +1,8 @@
 <Window x:Class="DayBell.Windows.PersonalHubSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Настройки DayBell" Width="760" Height="640"
-        MinWidth="520" MinHeight="460" ResizeMode="CanResize"
+        Title="Настройки DayBell" Width="680" Height="560"
+        MinWidth="500" MinHeight="420" ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner" Background="{StaticResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Grid Margin="20">
