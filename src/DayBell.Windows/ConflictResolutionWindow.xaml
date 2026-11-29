@@ -3,18 +3,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Конфликты синхронизации — DayBell" Width="720" Height="500"
         MinWidth="600" MinHeight="420" ResizeMode="CanResize"
-        WindowStartupLocation="CenterOwner" Background="{StaticResource DayBellSurface}"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Grid Margin="18">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel Margin="0,0,0,14">
-      <TextBlock Text="Конфликты синхронизации" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}"/>
-      <TextBlock Text="Выбери, какую версию оставить. Перед разрешением DayBell заново читает актуальное состояние PersonalHub." Margin="0,5,0,0" Foreground="{StaticResource DayBellMuted}" TextWrapping="Wrap" FontSize="11"/>
-      <TextBlock x:Name="StatusText" Margin="0,8,0,0" Foreground="{StaticResource DayBellMuted}" TextWrapping="Wrap" FontSize="11"/>
+      <TextBlock Text="Конфликты синхронизации" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
+      <TextBlock Text="Выбери, какую версию оставить. Перед разрешением DayBell заново читает актуальное состояние PersonalHub." Margin="0,5,0,0" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" FontSize="11"/>
+      <TextBlock x:Name="StatusText" Margin="0,8,0,0" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" FontSize="11"/>
     </StackPanel>
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*" MinWidth="160"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-      <Border Background="White" BorderBrush="{StaticResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="8">
+      <Border Background="White" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="8">
         <ListBox x:Name="ConflictList" BorderThickness="0" SelectionChanged="ConflictList_SelectionChanged" DisplayMemberPath="Title" Background="Transparent"/>
       </Border>
       <Grid Grid.Column="2">

@@ -18,10 +18,34 @@
       <SolidColorBrush x:Key="DayBellFieldFocus" Color="#465DCE" />
 
       <!-- Every action looks and behaves like a button, never like bare text. -->
+      <Style TargetType="{x:Type TabItem}">
+        <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="14,9" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type TabItem}">
+              <Border x:Name="TabChrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
+                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter TargetName="TabChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
+                  <Setter Property="Foreground" Value="{DynamicResource DayBellAccent}" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource DayBellAccent}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
       <Style TargetType="{x:Type Button}">
-        <Setter Property="Background" Value="#FFFFFF" />
-        <Setter Property="Foreground" Value="#30313A" />
-        <Setter Property="BorderBrush" Value="#D7D9E4" />
+        <Setter Property="Background" Value="{DynamicResource DayBellCard}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DayBellLine}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="MinHeight" Value="36" />
@@ -54,7 +78,7 @@
                   <Setter TargetName="Chrome" Property="Opacity" Value="0.78" />
                 </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
-                  <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource DayBellAccent}" />
+                  <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                   <Setter TargetName="Chrome" Property="Opacity" Value="0.45" />
@@ -66,9 +90,9 @@
         </Setter>
       </Style>
       <Style x:Key="DayBellPrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Background" Value="{StaticResource DayBellAccent}" />
+        <Setter Property="Background" Value="{DynamicResource DayBellAccent}" />
         <Setter Property="Foreground" Value="#FFFFFF" />
-        <Setter Property="BorderBrush" Value="{StaticResource DayBellAccent}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="{x:Type Button}">
@@ -98,14 +122,14 @@
 
       <!-- Inputs have a white surface and a visible focus ring. -->
       <Style TargetType="{x:Type TextBox}">
-        <Setter Property="Background" Value="{StaticResource DayBellField}" />
-        <Setter Property="Foreground" Value="{StaticResource DayBellText}" />
+        <Setter Property="Background" Value="{DynamicResource DayBellField}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
         <Setter Property="BorderBrush" Value="#BFC3D0" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="CaretBrush" Value="{StaticResource DayBellAccent}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource DayBellAccent}" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="{x:Type TextBox}">
@@ -117,7 +141,7 @@
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsKeyboardFocused" Value="True">
-                  <Setter TargetName="FieldChrome" Property="BorderBrush" Value="{StaticResource DayBellAccent}" />
+                  <Setter TargetName="FieldChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
                   <Setter TargetName="FieldChrome" Property="BorderThickness" Value="1.5" />
                 </Trigger>
                 <Trigger Property="IsReadOnly" Value="True">
@@ -132,8 +156,8 @@
         </Setter>
       </Style>
       <Style TargetType="{x:Type PasswordBox}">
-        <Setter Property="Background" Value="{StaticResource DayBellField}" />
-        <Setter Property="Foreground" Value="{StaticResource DayBellText}" />
+        <Setter Property="Background" Value="{DynamicResource DayBellField}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
         <Setter Property="BorderBrush" Value="#BFC3D0" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,7" />
@@ -150,7 +174,7 @@
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsKeyboardFocused" Value="True">
-                  <Setter TargetName="FieldChrome" Property="BorderBrush" Value="{StaticResource DayBellAccent}" />
+                  <Setter TargetName="FieldChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
                   <Setter TargetName="FieldChrome" Property="BorderThickness" Value="1.5" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
@@ -163,7 +187,7 @@
       </Style>
       <Style TargetType="{x:Type ComboBox}">
         <Setter Property="Background" Value="#FFFFFF" />
-        <Setter Property="Foreground" Value="{StaticResource DayBellText}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
         <Setter Property="BorderBrush" Value="#BFC3D0" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="9,6" />
@@ -171,7 +195,7 @@
       </Style>
       <Style TargetType="{x:Type DatePicker}">
         <Setter Property="Background" Value="#FFFFFF" />
-        <Setter Property="Foreground" Value="{StaticResource DayBellText}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
         <Setter Property="BorderBrush" Value="#BFC3D0" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="7,5" />

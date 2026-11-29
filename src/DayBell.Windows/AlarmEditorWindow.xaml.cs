@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using DayBell.Core.Meetings;
+using DayBell.Core.Recurrence;
 
 namespace DayBell.Windows;
 
@@ -9,6 +10,7 @@ public partial class AlarmEditorWindow : Window
     private readonly Meeting? _original;
 
     public Meeting? Result { get; private set; }
+    public WeeklyRecurrence? RecurrenceResult { get; private set; }
 
     public AlarmEditorWindow(Meeting? meeting = null)
     {
@@ -21,6 +23,12 @@ public partial class AlarmEditorWindow : Window
         SourceInput.Text = meeting?.Source ?? string.Empty;
         DescriptionInput.Text = meeting?.Description ?? string.Empty;
         LeadInput.Text = (meeting?.LeadMinutes ?? 5).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void RepeatWeekly_Changed(object sender, RoutedEventArgs e)
+    {
+        if (RepeatOptionsPanel is not null)
+            RepeatOptionsPanel.Visibility = RepeatWeeklyCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -53,6 +61,48 @@ public partial class AlarmEditorWindow : Window
 
         var localDateTime = DateInput.SelectedDate.Value.Date.Add(time.ToTimeSpan());
         var meetingAt = new DateTimeOffset(DateTime.SpecifyKind(localDateTime, DateTimeKind.Local));
+
+        if (RepeatWeeklyCheckBox.IsChecked == true)
+        {
+            var days = new List<DayOfWeek>();
+            if (Monday.IsChecked == true) days.Add(DayOfWeek.Monday);
+            if (Tuesday.IsChecked == true) days.Add(DayOfWeek.Tuesday);
+            if (Wednesday.IsChecked == true) days.Add(DayOfWeek.Wednesday);
+            if (Thursday.IsChecked == true) days.Add(DayOfWeek.Thursday);
+            if (Friday.IsChecked == true) days.Add(DayOfWeek.Friday);
+            if (Saturday.IsChecked == true) days.Add(DayOfWeek.Saturday);
+            if (Sunday.IsChecked == true) days.Add(DayOfWeek.Sunday);
+            if (days.Count == 0)
+            {
+                ShowError("Выберите хотя бы один день недели.");
+                return;
+            }
+
+            var start = DateOnly.FromDateTime(DateInput.SelectedDate.Value);
+            DateOnly? end = RepeatEndDateInput.SelectedDate is null
+                ? null : DateOnly.FromDateTime(RepeatEndDateInput.SelectedDate.Value);
+            if (end is not null && end < start)
+            {
+                ShowError("Дата окончания не может быть раньше даты начала.");
+                return;
+            }
+
+            RecurrenceResult = new WeeklyRecurrence
+            {
+                Title = TitleInput.Text.Trim(),
+                Source = SourceInput.Text.Trim(),
+                Description = DescriptionInput.Text.Trim(),
+                LeadMinutes = lead,
+                DaysOfWeekMask = WeeklyRecurrence.DaysMask(days),
+                LocalTimeMinutes = time.Hour * 60 + time.Minute,
+                TimeZoneId = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana)
+                    ? iana : TimeZoneInfo.Local.Id,
+                StartDate = start,
+                EndDate = end
+            }.Validate();
+            DialogResult = true;
+            return;
+        }
 
         Result = new Meeting
         {

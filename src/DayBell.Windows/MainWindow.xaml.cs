@@ -74,6 +74,23 @@ public partial class MainWindow : Window
         };
     }
 
+    private void SetNavigationView(string view)
+    {
+        DashboardView.Visibility = view == "alarms" ? Visibility.Visible : Visibility.Collapsed;
+        ScheduleView.Visibility = view == "schedule" ? Visibility.Visible : Visibility.Collapsed;
+        HistoryView.Visibility = view == "history" ? Visibility.Visible : Visibility.Collapsed;
+        AlarmsNavButton.Background = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
+        ScheduleNavButton.Background = view == "schedule" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
+        HistoryNavButton.Background = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
+        AlarmsNavButton.Foreground = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
+        ScheduleNavButton.Foreground = view == "schedule" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
+        HistoryNavButton.Foreground = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
+    }
+
+    private void ShowAlarms_Click(object sender, RoutedEventArgs e) => SetNavigationView("alarms");
+    private void ShowSchedule_Click(object sender, RoutedEventArgs e) => SetNavigationView("schedule");
+    private void ShowHistory_Click(object sender, RoutedEventArgs e) => SetNavigationView("history");
+
     private void RestoreFromTray()
     {
         Show();
@@ -432,7 +449,10 @@ public partial class MainWindow : Window
     private async void AddAlarm_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new AlarmEditorWindow { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.Result is not null)
+        if (dialog.ShowDialog() != true) return;
+        if (dialog.RecurrenceResult is not null)
+            await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.RecurrenceResult));
+        else if (dialog.Result is not null)
             await RunSafelyAsync(() => _viewModel.SaveAsync(dialog.Result));
     }
 
