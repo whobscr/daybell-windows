@@ -5,12 +5,20 @@ namespace DayBell.Windows.Runtime;
 public static class WindowsStartupRegistration
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string PreferenceKeyPath = @"Software\DayBell";
     private const string ValueName = "DayBell";
+    private const string PreferenceValueName = "StartupEnabled";
 
     public static bool HasSetting()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-        return key?.GetValue(ValueName) is not null;
+        using var key = Registry.CurrentUser.OpenSubKey(PreferenceKeyPath, writable: false);
+        return key?.GetValue(PreferenceValueName) is int;
+    }
+
+    public static bool IsPreferredEnabled()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(PreferenceKeyPath, writable: false);
+        return key?.GetValue(PreferenceValueName) is int value && value != 0;
     }
 
     public static bool IsEnabled()
@@ -22,6 +30,9 @@ public static class WindowsStartupRegistration
 
     public static void SetEnabled(bool enabled)
     {
+        using (var preferences = Registry.CurrentUser.CreateSubKey(PreferenceKeyPath, writable: true))
+            preferences.SetValue(PreferenceValueName, enabled ? 1 : 0, RegistryValueKind.DWord);
+
         using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
         if (enabled)
         {
