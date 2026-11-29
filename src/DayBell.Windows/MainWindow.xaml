@@ -97,11 +97,8 @@
           <Grid Margin="0,0,0,16">
             <StackPanel><TextBlock Text="Будильники" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource DayBellText}" /><TextBlock Text="Управляйте своим расписанием" FontSize="12" Foreground="{StaticResource DayBellMuted}" Margin="0,4,0,0" /></StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-              <Button Background="{StaticResource DayBellCard}" Foreground="{StaticResource DayBellAccent}" BorderBrush="{StaticResource DayBellLine}" Padding="11,8" Margin="0,0,7,0" Click="AddRecurrence_Click">
-                <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Repeat" Width="16" Height="16" Margin="0,0,6,0" /><TextBlock Text="Повторение" /></StackPanel>
-              </Button>
               <Button Style="{StaticResource DayBellPrimaryButton}" Padding="13,8" Click="AddAlarm_Click">
-                <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" /><TextBlock Text="Новый будильник" /></StackPanel>
+                <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" /><TextBlock Text="Новая встреча" /></StackPanel>
               </Button>
             </StackPanel>
           </Grid>
