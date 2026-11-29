@@ -1,4 +1,5 @@
 using System.Media;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -9,6 +10,8 @@ namespace DayBell.Windows.Runtime;
 public sealed class AlarmDialog : Window
 {
     private readonly DispatcherTimer _soundTimer;
+    private readonly SoundPlayer? _alarmPlayer;
+    private readonly AlarmAudioSession _audioSession = new();
 
     public AlarmDialog(Meeting meeting)
     {
@@ -74,10 +77,43 @@ public sealed class AlarmDialog : Window
         content.Children.Add(actions);
         Content = content;
 
+        try
+        {
+            var alarmPath = WindowsAlarmSoundSettings.GetSelectedSoundPath();
+            if (File.Exists(alarmPath))
+            {
+                _alarmPlayer = new SoundPlayer(alarmPath);
+                _alarmPlayer.Load();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            _alarmPlayer?.Dispose();
+            _alarmPlayer = null;
+        }
+
         _soundTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         _soundTimer.Tick += (_, _) => SystemSounds.Exclamation.Play();
-        Loaded += (_, _) => { SystemSounds.Exclamation.Play(); _soundTimer.Start(); };
-        Closed += (_, _) => _soundTimer.Stop();
+        Loaded += (_, _) =>
+        {
+            _audioSession.Start();
+            if (_alarmPlayer is not null)
+            {
+                _alarmPlayer.PlayLooping();
+            }
+            else
+            {
+                SystemSounds.Exclamation.Play();
+                _soundTimer.Start();
+            }
+        };
+        Closed += (_, _) =>
+        {
+            _soundTimer.Stop();
+            _alarmPlayer?.Stop();
+            _alarmPlayer?.Dispose();
+            _audioSession.Dispose();
+        };
     }
 
     public AlarmDialogResult Result { get; private set; } = AlarmDialogResult.None;

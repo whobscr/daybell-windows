@@ -53,18 +53,30 @@ public partial class App : WpfApplication
 
     private static void ForwardActivation(string[] args)
     {
-        try
+        // The first instance may own the mutex before its pipe listener is ready.
+        // Retry briefly instead of silently losing a scheduled --fire activation.
+        var deadline = DateTime.UtcNow.AddSeconds(8);
+        while (DateTime.UtcNow < deadline)
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
-            client.Connect(timeout: 3000);
-            using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true);
-            writer.WriteLine(string.Join(ArgumentSeparator, args));
-            writer.Flush();
+            try
+            {
+                using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+                client.Connect(timeout: 500);
+                using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true);
+                writer.WriteLine(string.Join(ArgumentSeparator, args));
+                writer.Flush();
+                return;
+            }
+            catch (TimeoutException)
+            {
+                Thread.Sleep(100);
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(100);
+            }
         }
-        catch (IOException)
-        {
-            // The first instance may be shutting down; never start a second copy.
-        }
+        // Never start a second copy: the mutex still guarantees single-instance behavior.
     }
 
     private async Task ListenForActivationAsync(CancellationToken cancellationToken)

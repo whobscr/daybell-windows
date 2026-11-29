@@ -1,6 +1,7 @@
 <Window x:Class="DayBell.Windows.PersonalHubSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         Title="Настройки DayBell" Width="680" Height="560"
         MinWidth="500" MinHeight="420" ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource DayBellSurface}"
@@ -24,6 +25,22 @@
               <CheckBox x:Name="StartupEnabledCheckBox" Content="Запускать DayBell вместе с Windows" Click="StartupEnabled_Click" />
               <TextBlock Text="При включённой настройке приложение автоматически запускается после входа в Windows." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="25,5,0,0" />
               <TextBlock x:Name="StartupStatusText" FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,10,0,0" />
+              <TextBlock Text="Звук будильника" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,20,0,8" />
+              <CheckBox x:Name="AutoUnmuteCheckBox" Content="Автоматически включать звук, если Windows выключила его"
+                        Margin="0,0,0,6" Loaded="AutoUnmute_Loaded" Click="AutoUnmute_Click" />
+              <TextBlock Text="DayBell временно снимет системный Mute на время сигнала и восстановит исходное состояние после отключения или откладывания будильника." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="22,0,0,8" />
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <ComboBox x:Name="AlarmSoundBox" DisplayMemberPath="FileName"
+                          SelectionChanged="AlarmSound_SelectionChanged" VerticalContentAlignment="Center" />
+                <Button Grid.Column="1" Width="36" Height="32" Margin="8,0,0,0"
+                        ToolTip="Прослушать выбранный звук" Click="PreviewAlarmSound_Click"
+                        AutomationProperties.Name="Прослушать выбранный звук">
+                  <materialDesign:PackIcon Kind="Play" Width="18" Height="18" />
+                </Button>
+              </Grid>
+              <TextBlock Text="Выбор сохраняется автоматически и используется при следующем срабатывании будильника." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,7,0,0" />
+              <TextBlock x:Name="AlarmSoundStatusText" FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,6,0,0" />
             </StackPanel>
           </Border>
         </StackPanel>

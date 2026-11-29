@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim _calendarProjectionGate = new(1, 1);
     private readonly Forms.NotifyIcon _trayIcon;
     private bool _isFiring;
+    private readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _allowExit;
     private bool _isSyncing;
     private CancellationTokenSource? _realtimeSyncCancellation;
@@ -106,6 +107,7 @@ public partial class MainWindow : Window
 
     public async Task ActivateFromIpcAsync(string payload)
     {
+        await _startupReady.Task;
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -115,7 +117,13 @@ public partial class MainWindow : Window
             string.Equals(x, "--fire", StringComparison.OrdinalIgnoreCase));
         if (fireIndex >= 0 && fireIndex + 1 < args.Length &&
             Guid.TryParse(args[fireIndex + 1], out var meetingId))
-            await FireAsync(meetingId);
+        {
+            try { await FireAsync(meetingId); }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine($"Forwarded alarm activation failed: {exception}");
+            }
+        }
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -124,6 +132,8 @@ public partial class MainWindow : Window
         {
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
+            // The local store is ready now; IPC-delivered --fire commands can be handled safely.
+            _startupReady.TrySetResult();
             await ReconcilePersonalHubSnapshotAsync();
             await SyncOutboxAsync();
             await TrySyncCalendarProjectionAsync();
@@ -139,6 +149,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
+            _startupReady.TrySetResult();
             WpfMessageBox.Show(this, $"Не удалось запустить DayBell.\\n\\n{exception.Message}",
                 "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
         }
