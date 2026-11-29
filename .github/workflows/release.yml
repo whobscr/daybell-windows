@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+          install-dir: ${{ runner.temp }}/dotnet
 
       - name: Read and validate release version
         id: version
