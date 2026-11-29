@@ -51,11 +51,22 @@ jobs:
 
       - name: Install Inno Setup
         run: |
-          curl.exe -fL "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe" -o "%RUNNER_TEMP%\\innosetup-installer.exe"
+          set "INNO_INSTALLER=%RUNNER_TEMP%\\innosetup-installer.exe"
+          set "INNO_DIR=%RUNNER_TEMP%\\Inno Setup 6"
+          curl.exe -fL "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe" -o "%INNO_INSTALLER%"
           if errorlevel 1 exit /b 1
-          start "" /wait "%RUNNER_TEMP%\\innosetup-installer.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- "/DIR=%RUNNER_TEMP%\\Inno Setup 6"
-          if errorlevel 1 exit /b 1
-          if not exist "%RUNNER_TEMP%\\Inno Setup 6\\ISCC.exe" exit /b 1
+          if not exist "%INNO_INSTALLER%" exit /b 1
+          "%INNO_INSTALLER%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER /DIR="%INNO_DIR%"
+          set "INNO_EXIT=%ERRORLEVEL%"
+          if not "%INNO_EXIT%"=="0" (
+            echo Inno Setup installer returned errorlevel %INNO_EXIT%.
+            exit /b %INNO_EXIT%
+          )
+          if not exist "%INNO_DIR%\\ISCC.exe" (
+            echo ISCC.exe was not found at "%INNO_DIR%\\ISCC.exe".
+            dir "%INNO_DIR%"
+            exit /b 1
+          )
 
       - name: Build installer
         run: |
