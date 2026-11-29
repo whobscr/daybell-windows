@@ -24,6 +24,19 @@
               <CheckBox x:Name="StartupEnabledCheckBox" Content="Запускать DayBell вместе с Windows" Click="StartupEnabled_Click" />
               <TextBlock Text="При включённой настройке приложение автоматически запускается после входа в Windows." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="25,5,0,0" />
               <TextBlock x:Name="StartupStatusText" FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,10,0,0" />
+              <TextBlock Text="Звук будильника" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,20,0,8" />
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <ComboBox x:Name="AlarmSoundBox" DisplayMemberPath="FileName"
+                          SelectionChanged="AlarmSound_SelectionChanged" VerticalContentAlignment="Center" />
+                <Button Grid.Column="1" Width="36" Height="32" Margin="8,0,0,0"
+                        ToolTip="Прослушать выбранный звук" Click="PreviewAlarmSound_Click"
+                        AutomationProperties.Name="Прослушать выбранный звук">
+                  <materialDesign:PackIcon Kind="Play" Width="18" Height="18" />
+                </Button>
+              </Grid>
+              <TextBlock Text="Выбор сохраняется автоматически и используется при следующем срабатывании будильника." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,7,0,0" />
+              <TextBlock x:Name="AlarmSoundStatusText" FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,6,0,0" />
             </StackPanel>
           </Border>
         </StackPanel>
