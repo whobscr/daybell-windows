@@ -27,15 +27,12 @@ jobs:
 
       - name: Read and validate release version
         id: version
-        shell: powershell
         run: |
-          $version = "$env:GITHUB_REF_NAME" -replace '^v', ''
-          if ($version -notmatch '^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$') {
-            throw "Tag must be vMAJOR.MINOR.PATCH (optionally with a prerelease suffix); got $env:GITHUB_REF_NAME"
-          }
-          $assemblyVersion = ($version -split '-')[0] + '.0'
-          "value=$version" >> $env:GITHUB_OUTPUT
-          "assembly=$assemblyVersion" >> $env:GITHUB_OUTPUT
+          set "VERSION=%GITHUB_REF_NAME:~1%"
+          echo %VERSION%| findstr /r "^[0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*\\(-[A-Za-z0-9.-][A-Za-z0-9.-]*\\)\?$" >nul || exit /b 1
+          for /f "tokens=1 delims=-" %%A in ("%VERSION%") do set "ASSEMBLY=%%A.0"
+          echo value=%VERSION%>>"%GITHUB_OUTPUT%"
+          echo assembly=%ASSEMBLY%>>"%GITHUB_OUTPUT%"
 
       - name: Restore
         run: dotnet restore DayBell.sln
@@ -53,18 +50,12 @@ jobs:
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained -p:Version=${{ steps.version.outputs.value }} -p:AssemblyVersion=${{ steps.version.outputs.assembly }} -p:FileVersion=${{ steps.version.outputs.assembly }} -p:InformationalVersion=${{ steps.version.outputs.value }}
 
       - name: Install Inno Setup
-        shell: powershell
         run: |
           choco install innosetup --yes --no-progress
-          $compiler = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
-          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found at $compiler" }
+          if not exist "%ProgramFiles(x86)%\\Inno Setup 6\\ISCC.exe" exit /b 1
 
       - name: Build installer
-        shell: powershell
-        run: |
-          $compiler = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
-          & $compiler "/DAppVersion=${{ steps.version.outputs.value }}" installer/DayBell.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: "%ProgramFiles(x86)%\\Inno Setup 6\\ISCC.exe" "/DAppVersion=${{ steps.version.outputs.value }}" installer/DayBell.iss
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
