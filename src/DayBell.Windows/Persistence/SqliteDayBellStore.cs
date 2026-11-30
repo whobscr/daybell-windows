@@ -28,7 +28,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 8)
+        if (version > 9)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -221,6 +221,21 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             version = 8;
+        }
+
+        if (version == 8)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                ALTER TABLE meetings ADD COLUMN meeting_type_id TEXT NULL;
+                ALTER TABLE recurrence_series ADD COLUMN meeting_type_id TEXT NULL;
+                PRAGMA user_version = 9;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 9;
         }
 
     }
@@ -467,12 +482,12 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO meetings VALUES ($id,$at,$title,$source,$description,$lead,$cancelled,$completed,$snooze,$snoozeCount,$series,$date,$exception)
+            INSERT INTO meetings (id,meeting_at,title,source,description,lead_minutes,cancelled,completed,snooze_until,snooze_count,recurrence_series_id,occurrence_date,is_recurrence_exception,meeting_type_id) VALUES ($id,$at,$title,$source,$description,$lead,$cancelled,$completed,$snooze,$snoozeCount,$series,$date,$exception,$meetingType)
             ON CONFLICT(id) DO UPDATE SET meeting_at=excluded.meeting_at,title=excluded.title,source=excluded.source,
                 description=excluded.description,lead_minutes=excluded.lead_minutes,cancelled=excluded.cancelled,
                 completed=excluded.completed,snooze_until=excluded.snooze_until,snooze_count=excluded.snooze_count,
                 recurrence_series_id=excluded.recurrence_series_id,occurrence_date=excluded.occurrence_date,
-                is_recurrence_exception=excluded.is_recurrence_exception;
+                is_recurrence_exception=excluded.is_recurrence_exception,meeting_type_id=excluded.meeting_type_id;
             """;
         BindMeeting(command, meeting);
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -486,13 +501,13 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.CommandText = """
             INSERT INTO recurrence_series (
                 id,title,source,description,lead_minutes,days_of_week_mask,local_time_minutes,
-                time_zone_id,start_date,end_date,is_active,weekday_times_json
-            ) VALUES ($id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active,$weekdayTimes)
+                time_zone_id,start_date,end_date,is_active,weekday_times_json,meeting_type_id
+            ) VALUES ($id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active,$weekdayTimes,$meetingType)
             ON CONFLICT(id) DO UPDATE SET title=excluded.title,source=excluded.source,description=excluded.description,
                 lead_minutes=excluded.lead_minutes,days_of_week_mask=excluded.days_of_week_mask,
                 local_time_minutes=excluded.local_time_minutes,time_zone_id=excluded.time_zone_id,
                 start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active,
-                weekday_times_json=excluded.weekday_times_json;
+                weekday_times_json=excluded.weekday_times_json,meeting_type_id=excluded.meeting_type_id;
             """;
         BindSeries(command, series);
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -539,6 +554,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$series", (object?)meeting.RecurrenceSeriesId?.ToString("D") ?? DBNull.Value);
         command.Parameters.AddWithValue("$date", (object?)meeting.OccurrenceDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$exception", meeting.IsRecurrenceException ? 1 : 0);
+        command.Parameters.AddWithValue("$meetingType", (object?)meeting.MeetingTypeId?.ToString("D") ?? DBNull.Value);
     }
 
     private static void BindSeries(SqliteCommand command, WeeklyRecurrence series)
@@ -555,6 +571,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$end", (object?)series.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", series.IsActive ? 1 : 0);
         command.Parameters.AddWithValue("$weekdayTimes", JsonSerializer.Serialize(series.WeekdayTimes));
+        command.Parameters.AddWithValue("$meetingType", (object?)series.MeetingTypeId?.ToString("D") ?? DBNull.Value);
     }
 
 
@@ -745,9 +762,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var command = connection.CreateCommand();
         command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
-            INSERT INTO meetings VALUES (
+            INSERT INTO meetings (id,meeting_at,title,source,description,lead_minutes,cancelled,completed,snooze_until,snooze_count,recurrence_series_id,occurrence_date,is_recurrence_exception,meeting_type_id) VALUES (
                 $id,$at,$title,$source,$description,$lead,$cancelled,$completed,$snooze,
-                $snoozeCount,$series,$date,$exception
+                $snoozeCount,$series,$date,$exception,$meetingType
             )
             ON CONFLICT(id) DO UPDATE SET
                 meeting_at=excluded.meeting_at,title=excluded.title,source=excluded.source,
@@ -818,16 +835,16 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.CommandText = """
             INSERT INTO recurrence_series (
                 id,title,source,description,lead_minutes,days_of_week_mask,local_time_minutes,
-                time_zone_id,start_date,end_date,is_active,weekday_times_json
+                time_zone_id,start_date,end_date,is_active,weekday_times_json,meeting_type_id
             ) VALUES (
-                $id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active,$weekdayTimes
+                $id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active,$weekdayTimes,$meetingType
             )
             ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title,source=excluded.source,description=excluded.description,
                 lead_minutes=excluded.lead_minutes,days_of_week_mask=excluded.days_of_week_mask,
                 local_time_minutes=excluded.local_time_minutes,time_zone_id=excluded.time_zone_id,
                 start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active,
-                weekday_times_json=excluded.weekday_times_json;
+                weekday_times_json=excluded.weekday_times_json,meeting_type_id=excluded.meeting_type_id;
             """;
         command.Parameters.AddWithValue("$id", recurrence.Id.ToString("D"));
         command.Parameters.AddWithValue("$title", recurrence.Title);
@@ -1201,7 +1218,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         SnoozeCount = reader.GetInt32(9),
         RecurrenceSeriesId = reader.IsDBNull(10) ? null : Guid.Parse(reader.GetString(10)),
         OccurrenceDate = reader.IsDBNull(11) ? null : DateOnly.Parse(reader.GetString(11)),
-        IsRecurrenceException = reader.GetInt32(12) != 0
+        IsRecurrenceException = reader.GetInt32(12) != 0,
+        MeetingTypeId = reader.IsDBNull(13) ? null : Guid.Parse(reader.GetString(13))
     };
 
     private static WeeklyRecurrence ReadRecurrence(SqliteDataReader reader) => new()
@@ -1219,6 +1237,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         IsActive = reader.GetInt32(10) != 0,
         WeekdayTimes = reader.IsDBNull(11)
             ? new Dictionary<DayOfWeek, int>()
-            : JsonSerializer.Deserialize<Dictionary<DayOfWeek, int>>(reader.GetString(11)) ?? new Dictionary<DayOfWeek, int>()
+            : JsonSerializer.Deserialize<Dictionary<DayOfWeek, int>>(reader.GetString(11)) ?? new Dictionary<DayOfWeek, int>(),
+        MeetingTypeId = reader.IsDBNull(12) ? null : Guid.Parse(reader.GetString(12))
     };
 }
