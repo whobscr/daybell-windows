@@ -27,7 +27,8 @@ public static class RecurrenceMaterializer
                 Description = series.Description,
                 LeadMinutes = series.LeadMinutes,
                 RecurrenceSeriesId = series.Id,
-                OccurrenceDate = date
+                OccurrenceDate = date,
+                MeetingTypeId = series.MeetingTypeId
             }.Validate());
         }
         return result;
