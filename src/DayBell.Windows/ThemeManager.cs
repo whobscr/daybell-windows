@@ -44,6 +44,7 @@ public static class ThemeManager
         Set("DayBellSidebarLine", dark ? "#343949" : "#EAE9F0");
         Set("DayBellStatusSurface", dark ? "#202433" : "#F0F1F8");
         Set("DayBellNavHover", dark ? "#30364A" : "#F0EFF6");
+        Set("DayBellNavSelected", dark ? "#30364A" : "#EEEFFE");
         Set("DayBellNavHoverText", dark ? "#E5E8FF" : "#20212A");
         Set("DayBellPrimaryHover", dark ? "#7183EB" : "#394FB9");
         Set("DayBellHeroAccent", dark ? "#252B40" : "#465DCE");

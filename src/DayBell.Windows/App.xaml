@@ -24,6 +24,7 @@
       <SolidColorBrush x:Key="DayBellSidebarLine" Color="#EAE9F0" />
       <SolidColorBrush x:Key="DayBellStatusSurface" Color="#F0F1F8" />
       <SolidColorBrush x:Key="DayBellNavHover" Color="#F0EFF6" />
+      <SolidColorBrush x:Key="DayBellNavSelected" Color="#EEEFFE" />
       <SolidColorBrush x:Key="DayBellNavHoverText" Color="#20212A" />
       <SolidColorBrush x:Key="DayBellPrimaryHover" Color="#394FB9" />
       <SolidColorBrush x:Key="DayBellHeroAccent" Color="#465DCE" />
@@ -317,10 +318,83 @@
           </Setter.Value>
         </Setter>
       </Style>
+      <!-- Date picker input and popup calendar follow the active theme. -->
+      <Style TargetType="{x:Type DatePickerTextBox}">
+        <Setter Property="Background" Value="{DynamicResource DayBellField}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DayBellFieldBorder}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource DayBellAccent}" />
+      </Style>
+      <Style TargetType="{x:Type Calendar}">
+        <Setter Property="Background" Value="{DynamicResource DayBellDropdownSurface}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DayBellDropdownBorder}" />
+      </Style>
+      <Style TargetType="{x:Type CalendarDayButton}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type CalendarDayButton}">
+              <Border x:Name="DayChrome" Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                      CornerRadius="5" Padding="4">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="DayChrome" Property="Background" Value="{DynamicResource DayBellDropdownHover}" />
+                  <Setter TargetName="DayChrome" Property="BorderBrush" Value="{DynamicResource DayBellDropdownBorder}" />
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter TargetName="DayChrome" Property="Background" Value="{DynamicResource DayBellAccent}" />
+                  <Setter Property="Foreground" Value="#FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsInactive" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
+                  <Setter TargetName="DayChrome" Property="Opacity" Value="0.55" />
+                </Trigger>
+                <Trigger Property="IsToday" Value="True">
+                  <Setter TargetName="DayChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.35" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style TargetType="{x:Type CalendarButton}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type CalendarButton}">
+              <Border x:Name="HeaderChrome" Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                      CornerRadius="5" Padding="4">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="HeaderChrome" Property="Background" Value="{DynamicResource DayBellDropdownHover}" />
+                </Trigger>
+                <Trigger Property="IsInactive" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
       <Style TargetType="{x:Type DatePicker}">
         <Setter Property="Background" Value="{DynamicResource DayBellField}" />
         <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
-        <Setter Property="BorderBrush" Value="#BFC3D0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DayBellFieldBorder}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="7,5" />
         <Setter Property="MinHeight" Value="36" />

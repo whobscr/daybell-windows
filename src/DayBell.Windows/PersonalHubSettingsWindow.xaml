@@ -98,9 +98,11 @@
               <TextBlock Text="Оформление DayBell" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
               <TextBlock Text="Выберите светлую или тёмную тему для окон приложения." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,12" />
               <TextBlock Text="Тема" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,0,0,5" />
-              <ComboBox x:Name="AppearanceModeBox" SelectionChanged="AppearanceMode_SelectionChanged">
-                <ComboBoxItem Content="Светлая" Tag="Light" />
-                <ComboBoxItem Content="Тёмная" Tag="Dark" />
+              <ComboBox x:Name="AppearanceModeBox" SelectionChanged="AppearanceMode_SelectionChanged"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        MinWidth="260" Height="40" FontSize="13" />
+                <ComboBoxItem Content="Светлая" Tag="Light" Foreground="{DynamicResource DayBellText}" Padding="10,7" FontSize="13" />
+                <ComboBoxItem Content="Тёмная" Tag="Dark" Foreground="{DynamicResource DayBellText}" Padding="10,7" FontSize="13" />
               </ComboBox>
               <TextBlock Text="Изменение применяется сразу. Выбор сохраняется на этом компьютере." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,0" TextWrapping="Wrap" />
             </StackPanel>
