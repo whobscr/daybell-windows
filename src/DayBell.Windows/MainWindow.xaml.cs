@@ -83,7 +83,7 @@ public partial class MainWindow : Window
     {
         DashboardView.Visibility = view == "alarms" ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = view == "history" ? Visibility.Visible : Visibility.Collapsed;
-        AlarmsNavButton.Background = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
+        AlarmsNavButton.Background = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellNavSelected") : System.Windows.Media.Brushes.Transparent;
         HistoryNavButton.Background = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
         AlarmsNavButton.Foreground = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
         HistoryNavButton.Foreground = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
