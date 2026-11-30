@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using DayBell.Core.Recurrence;
 
 namespace DayBell.Windows;
@@ -7,6 +8,10 @@ namespace DayBell.Windows;
 public partial class RecurrenceEditorWindow : Window
 {
     public WeeklyRecurrence? Result { get; private set; }
+
+    private readonly Dictionary<DayOfWeek, TextBox> _weekdayTimeInputs = [];
+    private readonly Dictionary<DayOfWeek, string> _weekdayTimeValues =
+        Enum.GetValues<DayOfWeek>().ToDictionary(day => day, _ => "08:00");
 
     public RecurrenceEditorWindow()
     {
@@ -17,7 +22,64 @@ public partial class RecurrenceEditorWindow : Window
         Wednesday.IsChecked = true;
         Thursday.IsChecked = true;
         Friday.IsChecked = true;
+        RefreshWeekdayTimesPanel();
     }
+
+    private void DaySelectionChanged(object sender, RoutedEventArgs e) => RefreshWeekdayTimesPanel();
+
+    private void RefreshWeekdayTimesPanel()
+    {
+        foreach (var (day, input) in _weekdayTimeInputs)
+            _weekdayTimeValues[day] = input.Text;
+
+        WeekdayTimesPanel.Children.Clear();
+        _weekdayTimeInputs.Clear();
+        foreach (var day in SelectedDays())
+        {
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+            row.Children.Add(new TextBlock
+            {
+                Text = DayLabel(day),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            var input = new TextBox
+            {
+                Text = _weekdayTimeValues[day],
+                Width = 104,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 2, 0, 2)
+            };
+            Grid.SetColumn(input, 1);
+            row.Children.Add(input);
+            WeekdayTimesPanel.Children.Add(row);
+            _weekdayTimeInputs[day] = input;
+        }
+    }
+
+    private IEnumerable<DayOfWeek> SelectedDays()
+    {
+        if (Monday.IsChecked == true) yield return DayOfWeek.Monday;
+        if (Tuesday.IsChecked == true) yield return DayOfWeek.Tuesday;
+        if (Wednesday.IsChecked == true) yield return DayOfWeek.Wednesday;
+        if (Thursday.IsChecked == true) yield return DayOfWeek.Thursday;
+        if (Friday.IsChecked == true) yield return DayOfWeek.Friday;
+        if (Saturday.IsChecked == true) yield return DayOfWeek.Saturday;
+        if (Sunday.IsChecked == true) yield return DayOfWeek.Sunday;
+    }
+
+    private static string DayLabel(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday => "Понедельник",
+        DayOfWeek.Tuesday => "Вторник",
+        DayOfWeek.Wednesday => "Среда",
+        DayOfWeek.Thursday => "Четверг",
+        DayOfWeek.Friday => "Пятница",
+        DayOfWeek.Saturday => "Суббота",
+        DayOfWeek.Sunday => "Воскресенье",
+        _ => day.ToString()
+    };
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
@@ -32,25 +94,13 @@ public partial class RecurrenceEditorWindow : Window
             ShowError("Выберите дату начала.");
             return;
         }
-        if (!TimeOnly.TryParseExact(TimeInput.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
-        {
-            ShowError("Время должно быть в формате ЧЧ:ММ.");
-            return;
-        }
         if (!int.TryParse(LeadInput.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lead) || lead is < 0 or > 1440)
         {
             ShowError("Время предупреждения должно быть от 0 до 1440 минут.");
             return;
         }
 
-        var days = new List<DayOfWeek>();
-        if (Monday.IsChecked == true) days.Add(DayOfWeek.Monday);
-        if (Tuesday.IsChecked == true) days.Add(DayOfWeek.Tuesday);
-        if (Wednesday.IsChecked == true) days.Add(DayOfWeek.Wednesday);
-        if (Thursday.IsChecked == true) days.Add(DayOfWeek.Thursday);
-        if (Friday.IsChecked == true) days.Add(DayOfWeek.Friday);
-        if (Saturday.IsChecked == true) days.Add(DayOfWeek.Saturday);
-        if (Sunday.IsChecked == true) days.Add(DayOfWeek.Sunday);
+        var days = SelectedDays().ToList();
         if (days.Count == 0)
         {
             ShowError("Выберите хотя бы один день недели.");
@@ -65,6 +115,18 @@ public partial class RecurrenceEditorWindow : Window
             return;
         }
 
+        var weekdayTimes = new Dictionary<DayOfWeek, int>();
+        foreach (var day in days)
+        {
+            var value = _weekdayTimeInputs[day].Text.Trim();
+            if (!TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            {
+                ShowError($"Время для дня «{DayLabel(day)}» должно быть в формате ЧЧ:ММ.");
+                return;
+            }
+            weekdayTimes[day] = time.Hour * 60 + time.Minute;
+        }
+
         Result = new WeeklyRecurrence
         {
             Title = TitleInput.Text.Trim(),
@@ -72,7 +134,8 @@ public partial class RecurrenceEditorWindow : Window
             Description = DescriptionInput.Text.Trim(),
             LeadMinutes = lead,
             DaysOfWeekMask = WeeklyRecurrence.DaysMask(days),
-            LocalTimeMinutes = time.Hour * 60 + time.Minute,
+            LocalTimeMinutes = weekdayTimes[days.OrderBy(day => ((int)day + 6) % 7).First()],
+            WeekdayTimes = weekdayTimes,
             TimeZoneId = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var ianaTimeZoneId)
                 ? ianaTimeZoneId
                 : TimeZoneInfo.Local.Id,

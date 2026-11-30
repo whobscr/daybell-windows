@@ -28,7 +28,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
 
-        if (version > 7)
+        if (version > 8)
             throw new InvalidOperationException($"Database schema version {version} is newer than this application supports.");
 
         if (version == 0)
@@ -207,6 +207,20 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             await command.ExecuteNonQueryAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             version = 7;
+        }
+
+        if (version == 7)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.Transaction = (SqliteTransaction)transaction;
+            command.CommandText = """
+                ALTER TABLE recurrence_series ADD COLUMN weekday_times_json TEXT NULL;
+                PRAGMA user_version = 8;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            version = 8;
         }
 
     }
@@ -470,11 +484,15 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO recurrence_series VALUES ($id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active)
+            INSERT INTO recurrence_series (
+                id,title,source,description,lead_minutes,days_of_week_mask,local_time_minutes,
+                time_zone_id,start_date,end_date,is_active,weekday_times_json
+            ) VALUES ($id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active,$weekdayTimes)
             ON CONFLICT(id) DO UPDATE SET title=excluded.title,source=excluded.source,description=excluded.description,
                 lead_minutes=excluded.lead_minutes,days_of_week_mask=excluded.days_of_week_mask,
                 local_time_minutes=excluded.local_time_minutes,time_zone_id=excluded.time_zone_id,
-                start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active;
+                start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active,
+                weekday_times_json=excluded.weekday_times_json;
             """;
         BindSeries(command, series);
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -536,6 +554,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$start", series.StartDate.ToString("yyyy-MM-dd"));
         command.Parameters.AddWithValue("$end", (object?)series.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", series.IsActive ? 1 : 0);
+        command.Parameters.AddWithValue("$weekdayTimes", JsonSerializer.Serialize(series.WeekdayTimes));
     }
 
 
@@ -797,14 +816,18 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var command = connection.CreateCommand();
         command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
-            INSERT INTO recurrence_series VALUES (
-                $id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active
+            INSERT INTO recurrence_series (
+                id,title,source,description,lead_minutes,days_of_week_mask,local_time_minutes,
+                time_zone_id,start_date,end_date,is_active,weekday_times_json
+            ) VALUES (
+                $id,$title,$source,$description,$lead,$days,$time,$zone,$start,$end,$active,$weekdayTimes
             )
             ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title,source=excluded.source,description=excluded.description,
                 lead_minutes=excluded.lead_minutes,days_of_week_mask=excluded.days_of_week_mask,
                 local_time_minutes=excluded.local_time_minutes,time_zone_id=excluded.time_zone_id,
-                start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active;
+                start_date=excluded.start_date,end_date=excluded.end_date,is_active=excluded.is_active,
+                weekday_times_json=excluded.weekday_times_json;
             """;
         command.Parameters.AddWithValue("$id", recurrence.Id.ToString("D"));
         command.Parameters.AddWithValue("$title", recurrence.Title);
@@ -817,6 +840,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$start", recurrence.StartDate.ToString("yyyy-MM-dd"));
         command.Parameters.AddWithValue("$end", (object?)recurrence.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", recurrence.IsActive ? 1 : 0);
+        command.Parameters.AddWithValue("$weekdayTimes", JsonSerializer.Serialize(recurrence.WeekdayTimes));
         await command.ExecuteNonQueryAsync(cancellationToken);
         await EnqueueAsync(connection, (SqliteTransaction)transaction, "series", recurrence.Id, "upsert", JsonSerializer.Serialize(recurrence), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -1192,6 +1216,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         TimeZoneId = reader.GetString(7),
         StartDate = DateOnly.Parse(reader.GetString(8)),
         EndDate = reader.IsDBNull(9) ? null : DateOnly.Parse(reader.GetString(9)),
-        IsActive = reader.GetInt32(10) != 0
+        IsActive = reader.GetInt32(10) != 0,
+        WeekdayTimes = reader.IsDBNull(11)
+            ? new Dictionary<DayOfWeek, int>()
+            : JsonSerializer.Deserialize<Dictionary<DayOfWeek, int>>(reader.GetString(11)) ?? new Dictionary<DayOfWeek, int>()
     };
 }

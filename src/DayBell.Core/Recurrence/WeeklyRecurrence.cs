@@ -17,6 +17,7 @@ public sealed record WeeklyRecurrence
     public DateOnly StartDate { get; init; }
     public DateOnly? EndDate { get; init; }
     public bool IsActive { get; init; } = true;
+    public IReadOnlyDictionary<DayOfWeek, int> WeekdayTimes { get; init; } = new Dictionary<DayOfWeek, int>();
 
     public WeeklyRecurrence Validate()
     {
@@ -25,6 +26,12 @@ public sealed record WeeklyRecurrence
         if (LeadMinutes is < 0 or > 1440) throw new ArgumentOutOfRangeException(nameof(LeadMinutes));
         if (DaysOfWeekMask is < 1 or > 127) throw new ArgumentOutOfRangeException(nameof(DaysOfWeekMask));
         if (LocalTimeMinutes is < 0 or > 1439) throw new ArgumentOutOfRangeException(nameof(LocalTimeMinutes));
+        var selectedDays = Enum.GetValues<DayOfWeek>()
+            .Where(day => (DaysOfWeekMask & (1 << (((int)day + 6) % 7))) != 0)
+            .ToHashSet();
+        if (WeekdayTimes.Count > 0 &&
+            (!WeekdayTimes.Keys.ToHashSet().SetEquals(selectedDays) || WeekdayTimes.Values.Any(value => value is < 0 or > 1439)))
+            throw new ArgumentException("Weekday times must define exactly one valid time for every selected weekday.");
         if (EndDate is not null && EndDate < StartDate)
             throw new ArgumentException("End date cannot be before start date.");
         _ = TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
@@ -44,7 +51,10 @@ public sealed record WeeklyRecurrence
     {
         if (!Includes(date)) return null;
 
-        var local = date.ToDateTime(TimeOnly.MinValue).AddMinutes(LocalTimeMinutes);
+        var minutes = WeekdayTimes.TryGetValue(date.DayOfWeek, out var weekdayMinutes)
+            ? weekdayMinutes
+            : LocalTimeMinutes;
+        var local = date.ToDateTime(TimeOnly.MinValue).AddMinutes(minutes);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
 
         // Match java.time's ZonedDateTime.of behavior: move forward through a DST gap;
