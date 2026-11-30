@@ -195,6 +195,7 @@ public partial class MainWindow : Window
                 var credentials = await credentialStore.LoadFreshAsync(cancellationToken);
                 if (credentials is null)
                 {
+                    SetRealtimeConnectionStatus(false);
                     await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
                     continue;
                 }
@@ -204,7 +205,7 @@ public partial class MainWindow : Window
                     await _viewModel.LoadAsync();
                     await ReconcileScheduleAsync();
                     await TrySyncCalendarProjectionAsync();
-                });
+                }, SetRealtimeConnectionStatus);
                 await realtime.RunSessionAsync(cancellationToken);
                 retryDelay = TimeSpan.FromSeconds(2);
             }
@@ -214,12 +215,30 @@ public partial class MainWindow : Window
             }
             catch (Exception exception)
             {
+                SetRealtimeConnectionStatus(false);
                 System.Diagnostics.Debug.WriteLine($"PersonalHub realtime session ended: {exception.Message}");
                 try { await Task.Delay(retryDelay, cancellationToken); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
                 retryDelay = TimeSpan.FromSeconds(Math.Min(retryDelay.TotalSeconds * 2, 60));
             }
         }
+    }
+
+    private void SetRealtimeConnectionStatus(bool connected)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => SetRealtimeConnectionStatus(connected));
+            return;
+        }
+
+        RealtimeStatusDot.Fill = connected
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(54, 167, 131))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(190, 126, 67));
+        RealtimeStatusText.Text = connected ? "WebSocket подключён" : "Нет WebSocket-соединения";
+        RealtimeStatusDescription.Text = connected
+            ? "Изменения с телефона приходят сразу."
+            : "Изменения с телефона пока не поступают — будильник может продолжить звонить.";
     }
 
     private async Task SyncOutboxAsync()
