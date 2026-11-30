@@ -55,7 +55,7 @@
             <TextBlock Text="DayBell" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center" Margin="10,0,0,0" />
           </StackPanel>
           <TextBlock Text="РАБОЧЕЕ ПРОСТРАНСТВО" FontSize="9" FontWeight="SemiBold" Foreground="#A1A2AD" Margin="8,0,0,8" />
-          <Button x:Name="AlarmsNavButton" Style="{StaticResource NavButton}" Background="#EEEFFE" Foreground="{DynamicResource DayBellAccent}" Click="ShowAlarms_Click">
+          <Button x:Name="AlarmsNavButton" Style="{StaticResource NavButton}" Background="{DynamicResource DayBellNavSelected}" Foreground="{DynamicResource DayBellAccent}" Click="ShowAlarms_Click">
             <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Расписание" FontWeight="SemiBold" /></StackPanel>
           </Button>
           <Button x:Name="HistoryNavButton" Style="{StaticResource NavButton}" Click="ShowHistory_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="History" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="История" /></StackPanel></Button>
