@@ -47,6 +47,10 @@ public static class ThemeManager
         Set("DayBellNavHoverText", dark ? "#E5E8FF" : "#20212A");
         Set("DayBellPrimaryHover", dark ? "#7183EB" : "#394FB9");
         Set("DayBellHeroAccent", dark ? "#252B40" : "#465DCE");
+        Set("DayBellDropdownSurface", dark ? "#242735" : "#FFFFFF");
+        Set("DayBellDropdownText", dark ? "#F1F2F8" : "#20212A");
+        Set("DayBellDropdownHover", dark ? "#363D53" : "#E7EAFE");
+        Set("DayBellDropdownBorder", dark ? "#50586D" : "#BFC3D0");
     }
 
     private static void Set(string key, string color)
