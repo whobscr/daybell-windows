@@ -58,6 +58,7 @@
           <Button x:Name="AlarmsNavButton" Style="{StaticResource NavButton}" Background="{DynamicResource DayBellNavSelected}" Foreground="{DynamicResource DayBellAccent}" Click="ShowAlarms_Click">
             <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Расписание" FontWeight="SemiBold" /></StackPanel>
           </Button>
+          <Button Style="{StaticResource NavButton}" Click="MeetingTypes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="TagMultipleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Типы встреч" /></StackPanel></Button>
           <Button x:Name="HistoryNavButton" Style="{StaticResource NavButton}" Click="ShowHistory_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="History" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="История" /></StackPanel></Button>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
