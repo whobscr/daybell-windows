@@ -91,6 +91,34 @@ public sealed class PersonalHubClient : IDisposable
     public Task<JsonElement> DeleteSeriesAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/series/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
 
+    public Task<PersonalHubMeetingTypeDto[]> GetMeetingTypesAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubMeetingTypeDto[]>("/v1/daybell/meeting-types", cancellationToken);
+
+    public Task<PersonalHubCalendarSettingsDto> GetCalendarSettingsAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubCalendarSettingsDto>("/v1/daybell/settings", cancellationToken);
+
+    public Task<PersonalHubMeetingTypeDto> CreateMeetingTypeAsync(string name, string? color, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubMeetingTypeDto>(HttpMethod.Post, "/v1/daybell/meeting-types", new
+        {
+            mutation_id = mutationId, name, color
+        }, cancellationToken);
+
+    public Task<PersonalHubMeetingTypeDto> UpdateMeetingTypeAsync(Guid id, string name, string? color, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubMeetingTypeDto>(HttpMethod.Patch, $"/v1/daybell/meeting-types/{id}", new
+        {
+            mutation_id = mutationId, expected_revision = expectedRevision, name, color
+        }, cancellationToken);
+
+    public Task<JsonElement> DeleteMeetingTypeAsync(Guid id, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/meeting-types/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    public Task<PersonalHubCalendarSettingsDto> UpdateCalendarSettingsAsync(bool requireMeetingType, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubCalendarSettingsDto>(HttpMethod.Patch, "/v1/daybell/settings", new
+        {
+            mutation_id = mutationId, expected_revision = expectedRevision,
+            require_meeting_type = requireMeetingType
+        }, cancellationToken);
+
     private static Dictionary<string, int> ToWeekdayTimes(WeeklyRecurrence series)
     {
         var times = series.WeekdayTimes.Count > 0
@@ -153,3 +181,14 @@ public sealed class PersonalHubClient : IDisposable
 
 public sealed class PersonalHubConnectionException(string message, HttpStatusCode statusCode)
     : HttpRequestException(message, null, statusCode);
+
+
+public sealed record PersonalHubMeetingTypeDto(
+    Guid Id, string Name, string? Color, int Revision,
+    [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+
+public sealed record PersonalHubCalendarSettingsDto(
+    [property: JsonPropertyName("require_meeting_type")] bool RequireMeetingType,
+    int Revision,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
