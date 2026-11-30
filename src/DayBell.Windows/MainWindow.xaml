@@ -63,8 +63,11 @@
         <StackPanel DockPanel.Dock="Bottom">
           <Border Background="#F6F5FA" CornerRadius="13" Padding="11" Margin="0,0,0,12">
             <StackPanel>
-              <StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="#36A783" Margin="0,0,8,0" /><TextBlock Text="Локальный режим" FontSize="11" FontWeight="SemiBold" Foreground="#41434D" /></StackPanel>
-              <TextBlock Text="Синхронизация будет доступна после подключения PersonalHub." TextWrapping="Wrap" FontSize="10" Foreground="#858794" Margin="15,6,0,0" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="RealtimeStatusDot" Width="8" Height="8" Fill="#A1A2AD" Margin="0,0,8,0" />
+                <TextBlock x:Name="RealtimeStatusText" Text="WebSocket не подключён" FontSize="11" FontWeight="SemiBold" Foreground="#41434D" />
+              </StackPanel>
+              <TextBlock x:Name="RealtimeStatusDescription" Text="Изменения с телефона пока не поступают." TextWrapping="Wrap" FontSize="10" Foreground="#858794" Margin="16,6,0,0" />
             </StackPanel>
           </Border>
           <Button Style="{StaticResource NavButton}" Click="ConflictResolution_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="AlertCircleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Конфликты синхронизации" TextWrapping="Wrap" /></StackPanel></Button>
