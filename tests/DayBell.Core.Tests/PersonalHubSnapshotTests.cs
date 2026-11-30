@@ -20,11 +20,17 @@ public sealed class PersonalHubSnapshotTests
         Assert.Equal(7, meeting.Revision);
         Assert.Equal("Stand-up", meeting.Title);
         Assert.Equal(new DateOnly(2026, 11, 30), meeting.OccurrenceDate);
+        var typeId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        Assert.Equal(typeId, meeting.MeetingTypeId);
         var series = Assert.Single(snapshot.RecurrenceSeries);
         Assert.Equal(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"), series.Id);
         Assert.Equal(3, series.Revision);
         Assert.Equal("Europe/Stockholm", series.TimeZoneId);
         Assert.Equal(127, series.DaysOfWeekMask);
+        Assert.Equal(typeId, series.MeetingTypeId);
+        var domain = snapshot.ToDomainSnapshot();
+        Assert.Equal(typeId, Assert.Single(domain.Meetings).Meeting.MeetingTypeId);
+        Assert.Equal(typeId, Assert.Single(domain.RecurrenceSeries).Series.MeetingTypeId);
         Assert.Equal(new[]
         {
             "https://hub.example.com/v1/daybell/meetings?include_deleted=true",
@@ -51,8 +57,8 @@ public sealed class PersonalHubSnapshotTests
         {
             Requests.Add(request.RequestUri!.ToString());
             var json = request.RequestUri.AbsolutePath.EndsWith("/meetings", StringComparison.Ordinal)
-                ? $$"""[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","starts_at":"2026-11-30T09:00:00+00:00","title":"Stand-up","source":"Work","description":"","lead_minutes":5,"cancelled":false,"completed":false,"snooze_until":null,"snooze_count":0,"recurrence_series_id":null,"occurrence_date":"2026-11-30","recurrence_exception":false,"revision":7,"deleted_at":{{(meetingDeletedAt is null ? "null" : $"\"{meetingDeletedAt}\"")}},"updated_at":"2026-11-28T09:00:00+00:00"}]"""
-                : """[{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","title":"Daily","source":"","description":"","lead_minutes":5,"days_of_week_mask":127,"local_time_minutes":540,"time_zone_id":"Europe/Stockholm","start_date":"2026-11-01","end_date":null,"active":true,"revision":3,"deleted_at":null,"updated_at":"2026-11-28T09:00:00+00:00"}]""";
+                ? $$"""[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","starts_at":"2026-11-30T09:00:00+00:00","title":"Stand-up","source":"Work","description":"","lead_minutes":5,"cancelled":false,"completed":false,"snooze_until":null,"snooze_count":0,"recurrence_series_id":null,"occurrence_date":"2026-11-30","recurrence_exception":false,"meeting_type_id":"cccccccc-cccc-cccc-cccc-cccccccccccc","revision":7,"deleted_at":{{(meetingDeletedAt is null ? "null" : $"\"{meetingDeletedAt}\"")}},"updated_at":"2026-11-28T09:00:00+00:00"}]"""
+                : """[{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","title":"Daily","source":"","description":"","lead_minutes":5,"days_of_week_mask":127,"local_time_minutes":540,"time_zone_id":"Europe/Stockholm","start_date":"2026-11-01","end_date":null,"active":true,"meeting_type_id":"cccccccc-cccc-cccc-cccc-cccccccccccc","revision":3,"deleted_at":null,"updated_at":"2026-11-28T09:00:00+00:00"}]""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
