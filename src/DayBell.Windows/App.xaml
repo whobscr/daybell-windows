@@ -16,6 +16,16 @@
       <SolidColorBrush x:Key="DayBellLine" Color="#DADCE6" />
       <SolidColorBrush x:Key="DayBellField" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DayBellFieldFocus" Color="#465DCE" />
+      <SolidColorBrush x:Key="DayBellHoverBackground" Color="#F8F9FF" />
+      <SolidColorBrush x:Key="DayBellHoverBorder" Color="#9DA9E8" />
+      <SolidColorBrush x:Key="DayBellFieldBorder" Color="#BFC3D0" />
+      <SolidColorBrush x:Key="DayBellReadOnly" Color="#F0F1F6" />
+      <SolidColorBrush x:Key="DayBellHeroSurface" Color="#F0EFF7" />
+      <SolidColorBrush x:Key="DayBellSidebarLine" Color="#EAE9F0" />
+      <SolidColorBrush x:Key="DayBellStatusSurface" Color="#F0F1F8" />
+      <SolidColorBrush x:Key="DayBellNavHover" Color="#F0EFF6" />
+      <SolidColorBrush x:Key="DayBellNavHoverText" Color="#20212A" />
+      <SolidColorBrush x:Key="DayBellPrimaryHover" Color="#394FB9" />
 
       <!-- Every action looks and behaves like a button, never like bare text. -->
       <Style TargetType="{x:Type TabItem}">
@@ -71,8 +81,8 @@
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Chrome" Property="BorderBrush" Value="#9DA9E8" />
-                  <Setter TargetName="Chrome" Property="Background" Value="#F8F9FF" />
+                  <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource DayBellHoverBorder}" />
+                  <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource DayBellHoverBackground}" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
                   <Setter TargetName="Chrome" Property="Opacity" Value="0.78" />
@@ -105,7 +115,7 @@
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Chrome" Property="Background" Value="#394FB9" />
+                  <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource DayBellPrimaryHover}" />
                   <Setter TargetName="Chrome" Property="BorderBrush" Value="#394FB9" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
@@ -124,7 +134,7 @@
       <Style TargetType="{x:Type TextBox}">
         <Setter Property="Background" Value="{DynamicResource DayBellField}" />
         <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
-        <Setter Property="BorderBrush" Value="#BFC3D0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DayBellFieldBorder}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="MinHeight" Value="36" />
@@ -145,7 +155,7 @@
                   <Setter TargetName="FieldChrome" Property="BorderThickness" Value="1.5" />
                 </Trigger>
                 <Trigger Property="IsReadOnly" Value="True">
-                  <Setter TargetName="FieldChrome" Property="Background" Value="#F0F1F6" />
+                  <Setter TargetName="FieldChrome" Property="Background" Value="{DynamicResource DayBellReadOnly}" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                   <Setter TargetName="FieldChrome" Property="Opacity" Value="0.55" />
