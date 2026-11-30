@@ -131,6 +131,12 @@ public sealed class MainWindowViewModel(IDayBellStore store) : INotifyPropertyCh
         await LoadAsync(cancellationToken);
     }
 
+    public void RefreshTimeBasedViews()
+    {
+        RefreshViews();
+        RefreshNextAlarm();
+    }
+
     private void RefreshViews()
     {
         var now = DateTimeOffset.Now;
