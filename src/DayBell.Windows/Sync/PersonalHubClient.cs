@@ -51,7 +51,7 @@ public sealed class PersonalHubClient : IDisposable
             id = meeting.Id, starts_at = meeting.MeetingAt, title = meeting.Title, source = meeting.Source,
             description = meeting.Description, lead_minutes = meeting.LeadMinutes,
             recurrence_series_id = meeting.RecurrenceSeriesId, occurrence_date = meeting.OccurrenceDate,
-            recurrence_exception = meeting.IsRecurrenceException, mutation_id = mutationId
+            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId, mutation_id = mutationId
         }, cancellationToken);
 
     public Task<PersonalHubMeetingDto> UpdateMeetingAsync(Meeting meeting, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
@@ -61,7 +61,7 @@ public sealed class PersonalHubClient : IDisposable
             title = meeting.Title, source = meeting.Source, description = meeting.Description,
             lead_minutes = meeting.LeadMinutes, cancelled = meeting.Cancelled, completed = meeting.Completed,
             snooze_until = meeting.SnoozeUntil, snooze_count = meeting.SnoozeCount,
-            recurrence_exception = meeting.IsRecurrenceException
+            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId
         }, cancellationToken);
 
     public Task<JsonElement> DeleteMeetingAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
@@ -73,7 +73,7 @@ public sealed class PersonalHubClient : IDisposable
             mutation_id = mutationId, id = series.Id, title = series.Title, source = series.Source,
             description = series.Description, lead_minutes = series.LeadMinutes,
             days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
-            weekday_times = ToWeekdayTimes(series),
+            weekday_times = ToWeekdayTimes(series), meeting_type_id = series.MeetingTypeId,
             time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate
         }, cancellationToken);
 
@@ -83,7 +83,7 @@ public sealed class PersonalHubClient : IDisposable
             mutation_id = mutationId, expected_revision = expectedRevision, title = series.Title,
             source = series.Source, description = series.Description, lead_minutes = series.LeadMinutes,
             days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
-            weekday_times = ToWeekdayTimes(series.WeekdayTimes),
+            weekday_times = ToWeekdayTimes(series.WeekdayTimes), meeting_type_id = series.MeetingTypeId,
             time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate,
             active = series.IsActive
         }, cancellationToken);
