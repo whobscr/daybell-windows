@@ -35,6 +35,12 @@ public sealed record PersonalHubSnapshot(
             LeadMinutes = x.LeadMinutes,
             DaysOfWeekMask = x.DaysOfWeekMask,
             LocalTimeMinutes = x.LocalTimeMinutes,
+            WeekdayTimes = x.WeekdayTimes?.ToDictionary(
+                pair => int.Parse(pair.Key, System.Globalization.CultureInfo.InvariantCulture) == 7
+                    ? DayOfWeek.Sunday
+                    : (DayOfWeek)int.Parse(pair.Key, System.Globalization.CultureInfo.InvariantCulture),
+                pair => pair.Value
+            ) ?? new Dictionary<DayOfWeek, int>(),
             TimeZoneId = x.TimeZoneId,
             StartDate = x.StartDate,
             EndDate = x.EndDate,
@@ -58,7 +64,8 @@ public sealed record PersonalHubMeetingDto(
     [property: JsonPropertyName("recurrence_exception")] bool RecurrenceException,
     int Revision,
     [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
+    [property: JsonPropertyName("weekday_times")] Dictionary<string, int>? WeekdayTimes = null);
 
 public sealed record PersonalHubSeriesDto(
     Guid Id,
