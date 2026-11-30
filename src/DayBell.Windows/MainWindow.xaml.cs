@@ -92,6 +92,12 @@ public partial class MainWindow : Window
     private void ShowAlarms_Click(object sender, RoutedEventArgs e) => SetNavigationView("alarms");
     private void ShowHistory_Click(object sender, RoutedEventArgs e) => SetNavigationView("history");
 
+    private void MeetingTypes_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new MeetingTypesWindow { Owner = this };
+        window.ShowDialog();
+    }
+
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_allowExit) return;
