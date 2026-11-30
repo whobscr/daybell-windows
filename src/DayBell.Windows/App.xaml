@@ -24,6 +24,7 @@
       <SolidColorBrush x:Key="DayBellSidebarLine" Color="#EAE9F0" />
       <SolidColorBrush x:Key="DayBellStatusSurface" Color="#F0F1F8" />
       <SolidColorBrush x:Key="DayBellNavHover" Color="#F0EFF6" />
+      <SolidColorBrush x:Key="DayBellNavSelected" Color="#EEEFFE" />
       <SolidColorBrush x:Key="DayBellNavHoverText" Color="#20212A" />
       <SolidColorBrush x:Key="DayBellPrimaryHover" Color="#394FB9" />
       <SolidColorBrush x:Key="DayBellHeroAccent" Color="#465DCE" />
