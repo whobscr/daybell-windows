@@ -73,6 +73,7 @@ public sealed class PersonalHubClient : IDisposable
             mutation_id = mutationId, id = series.Id, title = series.Title, source = series.Source,
             description = series.Description, lead_minutes = series.LeadMinutes,
             days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
+            weekday_times = ToWeekdayTimes(series.WeekdayTimes),
             time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate
         }, cancellationToken);
 
@@ -82,12 +83,19 @@ public sealed class PersonalHubClient : IDisposable
             mutation_id = mutationId, expected_revision = expectedRevision, title = series.Title,
             source = series.Source, description = series.Description, lead_minutes = series.LeadMinutes,
             days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
+            weekday_times = ToWeekdayTimes(series.WeekdayTimes),
             time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate,
             active = series.IsActive
         }, cancellationToken);
 
     public Task<JsonElement> DeleteSeriesAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/series/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    private static Dictionary<string, int> ToWeekdayTimes(IReadOnlyDictionary<DayOfWeek, int> weekdayTimes) =>
+        weekdayTimes.ToDictionary(
+            pair => (pair.Key == DayOfWeek.Sunday ? 7 : (int)pair.Key).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            pair => pair.Value
+        );
 
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
