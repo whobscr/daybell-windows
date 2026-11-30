@@ -56,7 +56,7 @@
           </StackPanel>
           <TextBlock Text="РАБОЧЕЕ ПРОСТРАНСТВО" FontSize="9" FontWeight="SemiBold" Foreground="#A1A2AD" Margin="8,0,0,8" />
           <Button x:Name="AlarmsNavButton" Style="{StaticResource NavButton}" Background="#EEEFFE" Foreground="{DynamicResource DayBellAccent}" Click="ShowAlarms_Click">
-            <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Будильники" FontWeight="SemiBold" /></StackPanel>
+            <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Расписание" FontWeight="SemiBold" /></StackPanel>
           </Button>
           <Button x:Name="HistoryNavButton" Style="{StaticResource NavButton}" Click="ShowHistory_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="History" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="История" /></StackPanel></Button>
         </StackPanel>
@@ -94,14 +94,14 @@
         </Grid>
         <StackPanel Margin="28,24,28,30">
           <Grid Margin="0,0,0,16">
-            <StackPanel><TextBlock Text="Будильники" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" /><TextBlock Text="Управляйте своим расписанием" FontSize="12" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,0" /></StackPanel>
+            <StackPanel><TextBlock Text="Расписание" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" /><TextBlock Text="Управляйте своим расписанием" FontSize="12" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,0" /></StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
               <Button Style="{StaticResource DayBellPrimaryButton}" Padding="13,8" Click="AddAlarm_Click">
                 <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" /><TextBlock Text="Новая встреча" /></StackPanel>
               </Button>
             </StackPanel>
           </Grid>
-          <ItemsControl ItemsSource="{Binding Alarms}">
+          <ItemsControl ItemsSource="{Binding ScheduleAlarms}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Border Style="{StaticResource AlarmCard}">
