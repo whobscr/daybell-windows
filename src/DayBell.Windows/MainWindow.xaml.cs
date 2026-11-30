@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -491,25 +492,58 @@ public partial class MainWindow : Window
 
     private async Task<(IReadOnlyList<PersonalHubMeetingTypeDto> Types, bool RequireMeetingType)> LoadMeetingTypeOptionsAsync()
     {
-        var credentialsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DayBell", "personalhub.credentials");
+        var dataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
+        var credentialsPath = Path.Combine(dataDirectory, "personalhub.credentials");
+        var cachePath = Path.Combine(dataDirectory, "meeting-types-cache.json");
+
+        async Task<(IReadOnlyList<PersonalHubMeetingTypeDto>, bool)> ReadCacheAsync()
+        {
+            try
+            {
+                if (!File.Exists(cachePath)) return ([], false);
+                var json = await File.ReadAllTextAsync(cachePath);
+                var cached = JsonSerializer.Deserialize<MeetingTypeCatalogCache>(json);
+                return cached is null ? ([], false) : (cached.Types, cached.RequireMeetingType);
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine($"Meeting type cache unavailable: {exception.Message}");
+                return ([], false);
+            }
+        }
+
         try
         {
             var credentialStore = new PersonalHubCredentialStore(credentialsPath);
             var credentials = await credentialStore.LoadFreshAsync();
-            if (credentials is null) return ([], false);
+            if (credentials is null) return await ReadCacheAsync();
+
             using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
-            var types = await client.GetMeetingTypesAsync();
+            var types = (await client.GetMeetingTypesAsync()).Where(x => x.DeletedAt is null).ToArray();
             var settings = await client.GetCalendarSettingsAsync();
-            return (types.Where(x => x.DeletedAt is null).ToArray(), settings.RequireMeetingType);
+            try
+            {
+                Directory.CreateDirectory(dataDirectory);
+                var cache = new MeetingTypeCatalogCache(types, settings.RequireMeetingType);
+                await File.WriteAllTextAsync(cachePath, JsonSerializer.Serialize(cache));
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine($"Meeting type cache could not be saved: {exception.Message}");
+            }
+            return (types, settings.RequireMeetingType);
         }
         catch (Exception exception)
         {
             System.Diagnostics.Debug.WriteLine($"Meeting type catalog unavailable: {exception.Message}");
-            return ([], false);
+            return await ReadCacheAsync();
         }
     }
+
+    private sealed record MeetingTypeCatalogCache(
+        IReadOnlyList<PersonalHubMeetingTypeDto> Types,
+        bool RequireMeetingType);
 
     private async void AddAlarm_Click(object sender, RoutedEventArgs e)
     {
