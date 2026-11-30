@@ -189,6 +189,47 @@ public sealed class SqliteDayBellStoreTests
         finally { if (File.Exists(path)) File.Delete(path); }
     }
 
+
+    [Fact]
+    public async Task Meeting_and_recurrence_meeting_type_ids_round_trip_through_schema_migration()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"daybell-{Guid.NewGuid():N}.db");
+        var typeId = Guid.NewGuid();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = new Meeting
+            {
+                Id = Guid.NewGuid(), MeetingAt = DateTimeOffset.UtcNow.AddHours(1),
+                Title = "Typed meeting", MeetingTypeId = typeId
+            };
+            var series = new WeeklyRecurrence
+            {
+                Id = Guid.NewGuid(), Title = "Typed series",
+                DaysOfWeekMask = WeeklyRecurrence.DaysMask([DayOfWeek.Monday]),
+                LocalTimeMinutes = 480, TimeZoneId = "Europe/Berlin",
+                StartDate = new DateOnly(2026, 12, 7), MeetingTypeId = typeId
+            };
+
+            await store.SaveMeetingAsync(meeting);
+            await store.SaveRecurrenceAsync(series);
+
+            Assert.Equal(typeId, (await store.GetMeetingAsync(meeting.Id))!.MeetingTypeId);
+            Assert.Equal(typeId, (await store.GetRecurrenceAsync(series.Id))!.MeetingTypeId);
+
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                [new ServerMeetingSnapshot(meeting with { Title = "Server typed" }, 1, null)],
+                [new ServerSeriesSnapshot(series with { Title = "Server series" }, 1, null)]));
+            Assert.Equal(typeId, (await store.GetMeetingAsync(meeting.Id))!.MeetingTypeId);
+            Assert.Equal(typeId, (await store.GetRecurrenceAsync(series.Id))!.MeetingTypeId);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private static async Task<IReadOnlyList<(Guid MutationId, string Status)>> ReadOutboxStatusesAsync(string path)
     {
         await using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
