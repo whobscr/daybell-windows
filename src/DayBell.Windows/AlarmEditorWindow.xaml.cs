@@ -2,20 +2,26 @@ using System.Globalization;
 using System.Windows;
 using DayBell.Core.Meetings;
 using DayBell.Core.Recurrence;
+using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
 public partial class AlarmEditorWindow : Window
 {
     private readonly Meeting? _original;
+    private readonly bool _requireMeetingType;
 
     public Meeting? Result { get; private set; }
     public WeeklyRecurrence? RecurrenceResult { get; private set; }
 
-    public AlarmEditorWindow(Meeting? meeting = null)
+    public AlarmEditorWindow(Meeting? meeting = null, IReadOnlyList<PersonalHubMeetingTypeDto>? meetingTypes = null, bool requireMeetingType = false)
     {
         InitializeComponent();
         _original = meeting;
+        _requireMeetingType = requireMeetingType;
+        MeetingTypeInput.ItemsSource = MeetingTypeOption.Create(meetingTypes ?? [], requireMeetingType);
+        MeetingTypeInput.SelectedValue = meeting?.MeetingTypeId;
+        if (MeetingTypeInput.SelectedIndex < 0 && !requireMeetingType) MeetingTypeInput.SelectedIndex = 0;
         HeaderText.Text = meeting is null ? "Новый будильник" : "Редактировать будильник";
         TitleInput.Text = meeting?.Title ?? string.Empty;
         DateInput.SelectedDate = meeting?.MeetingAt.LocalDateTime.Date ?? DateTime.Today;
@@ -62,6 +68,13 @@ public partial class AlarmEditorWindow : Window
         var localDateTime = DateInput.SelectedDate.Value.Date.Add(time.ToTimeSpan());
         var meetingAt = new DateTimeOffset(DateTime.SpecifyKind(localDateTime, DateTimeKind.Local));
 
+        var selectedTypeId = MeetingTypeInput.SelectedValue is Guid typeId ? typeId : (Guid?)null;
+        if (_requireMeetingType && selectedTypeId is null)
+        {
+            ShowError("Выберите тип встречи. Он обязателен в настройках календаря.");
+            return;
+        }
+
         if (RepeatWeeklyCheckBox.IsChecked == true)
         {
             var days = new List<DayOfWeek>();
@@ -98,7 +111,8 @@ public partial class AlarmEditorWindow : Window
                 TimeZoneId = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana)
                     ? iana : TimeZoneInfo.Local.Id,
                 StartDate = start,
-                EndDate = end
+                EndDate = end,
+                MeetingTypeId = selectedTypeId
             }.Validate();
             DialogResult = true;
             return;
@@ -118,7 +132,8 @@ public partial class AlarmEditorWindow : Window
             SnoozeCount = _original?.SnoozeCount ?? 0,
             RecurrenceSeriesId = _original?.RecurrenceSeriesId,
             OccurrenceDate = _original?.OccurrenceDate,
-            IsRecurrenceException = _original?.RecurrenceSeriesId is not null
+            IsRecurrenceException = _original?.RecurrenceSeriesId is not null,
+            MeetingTypeId = selectedTypeId
         }.Validate();
 
         DialogResult = true;
