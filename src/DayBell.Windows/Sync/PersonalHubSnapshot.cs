@@ -64,8 +64,7 @@ public sealed record PersonalHubMeetingDto(
     [property: JsonPropertyName("recurrence_exception")] bool RecurrenceException,
     int Revision,
     [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
-    [property: JsonPropertyName("weekday_times")] Dictionary<string, int>? WeekdayTimes = null);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
 
 public sealed record PersonalHubSeriesDto(
     Guid Id,
@@ -81,4 +80,5 @@ public sealed record PersonalHubSeriesDto(
     bool Active,
     int Revision,
     [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
+    [property: JsonPropertyName("weekday_times")] Dictionary<string, int>? WeekdayTimes = null);
