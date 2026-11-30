@@ -581,7 +581,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var command = connection.CreateCommand();
         command.CommandText = """
             SELECT m.id,m.meeting_at,m.title,m.source,m.description,m.lead_minutes,m.cancelled,m.completed,
-                   m.snooze_until,m.snooze_count,m.recurrence_series_id,m.occurrence_date,m.is_recurrence_exception,
+                   m.snooze_until,m.snooze_count,m.recurrence_series_id,m.occurrence_date,m.is_recurrence_exception,m.meeting_type_id,
                    s.aggregate_id,s.revision,s.deleted_at
             FROM server_aggregate_state s
             LEFT JOIN meetings m ON m.id=s.aggregate_id
@@ -598,11 +598,11 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         while (await reader.ReadAsync(cancellationToken))
         {
             var meeting = reader.IsDBNull(0) ? null : ReadMeeting(reader);
-            var meetingId = meeting?.Id ?? Guid.Parse(reader.GetString(13));
-            var revision = reader.GetInt32(14);
-            DateTimeOffset? deletedAt = reader.IsDBNull(15)
+            var meetingId = meeting?.Id ?? Guid.Parse(reader.GetString(14));
+            var revision = reader.GetInt32(15);
+            DateTimeOffset? deletedAt = reader.IsDBNull(16)
                 ? null
-                : DateTimeOffset.Parse(reader.GetString(15), null, System.Globalization.DateTimeStyles.RoundtripKind);
+                : DateTimeOffset.Parse(reader.GetString(16), null, System.Globalization.DateTimeStyles.RoundtripKind);
             if (meeting is null && deletedAt is null) continue;
             result.Add(new CalendarProjectionRecord(meetingId, meeting, revision, deletedAt));
         }
@@ -771,7 +771,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                 description=excluded.description,lead_minutes=excluded.lead_minutes,
                 cancelled=excluded.cancelled,completed=excluded.completed,snooze_until=excluded.snooze_until,
                 snooze_count=excluded.snooze_count,recurrence_series_id=excluded.recurrence_series_id,
-                occurrence_date=excluded.occurrence_date,is_recurrence_exception=excluded.is_recurrence_exception;
+                occurrence_date=excluded.occurrence_date,is_recurrence_exception=excluded.is_recurrence_exception,meeting_type_id=excluded.meeting_type_id;
             """;
         command.Parameters.AddWithValue("$id", meeting.Id.ToString("D"));
         command.Parameters.AddWithValue("$at", meeting.MeetingAt.ToUniversalTime().ToString("O"));
@@ -786,6 +786,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$series", (object?)meeting.RecurrenceSeriesId?.ToString("D") ?? DBNull.Value);
         command.Parameters.AddWithValue("$date", (object?)meeting.OccurrenceDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$exception", meeting.IsRecurrenceException ? 1 : 0);
+        command.Parameters.AddWithValue("$meetingType", (object?)meeting.MeetingTypeId?.ToString("D") ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
         await EnqueueAsync(connection, (SqliteTransaction)transaction, "meeting", meeting.Id, "upsert", JsonSerializer.Serialize(meeting), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
