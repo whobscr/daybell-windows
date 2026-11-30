@@ -228,7 +228,7 @@ public partial class MainWindow : Window
     {
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.BeginInvoke(() => SetRealtimeConnectionStatus(connected));
+            Dispatcher.InvokeAsync(() => SetRealtimeConnectionStatus(connected));
             return;
         }
 
