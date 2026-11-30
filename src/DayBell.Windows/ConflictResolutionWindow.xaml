@@ -19,11 +19,11 @@
       </Border>
       <Grid Grid.Column="2">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <GroupBox Header="Локальная версия" Padding="8" Margin="0,0,0,6">
-          <TextBox x:Name="LocalPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="4"/>
+        <GroupBox Header="Локальная версия" Padding="8" Margin="0,0,0,6" Background="{DynamicResource DayBellCard}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellLine}">
+          <TextBox x:Name="LocalPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource DayBellText}" Padding="4"/>
         </GroupBox>
-        <GroupBox Grid.Row="1" Header="Текущая версия PersonalHub" Padding="8" Margin="0,6,0,0">
-          <TextBox x:Name="ServerPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="4"/>
+        <GroupBox Grid.Row="1" Header="Текущая версия PersonalHub" Padding="8" Margin="0,6,0,0" Background="{DynamicResource DayBellCard}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellLine}">
+          <TextBox x:Name="ServerPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource DayBellText}" Padding="4"/>
         </GroupBox>
       </Grid>
     </Grid>
