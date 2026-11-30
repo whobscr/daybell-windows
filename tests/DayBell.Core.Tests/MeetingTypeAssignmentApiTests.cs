@@ -48,7 +48,7 @@ public sealed class MeetingTypeAssignmentApiTests
             Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
             var json = request.RequestUri!.AbsolutePath.EndsWith("/meetings", StringComparison.Ordinal)
                 ? """{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","starts_at":"2026-12-02T09:00:00+00:00","title":"Planning","source":"","description":"","lead_minutes":5,"cancelled":false,"completed":false,"snooze_until":null,"snooze_count":0,"recurrence_series_id":null,"occurrence_date":null,"recurrence_exception":false,"meeting_type_id":"cccccccc-cccc-cccc-cccc-cccccccccccc","revision":1,"deleted_at":null,"updated_at":"2026-12-01T10:00:00+00:00"}"""
-                : """{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","title":"Stand-up","source":"","description":"","lead_minutes":5,"days_of_week_mask":10,"local_time_minutes":540,"time_zone_id":"Europe/Stockholm","start_date":"2026-12-01","end_date":null,"active":true,"meeting_type_id":"cccccccc-cccc-cccc-cccc-cccccccccccc","revision":1,"deleted_at":null,"updated_at":"2026-12-01T10:00:00+00:00","weekday_times":{"1":540,"3":540}}""";
+                : """{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","title":"Stand-up","source":"","description":"","lead_minutes":5,"days_of_week_mask":5,"local_time_minutes":540,"time_zone_id":"Europe/Stockholm","start_date":"2026-12-01","end_date":null,"active":true,"meeting_type_id":"cccccccc-cccc-cccc-cccc-cccccccccccc","revision":1,"deleted_at":null,"updated_at":"2026-12-01T10:00:00+00:00","weekday_times":{"1":540,"3":540}}""";
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
