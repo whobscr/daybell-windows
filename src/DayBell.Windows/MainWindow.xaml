@@ -78,8 +78,8 @@
         <StackPanel x:Name="DashboardView">
         <Grid Height="190" ClipToBounds="True">
           <Border Background="{DynamicResource DayBellHeroSurface}" />
-          <Path Fill="{DynamicResource DayBellAccent}" Data="M 0,0 H 700 L 570,190 H 0 Z" />
-          <Path Fill="{DynamicResource DayBellAccent}" Opacity="0.07" Data="M 640,0 H 900 L 770,190 H 510 Z" />
+          <Path Fill="{DynamicResource DayBellHeroAccent}" Data="M 0,0 H 700 L 570,190 H 0 Z" />
+          <Path Fill="{DynamicResource DayBellText}" Opacity="0.035" Data="M 640,0 H 900 L 770,190 H 510 Z" />
           <Grid Margin="28,20,26,20">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
