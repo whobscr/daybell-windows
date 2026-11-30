@@ -24,7 +24,8 @@ public sealed record PersonalHubSnapshot(
             SnoozeCount = x.SnoozeCount,
             RecurrenceSeriesId = x.RecurrenceSeriesId,
             OccurrenceDate = x.OccurrenceDate,
-            IsRecurrenceException = x.RecurrenceException
+            IsRecurrenceException = x.RecurrenceException,
+            MeetingTypeId = x.MeetingTypeId
         }, x.Revision, x.DeletedAt)).ToArray(),
         RecurrenceSeries.Select(x => new ServerSeriesSnapshot(new WeeklyRecurrence
         {
@@ -44,7 +45,8 @@ public sealed record PersonalHubSnapshot(
             TimeZoneId = x.TimeZoneId,
             StartDate = x.StartDate,
             EndDate = x.EndDate,
-            IsActive = x.Active
+            IsActive = x.Active,
+            MeetingTypeId = x.MeetingTypeId
         }, x.Revision, x.DeletedAt)).ToArray());
 }
 
@@ -64,7 +66,8 @@ public sealed record PersonalHubMeetingDto(
     [property: JsonPropertyName("recurrence_exception")] bool RecurrenceException,
     int Revision,
     [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
+    [property: JsonPropertyName("meeting_type_id")] Guid? MeetingTypeId = null);
 
 public sealed record PersonalHubSeriesDto(
     Guid Id,
@@ -81,4 +84,5 @@ public sealed record PersonalHubSeriesDto(
     int Revision,
     [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
     [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
-    [property: JsonPropertyName("weekday_times")] Dictionary<string, int>? WeekdayTimes = null);
+    [property: JsonPropertyName("weekday_times")] Dictionary<string, int>? WeekdayTimes = null,
+    [property: JsonPropertyName("meeting_type_id")] Guid? MeetingTypeId = null);
