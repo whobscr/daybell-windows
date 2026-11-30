@@ -134,7 +134,7 @@ public partial class RecurrenceEditorWindow : Window
             Description = DescriptionInput.Text.Trim(),
             LeadMinutes = lead,
             DaysOfWeekMask = WeeklyRecurrence.DaysMask(days),
-            LocalTimeMinutes = weekdayTimes[days.MinBy(day => ((int)day + 6) % 7)],
+            LocalTimeMinutes = weekdayTimes[days.OrderBy(day => ((int)day + 6) % 7).First()],
             WeekdayTimes = weekdayTimes,
             TimeZoneId = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var ianaTimeZoneId)
                 ? ianaTimeZoneId
