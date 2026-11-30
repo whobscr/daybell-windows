@@ -489,9 +489,32 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
+    private async Task<(IReadOnlyList<PersonalHubMeetingTypeDto> Types, bool RequireMeetingType)> LoadMeetingTypeOptionsAsync()
+    {
+        var credentialsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DayBell", "personalhub.credentials");
+        try
+        {
+            var credentialStore = new PersonalHubCredentialStore(credentialsPath);
+            var credentials = await credentialStore.LoadFreshAsync();
+            if (credentials is null) return ([], false);
+            using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
+            var types = await client.GetMeetingTypesAsync();
+            var settings = await client.GetCalendarSettingsAsync();
+            return (types.Where(x => x.DeletedAt is null).ToArray(), settings.RequireMeetingType);
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"Meeting type catalog unavailable: {exception.Message}");
+            return ([], false);
+        }
+    }
+
     private async void AddAlarm_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new AlarmEditorWindow { Owner = this };
+        var (meetingTypes, requireMeetingType) = await LoadMeetingTypeOptionsAsync();
+        var dialog = new AlarmEditorWindow(meetingTypes: meetingTypes, requireMeetingType: requireMeetingType) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         if (dialog.RecurrenceResult is not null)
             await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.RecurrenceResult));
@@ -504,14 +527,16 @@ public partial class MainWindow : Window
         if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
         var current = await _viewModel.GetMeetingAsync(item.Id);
         if (current is null) return;
-        var dialog = new AlarmEditorWindow(current) { Owner = this };
+        var (meetingTypes, requireMeetingType) = await LoadMeetingTypeOptionsAsync();
+        var dialog = new AlarmEditorWindow(current, meetingTypes, requireMeetingType) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
             await RunSafelyAsync(() => _viewModel.SaveAsync(dialog.Result));
     }
 
     private async void AddRecurrence_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new RecurrenceEditorWindow { Owner = this };
+        var (meetingTypes, requireMeetingType) = await LoadMeetingTypeOptionsAsync();
+        var dialog = new RecurrenceEditorWindow(meetingTypes, requireMeetingType) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
             await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.Result));
     }
