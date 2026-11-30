@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
 using DayBell.Windows.Runtime;
 
 namespace DayBell.Windows;
@@ -8,7 +7,7 @@ public partial class PersonalHubSettingsWindow
 {
     private void AutoUnmute_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is CheckBox checkBox)
+        if (sender is System.Windows.Controls.CheckBox checkBox)
             checkBox.IsChecked = WindowsAlarmSoundSettings.IsAutoUnmuteEnabled();
     }
 
