@@ -859,6 +859,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$end", (object?)recurrence.EndDate?.ToString("yyyy-MM-dd") ?? DBNull.Value);
         command.Parameters.AddWithValue("$active", recurrence.IsActive ? 1 : 0);
         command.Parameters.AddWithValue("$weekdayTimes", JsonSerializer.Serialize(recurrence.WeekdayTimes));
+        command.Parameters.AddWithValue("$meetingType", (object?)recurrence.MeetingTypeId?.ToString("D") ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
         await EnqueueAsync(connection, (SqliteTransaction)transaction, "series", recurrence.Id, "upsert", JsonSerializer.Serialize(recurrence), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
