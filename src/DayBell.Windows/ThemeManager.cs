@@ -46,6 +46,7 @@ public static class ThemeManager
         Set("DayBellNavHover", dark ? "#30364A" : "#F0EFF6");
         Set("DayBellNavHoverText", dark ? "#E5E8FF" : "#20212A");
         Set("DayBellPrimaryHover", dark ? "#7183EB" : "#394FB9");
+        Set("DayBellHeroAccent", dark ? "#252B40" : "#465DCE");
     }
 
     private static void Set(string key, string color)
