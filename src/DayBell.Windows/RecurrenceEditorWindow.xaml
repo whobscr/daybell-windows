@@ -37,25 +37,18 @@
         <TextBox x:Name="TitleInput" Margin="0,5,0,12" />
         <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <UniformGrid Columns="7" Margin="0,8,0,14">
-          <ToggleButton x:Name="Monday" Style="{StaticResource DayChip}" Content="Пн" />
-          <ToggleButton x:Name="Tuesday" Style="{StaticResource DayChip}" Content="Вт" />
-          <ToggleButton x:Name="Wednesday" Style="{StaticResource DayChip}" Content="Ср" />
-          <ToggleButton x:Name="Thursday" Style="{StaticResource DayChip}" Content="Чт" />
-          <ToggleButton x:Name="Friday" Style="{StaticResource DayChip}" Content="Пт" />
-          <ToggleButton x:Name="Saturday" Style="{StaticResource DayChip}" Content="Сб" />
-          <ToggleButton x:Name="Sunday" Style="{StaticResource DayChip}" Content="Вс" />
+          <ToggleButton x:Name="Monday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Пн" />
+          <ToggleButton x:Name="Tuesday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Вт" />
+          <ToggleButton x:Name="Wednesday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Ср" />
+          <ToggleButton x:Name="Thursday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Чт" />
+          <ToggleButton x:Name="Friday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Пт" />
+          <ToggleButton x:Name="Saturday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Сб" />
+          <ToggleButton x:Name="Sunday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Вс" />
         </UniformGrid>
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="104" /></Grid.ColumnDefinitions>
-          <StackPanel>
-            <TextBlock Text="Начать с" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
-            <DatePicker x:Name="StartDateInput" Margin="0,5,10,12" />
-          </StackPanel>
-          <StackPanel Grid.Column="1">
-            <TextBlock Text="Время" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
-            <TextBox x:Name="TimeInput" Margin="0,5,0,12" Text="08:00" />
-          </StackPanel>
-        </Grid>
+        <TextBlock Text="Время для каждого выбранного дня" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" Margin="0,0,0,6" />
+        <StackPanel x:Name="WeekdayTimesPanel" Margin="0,0,0,12" />
+        <TextBlock Text="Начать с" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
+        <DatePicker x:Name="StartDateInput" Margin="0,5,0,12" />
         <TextBlock Text="Дата окончания (необязательно)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <DatePicker x:Name="EndDateInput" Margin="0,5,0,12" />
         <Grid>
