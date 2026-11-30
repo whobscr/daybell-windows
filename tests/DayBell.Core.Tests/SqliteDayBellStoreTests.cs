@@ -212,15 +212,14 @@ public sealed class SqliteDayBellStoreTests
                 StartDate = new DateOnly(2026, 12, 7), MeetingTypeId = typeId
             };
 
-            await store.SaveMeetingAsync(meeting);
-            await store.SaveRecurrenceAsync(series);
-
+            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
+                [new ServerMeetingSnapshot(meeting, 1, null)],
+                [new ServerSeriesSnapshot(series, 1, null)]));
             Assert.Equal(typeId, (await store.GetMeetingAsync(meeting.Id))!.MeetingTypeId);
             Assert.Equal(typeId, (await store.GetRecurrenceAsync(series.Id))!.MeetingTypeId);
 
-            await store.ApplyServerSnapshotAsync(new DayBellServerSnapshot(
-                [new ServerMeetingSnapshot(meeting with { Title = "Server typed" }, 1, null)],
-                [new ServerSeriesSnapshot(series with { Title = "Server series" }, 1, null)]));
+            await store.SaveMeetingAsync(meeting with { Title = "Local typed update" });
+            await store.SaveRecurrenceAsync(series with { Title = "Local series update" });
             Assert.Equal(typeId, (await store.GetMeetingAsync(meeting.Id))!.MeetingTypeId);
             Assert.Equal(typeId, (await store.GetRecurrenceAsync(series.Id))!.MeetingTypeId);
         }
