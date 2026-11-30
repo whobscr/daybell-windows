@@ -15,6 +15,7 @@ public sealed record Meeting
     public Guid? RecurrenceSeriesId { get; init; }
     public DateOnly? OccurrenceDate { get; init; }
     public bool IsRecurrenceException { get; init; }
+    public Guid? MeetingTypeId { get; init; }
 
     public DateTimeOffset TriggerAt => MeetingAt.AddMinutes(-LeadMinutes);
 

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -489,9 +490,65 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
+    private async Task<(IReadOnlyList<PersonalHubMeetingTypeDto> Types, bool RequireMeetingType)> LoadMeetingTypeOptionsAsync()
+    {
+        var dataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
+        var credentialsPath = Path.Combine(dataDirectory, "personalhub.credentials");
+        var cachePath = Path.Combine(dataDirectory, "meeting-types-cache.json");
+
+        async Task<(IReadOnlyList<PersonalHubMeetingTypeDto>, bool)> ReadCacheAsync()
+        {
+            try
+            {
+                if (!File.Exists(cachePath)) return ([], false);
+                var json = await File.ReadAllTextAsync(cachePath);
+                var cached = JsonSerializer.Deserialize<MeetingTypeCatalogCache>(json);
+                return cached is null ? ([], false) : (cached.Types, cached.RequireMeetingType);
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine($"Meeting type cache unavailable: {exception.Message}");
+                return ([], false);
+            }
+        }
+
+        try
+        {
+            var credentialStore = new PersonalHubCredentialStore(credentialsPath);
+            var credentials = await credentialStore.LoadFreshAsync();
+            if (credentials is null) return await ReadCacheAsync();
+
+            using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
+            var types = (await client.GetMeetingTypesAsync()).Where(x => x.DeletedAt is null).ToArray();
+            var settings = await client.GetCalendarSettingsAsync();
+            try
+            {
+                Directory.CreateDirectory(dataDirectory);
+                var cache = new MeetingTypeCatalogCache(types, settings.RequireMeetingType);
+                await File.WriteAllTextAsync(cachePath, JsonSerializer.Serialize(cache));
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Debug.WriteLine($"Meeting type cache could not be saved: {exception.Message}");
+            }
+            return (types, settings.RequireMeetingType);
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine($"Meeting type catalog unavailable: {exception.Message}");
+            return await ReadCacheAsync();
+        }
+    }
+
+    private sealed record MeetingTypeCatalogCache(
+        IReadOnlyList<PersonalHubMeetingTypeDto> Types,
+        bool RequireMeetingType);
+
     private async void AddAlarm_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new AlarmEditorWindow { Owner = this };
+        var (meetingTypes, requireMeetingType) = await LoadMeetingTypeOptionsAsync();
+        var dialog = new AlarmEditorWindow(meetingTypes: meetingTypes, requireMeetingType: requireMeetingType) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         if (dialog.RecurrenceResult is not null)
             await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.RecurrenceResult));
@@ -504,14 +561,16 @@ public partial class MainWindow : Window
         if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
         var current = await _viewModel.GetMeetingAsync(item.Id);
         if (current is null) return;
-        var dialog = new AlarmEditorWindow(current) { Owner = this };
+        var (meetingTypes, requireMeetingType) = await LoadMeetingTypeOptionsAsync();
+        var dialog = new AlarmEditorWindow(current, meetingTypes, requireMeetingType) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
             await RunSafelyAsync(() => _viewModel.SaveAsync(dialog.Result));
     }
 
     private async void AddRecurrence_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new RecurrenceEditorWindow { Owner = this };
+        var (meetingTypes, requireMeetingType) = await LoadMeetingTypeOptionsAsync();
+        var dialog = new RecurrenceEditorWindow(meetingTypes, requireMeetingType) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
             await RunSafelyAsync(() => _viewModel.SaveRecurrenceAsync(dialog.Result));
     }

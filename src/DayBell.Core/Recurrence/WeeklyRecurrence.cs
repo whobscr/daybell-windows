@@ -18,6 +18,7 @@ public sealed record WeeklyRecurrence
     public DateOnly? EndDate { get; init; }
     public bool IsActive { get; init; } = true;
     public IReadOnlyDictionary<DayOfWeek, int> WeekdayTimes { get; init; } = new Dictionary<DayOfWeek, int>();
+    public Guid? MeetingTypeId { get; init; }
 
     public WeeklyRecurrence Validate()
     {

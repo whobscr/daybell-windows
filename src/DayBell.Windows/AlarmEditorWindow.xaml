@@ -11,6 +11,8 @@
         <TextBlock Text="Событие и локальное время сигнала" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,16" />
         <TextBlock Text="Название" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <TextBox x:Name="TitleInput" Margin="0,5,0,12" />
+        <TextBlock Text="Тип встречи" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
+        <ComboBox x:Name="MeetingTypeInput" Margin="0,5,0,12" DisplayMemberPath="Name" SelectedValuePath="Id" />
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="104" /></Grid.ColumnDefinitions>
           <StackPanel>

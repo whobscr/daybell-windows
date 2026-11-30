@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Recurrence;
+using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
@@ -13,9 +14,14 @@ public partial class RecurrenceEditorWindow : Window
     private readonly Dictionary<DayOfWeek, string> _weekdayTimeValues =
         Enum.GetValues<DayOfWeek>().ToDictionary(day => day, _ => "08:00");
 
-    public RecurrenceEditorWindow()
+    private readonly bool _requireMeetingType;
+
+    public RecurrenceEditorWindow(IReadOnlyList<PersonalHubMeetingTypeDto>? meetingTypes = null, bool requireMeetingType = false)
     {
         InitializeComponent();
+        _requireMeetingType = requireMeetingType;
+        MeetingTypeInput.ItemsSource = MeetingTypeOption.Create(meetingTypes ?? [], requireMeetingType);
+        if (!requireMeetingType) MeetingTypeInput.SelectedIndex = 0;
         StartDateInput.SelectedDate = DateTime.Today;
         Monday.IsChecked = true;
         Tuesday.IsChecked = true;
@@ -84,6 +90,12 @@ public partial class RecurrenceEditorWindow : Window
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         ErrorText.Visibility = Visibility.Collapsed;
+        var selectedTypeId = MeetingTypeInput.SelectedValue is Guid typeId ? typeId : (Guid?)null;
+        if (_requireMeetingType && selectedTypeId is null)
+        {
+            ShowError("Выберите тип встречи. Он обязателен в настройках календаря.");
+            return;
+        }
         if (string.IsNullOrWhiteSpace(TitleInput.Text))
         {
             ShowError("Укажите название повторения.");
@@ -140,7 +152,8 @@ public partial class RecurrenceEditorWindow : Window
                 ? ianaTimeZoneId
                 : TimeZoneInfo.Local.Id,
             StartDate = start,
-            EndDate = end
+            EndDate = end,
+            MeetingTypeId = selectedTypeId
         }.Validate();
         DialogResult = true;
     }

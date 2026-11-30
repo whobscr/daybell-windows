@@ -17,6 +17,7 @@ public sealed class RecurrenceViewModelTests
             await viewModel.LoadAsync();
 
             var today = DateOnly.FromDateTime(DateTime.Today);
+            var meetingTypeId = Guid.NewGuid();
             var series = new WeeklyRecurrence
             {
                 Id = Guid.NewGuid(),
@@ -24,12 +25,14 @@ public sealed class RecurrenceViewModelTests
                 DaysOfWeekMask = 127,
                 LocalTimeMinutes = 8 * 60,
                 TimeZoneId = "UTC",
-                StartDate = today
+                StartDate = today,
+                MeetingTypeId = meetingTypeId
             };
             await viewModel.SaveRecurrenceAsync(series);
 
             var generated = viewModel.Alarms.First(x => x.Meeting.RecurrenceSeriesId == series.Id && x.Meeting.OccurrenceDate == today);
             Assert.False(generated.Meeting.IsRecurrenceException);
+            Assert.Equal(meetingTypeId, generated.Meeting.MeetingTypeId);
             await viewModel.SetEnabledAsync(generated.Id, false);
 
             var persisted = await store.GetMeetingAsync(generated.Id);

@@ -35,6 +35,8 @@
         <TextBlock Text="Будильник будет создаваться в выбранные дни недели." FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,16" />
         <TextBlock Text="Название" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <TextBox x:Name="TitleInput" Margin="0,5,0,12" />
+        <TextBlock Text="Тип встречи" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
+        <ComboBox x:Name="MeetingTypeInput" Margin="0,5,0,12" DisplayMemberPath="Name" SelectedValuePath="Id" />
         <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <UniformGrid Columns="7" Margin="0,8,0,14">
           <ToggleButton x:Name="Monday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Пн" />
