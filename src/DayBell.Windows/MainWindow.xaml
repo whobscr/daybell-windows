@@ -23,8 +23,8 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Root" Property="Background" Value="#F0EFF6" />
-                <Setter Property="Foreground" Value="#20212A" />
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource DayBellNavHover}" />
+                <Setter Property="Foreground" Value="{DynamicResource DayBellNavHoverText}" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Root" Property="Opacity" Value="0.75" />
@@ -45,7 +45,7 @@
   </Window.Resources>
   <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-    <Border Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="#EAE9F0" BorderThickness="0,0,1,0">
+    <Border Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellSidebarLine}" BorderThickness="0,0,1,0">
       <DockPanel Margin="16,20,14,16">
         <StackPanel DockPanel.Dock="Top">
           <StackPanel Orientation="Horizontal" Margin="4,0,0,28">
@@ -77,9 +77,9 @@
       <StackPanel>
         <StackPanel x:Name="DashboardView">
         <Grid Height="190" ClipToBounds="True">
-          <Border Background="#F0EFF7" />
+          <Border Background="{DynamicResource DayBellHeroSurface}" />
           <Path Fill="{DynamicResource DayBellAccent}" Data="M 0,0 H 700 L 570,190 H 0 Z" />
-          <Path Fill="#FFFFFF" Opacity="0.08" Data="M 640,0 H 900 L 770,190 H 510 Z" />
+          <Path Fill="{DynamicResource DayBellAccent}" Opacity="0.07" Data="M 640,0 H 900 L 770,190 H 510 Z" />
           <Grid Margin="28,20,26,20">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
