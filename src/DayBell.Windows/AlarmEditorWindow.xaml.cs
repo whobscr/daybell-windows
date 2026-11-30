@@ -19,7 +19,7 @@ public partial class AlarmEditorWindow : Window
         InitializeComponent();
         _original = meeting;
         _requireMeetingType = requireMeetingType;
-        MeetingTypeInput.ItemsSource = MeetingTypeOption.Create(meetingTypes ?? [], requireMeetingType);
+        MeetingTypeInput.ItemsSource = MeetingTypeOption.Create(meetingTypes ?? [], requireMeetingType, meeting?.MeetingTypeId);
         MeetingTypeInput.SelectedValue = meeting?.MeetingTypeId;
         if (MeetingTypeInput.SelectedIndex < 0 && !requireMeetingType) MeetingTypeInput.SelectedIndex = 0;
         HeaderText.Text = meeting is null ? "Новый будильник" : "Редактировать будильник";
