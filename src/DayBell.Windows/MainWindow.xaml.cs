@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
         _reconcileTimer.Tick += async (_, _) =>
         {
+            _viewModel.RefreshTimeBasedViews();
             await ReconcileScheduleAsync();
             await SyncOutboxAsync();
         };
