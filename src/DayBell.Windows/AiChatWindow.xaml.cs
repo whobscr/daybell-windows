@@ -1,0 +1,313 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using DayBell.Windows.Sync;
+
+namespace DayBell.Windows;
+
+public partial class AiChatWindow : Window
+{
+    private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "DayBell", "personalhub.credentials"));
+    private readonly ObservableCollection<PersonalHubConversationDto> _conversations = [];
+    private readonly ObservableCollection<ChatBubble> _messages = [];
+    private PersonalHubClient? _client;
+    private Guid? _selectedConversationId;
+    private CancellationTokenSource? _generationCancellation;
+    private bool _loadingConversations;
+    private bool _generationActive;
+
+    public AiChatWindow()
+    {
+        InitializeComponent();
+        ConversationsList.ItemsSource = _conversations;
+        MessagesList.ItemsSource = _messages;
+        Loaded += AiChatWindow_Loaded;
+        Closed += (_, _) =>
+        {
+            _generationCancellation?.Cancel();
+            _generationCancellation?.Dispose();
+            _client?.Dispose();
+        };
+    }
+
+    private async void AiChatWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var credentials = await _credentialStore.LoadFreshAsync();
+            if (credentials is null)
+            {
+                StatusText.Text = "Сначала подключите PersonalHub в настройках DayBell.";
+                MessageInput.IsEnabled = false;
+                return;
+            }
+            _client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            await LoadConversationsAsync();
+            if (_conversations.Count == 0)
+                await CreateConversationAsync();
+            else
+                ConversationsList.SelectedIndex = 0;
+        }
+        catch (Exception exception)
+        {
+            ShowError(exception);
+        }
+    }
+
+    private async Task LoadConversationsAsync()
+    {
+        if (_client is null) return;
+        _loadingConversations = true;
+        try
+        {
+            var selected = _selectedConversationId;
+            var rows = await _client.GetAiConversationsAsync();
+            _conversations.Clear();
+            foreach (var row in rows) _conversations.Add(row);
+            var index = selected is null ? -1 : _conversations.ToList().FindIndex(x => x.Id == selected);
+            if (index < 0 && _conversations.Count > 0) index = 0;
+            ConversationsList.SelectedIndex = index;
+        }
+        finally { _loadingConversations = false; }
+        if (ConversationsList.SelectedItem is PersonalHubConversationDto conversation)
+            await SelectConversationAsync(conversation);
+    }
+
+    private async Task CreateConversationAsync()
+    {
+        if (_client is null) return;
+        try
+        {
+            var created = await _client.CreateAiConversationAsync();
+            _conversations.Insert(0, created);
+            _loadingConversations = true;
+            ConversationsList.SelectedItem = created;
+            _loadingConversations = false;
+            await SelectConversationAsync(created);
+        }
+        catch (Exception exception) { ShowError(exception); }
+    }
+
+    private async void ConversationsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingConversations || ConversationsList.SelectedItem is not PersonalHubConversationDto selected) return;
+        await SelectConversationAsync(selected);
+    }
+
+    private async Task SelectConversationAsync(PersonalHubConversationDto conversation)
+    {
+        _generationCancellation?.Cancel();
+        _generationCancellation?.Dispose();
+        _generationCancellation = null;
+        _generationActive = false;
+        UpdateGenerationControls();
+        _selectedConversationId = conversation.Id;
+        ConversationTitle.Text = conversation.Title;
+        _messages.Clear();
+        StatusText.Text = "Загрузка истории…";
+        try
+        {
+            if (_client is null) return;
+            var rows = await _client.GetAiMessagesAsync(conversation.Id);
+            foreach (var row in rows) _messages.Add(ToBubble(row));
+            ScrollToEnd();
+            StatusText.Text = "";
+            var active = rows.LastOrDefault(x => x.Role == "assistant" &&
+                x.Status is "queued" or "running" or "streaming" && x.JobId is not null);
+            if (active?.JobId is Guid jobId)
+                StartGeneration(jobId, active.Id);
+        }
+        catch (Exception exception) { ShowError(exception); }
+    }
+
+    private async void NewConversation_Click(object sender, RoutedEventArgs e) =>
+        await CreateConversationAsync();
+
+    private async void Send_Click(object sender, RoutedEventArgs e) => await SendMessageAsync();
+
+    private async void MessageInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        e.Handled = true;
+        await SendMessageAsync();
+    }
+
+    private async Task SendMessageAsync()
+    {
+        var content = MessageInput.Text.Trim();
+        if (content.Length == 0 || _generationActive || _client is null) return;
+        try
+        {
+            if (_selectedConversationId is null)
+            {
+                await CreateConversationAsync();
+                if (_selectedConversationId is null) return;
+            }
+            MessageInput.Clear();
+            StatusText.Text = "Отправка сообщения…";
+            var response = await _client.SendAiMessageAsync(
+                _selectedConversationId.Value, content, Guid.NewGuid());
+            var rows = await _client.GetAiMessagesAsync(_selectedConversationId.Value);
+            _messages.Clear();
+            foreach (var row in rows) _messages.Add(ToBubble(row));
+            ScrollToEnd();
+            StatusText.Text = "Модель генерирует ответ…";
+            StartGeneration(response.JobId, response.AssistantMessageId);
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = "Не удалось отправить сообщение.";
+            ShowError(exception);
+        }
+    }
+
+    private void StartGeneration(Guid jobId, Guid assistantMessageId)
+    {
+        _generationCancellation?.Cancel();
+        _generationCancellation?.Dispose();
+        _generationCancellation = new CancellationTokenSource();
+        _generationActive = true;
+        UpdateGenerationControls();
+        _ = ConsumeGenerationAsync(jobId, assistantMessageId, _generationCancellation.Token);
+    }
+
+    private async Task ConsumeGenerationAsync(Guid jobId, Guid messageId, CancellationToken cancellationToken)
+    {
+        long cursor = 0;
+        var failures = 0;
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    if (_client is null) return;
+                    cursor = await _client.StreamAiJobAsync(jobId, cursor,
+                        (sequence, type, payload) =>
+                        {
+                            Dispatcher.Invoke(() => ApplyStreamEvent(messageId, type, payload));
+                            return Task.CompletedTask;
+                        }, cancellationToken);
+                    failures = 0;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+                catch (Exception) when (failures < 5)
+                {
+                    failures++;
+                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(700 * failures, 3500)), cancellationToken);
+                }
+
+                if (_client is null) return;
+                var job = await _client.GetAiJobAsync(jobId, cancellationToken);
+                if (job.Status is "completed" or "failed" or "cancelled")
+                {
+                    await Dispatcher.InvokeAsync(async () =>
+                    {
+                        await ReloadCurrentMessagesAsync();
+                        _generationActive = false;
+                        UpdateGenerationControls();
+                        StatusText.Text = job.Status == "completed" ? "" :
+                            job.Status == "cancelled" ? "Генерация остановлена." :
+                            job.ErrorMessage ?? "Генерация завершилась ошибкой.";
+                    });
+                    return;
+                }
+                await Task.Delay(350, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _generationActive = false;
+                UpdateGenerationControls();
+                StatusText.Text = "Не удалось восстановить поток. Откройте диалог повторно, чтобы продолжить.";
+                ShowError(exception);
+            });
+        }
+    }
+
+    private void ApplyStreamEvent(Guid messageId, string type, JsonElement payload)
+    {
+        var index = _messages.ToList().FindIndex(x => x.Id == messageId);
+        if (index < 0) return;
+        var current = _messages[index];
+        switch (type)
+        {
+            case "reset":
+                _messages[index] = current with { Content = "", Status = "streaming" };
+                break;
+            case "token":
+                _messages[index] = current with
+                {
+                    Content = current.Content + payload.GetProperty("delta").GetString(),
+                    Status = "streaming"
+                };
+                ScrollToEnd();
+                break;
+            case "status":
+                var status = payload.TryGetProperty("status", out var value) ? value.GetString() : null;
+                if (status is not null) _messages[index] = current with { Status = status };
+                break;
+        }
+    }
+
+    private async Task ReloadCurrentMessagesAsync()
+    {
+        if (_client is null || _selectedConversationId is null) return;
+        var rows = await _client.GetAiMessagesAsync(_selectedConversationId.Value);
+        _messages.Clear();
+        foreach (var row in rows) _messages.Add(ToBubble(row));
+        ScrollToEnd();
+    }
+
+    private async void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        var active = _messages.LastOrDefault(x => x.Role == "assistant" && x.JobId is not null &&
+            x.Status is "queued" or "running" or "streaming");
+        if (active?.JobId is not Guid jobId || _client is null) return;
+        try
+        {
+            await _client.CancelAiJobAsync(jobId);
+            StatusText.Text = "Отправлен запрос на остановку…";
+        }
+        catch (Exception exception) { ShowError(exception); }
+    }
+
+    private ChatBubble ToBubble(PersonalHubChatMessageDto message)
+    {
+        var isUser = message.Role == "user";
+        return new ChatBubble(
+            message.Id, message.Role, message.Content, message.Status, message.JobId,
+            isUser ? "Вы" : "Qwen",
+            isUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            isUser ? (Brush)FindResource("DayBellAccentSoft") : (Brush)FindResource("DayBellStatusSurface"));
+    }
+
+    private void UpdateGenerationControls()
+    {
+        CancelButton.IsEnabled = _generationActive;
+        MessageInput.IsEnabled = !_generationActive && _client is not null;
+    }
+
+    private void ScrollToEnd()
+    {
+        MessagesScroll.Dispatcher.BeginInvoke(() => MessagesScroll.ScrollToEnd());
+    }
+
+    private void ShowError(Exception exception)
+    {
+        StatusText.Text = exception.Message;
+    }
+
+    private sealed record ChatBubble(
+        Guid Id, string Role, string Content, string Status, Guid? JobId,
+        string Header, HorizontalAlignment Alignment, Brush BubbleBrush);
+}
