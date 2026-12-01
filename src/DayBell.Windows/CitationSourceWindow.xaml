@@ -1,0 +1,31 @@
+<Window x:Class="DayBell.Windows.CitationSourceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Источник" Width="900" Height="680" MinWidth="520" MinHeight="360"
+        ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource DayBellSurface}"
+        FontFamily="Segoe UI Variable, Segoe UI">
+  <Grid Margin="18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <TextBlock x:Name="SourceTitle" FontSize="19" FontWeight="SemiBold"
+               Foreground="{DynamicResource DayBellText}" TextWrapping="Wrap" Margin="0,0,0,7"/>
+    <TextBlock x:Name="SourceDetails" Grid.Row="1" FontSize="11"
+               Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+    <TextBox x:Name="SourceContentBox" Grid.Row="2" IsReadOnly="True"
+             AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+             HorizontalScrollBarVisibility="Auto" Padding="12" FontSize="13"
+             Background="{DynamicResource DayBellCard}" Foreground="{DynamicResource DayBellText}"
+             BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"
+             IsUndoEnabled="False"/>
+    <DockPanel Grid.Row="3" Margin="0,12,0,0">
+      <Button DockPanel.Dock="Right" Content="Копировать" Padding="14,7" Click="Copy_Click"/>
+      <TextBlock Text="Окно можно растянуть или развернуть на весь экран"
+                 Foreground="{DynamicResource DayBellMuted}" FontSize="10" VerticalAlignment="Center"/>
+    </DockPanel>
+  </Grid>
+</Window>
