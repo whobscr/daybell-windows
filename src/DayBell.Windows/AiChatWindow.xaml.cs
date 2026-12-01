@@ -335,7 +335,99 @@ public partial class AiChatWindow : Window
             if (metadata.TryGetProperty("segment_sequences", out var segments) && segments.ValueKind == JsonValueKind.Array)
                 details.Add("Сегменты: " + string.Join(", ", segments.EnumerateArray().Take(20).Select(x => x.ToString())));
         }
-        return new CitationBubble($"[{citation.Id}] {citation.Title}", string.Join(" · ", details));
+        return new CitationBubble($"[{citation.Id}] {citation.Title}", string.Join(" · ", details), citation);
+    }
+
+    private async void Citation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_client is null || (sender as FrameworkElement)?.Tag is not CitationBubble bubble) return;
+        try
+        {
+            StatusText.Text = "Загрузка источника…";
+            var citation = bubble.Citation;
+            var content = citation.SourceType switch
+            {
+                "note" => await LoadNoteCitationAsync(citation),
+                "meeting" => await LoadMeetingCitationAsync(citation),
+                "transcript" or "meeting_intelligence" => await LoadTranscriptCitationAsync(citation),
+                _ => "Предпросмотр для этого типа источника пока не поддерживается."
+            };
+            ShowCitationPreview(citation.Title, content);
+            StatusText.Text = "";
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = "Не удалось открыть источник.";
+            ShowError(exception);
+        }
+    }
+
+    private async Task<string> LoadNoteCitationAsync(PersonalHubCitationDto citation)
+    {
+        if (!Guid.TryParse(citation.SourceId, out var sourceId)) return "Некорректный идентификатор заметки.";
+        var notes = await _client!.GetNotesAsync();
+        var note = notes.FirstOrDefault(x => x.Id == sourceId);
+        return note is null ? "Заметка недоступна или была удалена." :
+            $"{note.Title}\n\n{note.ContentMarkdown}";
+    }
+
+    private async Task<string> LoadMeetingCitationAsync(PersonalHubCitationDto citation)
+    {
+        if (!Guid.TryParse(citation.SourceId, out var sourceId)) return "Некорректный идентификатор встречи.";
+        var meetings = await _client!.GetMeetingsAsync();
+        var meeting = meetings.FirstOrDefault(x => x.Id == sourceId);
+        return meeting is null ? "Встреча недоступна или была удалена." :
+            $"{meeting.Title}\n{meeting.StartsAt:g}\n\n{meeting.Description}";
+    }
+
+    private async Task<string> LoadTranscriptCitationAsync(PersonalHubCitationDto citation)
+    {
+        if (citation.Metadata.ValueKind != JsonValueKind.Object ||
+            !citation.Metadata.TryGetProperty("transcript_id", out var transcriptValue) ||
+            transcriptValue.ValueKind != JsonValueKind.String ||
+            !Guid.TryParse(transcriptValue.GetString(), out var transcriptId))
+            return "В метаданных источника отсутствует transcript_id.";
+        var segments = await _client!.GetTranscriptSegmentsAsync(transcriptId);
+        var sequences = new HashSet<int>();
+        if (citation.Metadata.TryGetProperty("segment_sequences", out var values) &&
+            values.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var value in values.EnumerateArray())
+                if (value.TryGetInt32(out var sequence)) sequences.Add(sequence);
+        }
+        var selected = sequences.Count == 0 ? segments : segments.Where(x => sequences.Contains(x.Sequence)).ToArray();
+        if (selected.Length == 0) return "Фрагменты транскрипта недоступны.";
+        return string.Join("\n\n", selected.Select(x => $"[{FormatTime(x.StartSeconds)}–{FormatTime(x.EndSeconds)}] {x.Text}"));
+    }
+
+    private void ShowCitationPreview(string title, string content)
+    {
+        var preview = new Window
+        {
+            Owner = this,
+            Title = title,
+            Width = 760,
+            Height = 560,
+            MinWidth = 480,
+            MinHeight = 320,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)FindResource("DayBellSurface")
+        };
+        var text = new TextBox
+        {
+            Text = content,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            AcceptsReturn = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(18),
+            Background = Brushes.Transparent,
+            Foreground = (Brush)FindResource("DayBellText")
+        };
+        preview.Content = text;
+        preview.ShowDialog();
     }
 
     private static string FormatTime(double seconds)
@@ -361,7 +453,7 @@ public partial class AiChatWindow : Window
         StatusText.Text = exception.Message;
     }
 
-    private sealed record CitationBubble(string Header, string Details);
+    private sealed record CitationBubble(string Header, string Details, PersonalHubCitationDto Citation);
 
     private sealed record ChatBubble(
         Guid Id, string Role, string Content, string Status, Guid? JobId,

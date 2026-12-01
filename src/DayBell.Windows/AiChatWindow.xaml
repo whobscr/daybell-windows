@@ -38,7 +38,7 @@
                         <DataTemplate>
                           <Border BorderBrush="{DynamicResource DayBellLine}" BorderThickness="0,1,0,0" Padding="0,7,0,4">
                             <StackPanel>
-                              <TextBlock Text="{Binding Header}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DayBellAccent}"/>
+                              <Button Content="{Binding Header}" Tag="{Binding}" Click="Citation_Click" Padding="0" Margin="0" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Left" Foreground="{DynamicResource DayBellAccent}" FontSize="12" FontWeight="SemiBold"/>
                               <TextBlock Text="{Binding Details}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource DayBellMuted}"/>
                             </StackPanel>
                           </Border>
