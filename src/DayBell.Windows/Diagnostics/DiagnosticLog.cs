@@ -43,8 +43,8 @@ public static class DiagnosticLog
 
     private static string Redact(string value)
     {
-        value = Regex.Replace(value, @"(?i)(Bearer\\s+)[^\\s\"']+", "$1[REDACTED]");
-        value = Regex.Replace(value, @"(?i)(access_token|device_token|refresh_token|token)(\\s*[=:]\\s*[\"']?)[^\\s,\"'}]+", "$1$2[REDACTED]");
+        value = Regex.Replace(value, "(?i)(Bearer\\\\s+)[^\\\\s]+", "$1[REDACTED]");
+        value = Regex.Replace(value, "(?i)(access_token|device_token|refresh_token|token)(\\\\s*[=:]\\\\s*)[^\\\\s,}]+", "$1$2[REDACTED]");
         return value;
     }
 }
