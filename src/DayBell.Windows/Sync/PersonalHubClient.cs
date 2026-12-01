@@ -150,6 +150,20 @@ public sealed class PersonalHubClient : IDisposable
     public Task<JsonElement> UnlinkNoteFromMeetingAsync(Guid noteId, Guid occurrenceId, Guid mutationId, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/notes/{noteId}/meetings/{occurrenceId}?mutation_id={mutationId}", null, cancellationToken);
 
+
+    public Task<PersonalHubTranscriptDto[]> GetTranscriptsAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubTranscriptDto[]>($"/v1/media/meetings/{occurrenceId}/transcripts", cancellationToken);
+
+    public Task<PersonalHubIntelligenceDto[]> GetMeetingIntelligenceAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubIntelligenceDto[]>($"/v1/media/meetings/{occurrenceId}/intelligence", cancellationToken);
+
+    public Task<JsonElement> EnqueueMeetingIntelligenceAsync(Guid transcriptId, Guid idempotencyKey, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, $"/v1/media/transcripts/{transcriptId}/intelligence",
+            new { idempotency_key = idempotencyKey }, cancellationToken);
+
+    public Task<PersonalHubMediaJobDto> GetMediaJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubMediaJobDto>($"/v1/media/jobs/{jobId}", cancellationToken);
+
     private static Dictionary<string, int> ToWeekdayTimes(WeeklyRecurrence series)
     {
         var times = series.WeekdayTimes.Count > 0
@@ -240,3 +254,23 @@ public sealed record PersonalHubNoteLinkDto(
     [property: JsonPropertyName("occurrence_id")] Guid OccurrenceId,
     [property: JsonPropertyName("relation_metadata")] JsonElement RelationMetadata,
     [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt);
+
+public sealed record PersonalHubTranscriptDto(
+    Guid Id, int Version, string Provider, string Model, string? Language,
+    [property: JsonPropertyName("full_text")] string FullText,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt);
+
+public sealed record PersonalHubIntelligenceDto(
+    Guid Id, int Version,
+    [property: JsonPropertyName("transcript_id")] Guid TranscriptId,
+    [property: JsonPropertyName("shortened_text")] string ShortenedText,
+    [property: JsonPropertyName("summary_short")] string SummaryShort,
+    [property: JsonPropertyName("summary_detailed")] string SummaryDetailed,
+    JsonElement Topics, JsonElement Decisions,
+    [property: JsonPropertyName("open_questions")] JsonElement OpenQuestions,
+    [property: JsonPropertyName("action_items")] JsonElement ActionItems,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt);
+
+public sealed record PersonalHubMediaJobDto(
+    Guid Id, string Status, int Progress,
+    [property: JsonPropertyName("error_message")] string? ErrorMessage);
