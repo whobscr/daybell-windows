@@ -6,7 +6,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class MeetingTypesWindow : Window
+public partial class MeetingTypesWindow : UserControl
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
@@ -19,7 +19,7 @@ public partial class MeetingTypesWindow : Window
     {
         InitializeComponent();
         Loaded += async (_, _) => await LoadAsync();
-        Closed += (_, _) => _client?.Dispose();
+        
     }
 
     private async Task EnsureClientAsync()
@@ -81,7 +81,7 @@ public partial class MeetingTypesWindow : Window
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not MeetingTypeItem item) return;
-        if (System.Windows.MessageBox.Show(this, $"Удалить тип «{item.Name}»? У существующих встреч этот тип будет сброшен.",
+        if (System.Windows.MessageBox.Show(Window.GetWindow(this), $"Удалить тип «{item.Name}»? У существующих встреч этот тип будет сброшен.",
                 "Удаление типа", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
