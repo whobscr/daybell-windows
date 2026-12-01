@@ -206,6 +206,10 @@ public partial class MeetingWorkspaceWindow : UserControl
             var transcripts = await _client!.GetTranscriptsAsync(_meeting.Id);
             var analyses = await _client.GetMeetingIntelligenceAsync(_meeting.Id);
             var latestTranscript = transcripts.OrderByDescending(x => x.Version).FirstOrDefault();
+            TranscriptInfoText.Text = latestTranscript is null
+                ? "Транскрипция пока отсутствует."
+                : $"Транскрипция v{latestTranscript.Version} · {latestTranscript.Provider} / {latestTranscript.Model}" +
+                  (string.IsNullOrWhiteSpace(latestTranscript.Language) ? "" : $" · {latestTranscript.Language}");
             TranscriptSegmentsList.ItemsSource = latestTranscript is null
                 ? Array.Empty<PersonalHubTranscriptSegmentDto>()
                 : await _client.GetTranscriptSegmentsAsync(latestTranscript.Id);
