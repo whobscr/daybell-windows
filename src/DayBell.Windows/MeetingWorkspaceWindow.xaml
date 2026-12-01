@@ -59,11 +59,19 @@
             </DockPanel>
             <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8"
                        TextWrapping="Wrap"/>
-            <TextBlock Text="Полная транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
+            <TextBlock Text="Транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
             <TextBlock x:Name="TranscriptInfoText" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+              <Button x:Name="FullTranscriptButton" Content="Полный текст" Padding="10,5" Margin="0,0,6,0"
+                      Click="FullTranscript_Click" IsEnabled="False"/>
+              <Button x:Name="ShortTranscriptButton" Content="Сокращённый текст" Padding="10,5"
+                      Click="ShortTranscript_Click" IsEnabled="False"/>
+            </StackPanel>
             <ListBox x:Name="TranscriptSegmentsList" Height="190" Margin="0,4,0,10"
                      DisplayMemberPath="DisplayText" SelectionChanged="TranscriptSegmentsList_SelectionChanged"
                      Background="{DynamicResource DayBellCard}" Foreground="{DynamicResource DayBellText}"/>
+            <TextBlock x:Name="ShortTranscriptText" Visibility="Collapsed" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DayBellText}" Margin="0,4,0,10"/>
             <TextBlock Text="Переходы к источникам AI-выводов" FontWeight="SemiBold"
                        Foreground="{DynamicResource DayBellText}"/>
             <WrapPanel x:Name="EvidenceButtonsPanel" Margin="0,4,0,10"/>

@@ -18,6 +18,7 @@ public partial class MeetingWorkspaceWindow : UserControl
     private readonly ObservableCollection<WorkspaceNoteItem> _notes = [];
     private PersonalHubClient? _client;
     private PersonalHubNoteDto? _selected;
+    private string? _shortenedTranscript;
     private bool _loading;
     private bool _dirty;
     private Guid _saveMutationId = Guid.NewGuid();
@@ -210,6 +211,11 @@ public partial class MeetingWorkspaceWindow : UserControl
             var sourceTranscript = latestAnalysis is null
                 ? latestTranscript
                 : transcripts.FirstOrDefault(x => x.Id == latestAnalysis.TranscriptId) ?? latestTranscript;
+            var sourceAnalysis = sourceTranscript is null
+                ? null
+                : analyses.Where(x => x.TranscriptId == sourceTranscript.Id)
+                    .OrderByDescending(x => x.Version).FirstOrDefault();
+            _shortenedTranscript = sourceAnalysis?.ShortenedText;
             TranscriptInfoText.Text = sourceTranscript is null
                 ? "Транскрипция пока отсутствует."
                 : $"Транскрипция v{sourceTranscript.Version} · {sourceTranscript.Provider} / {sourceTranscript.Model}" +
@@ -219,6 +225,11 @@ public partial class MeetingWorkspaceWindow : UserControl
                 ? Array.Empty<PersonalHubTranscriptSegmentDto>()
                 : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
             TranscriptSegmentsList.SelectedItem = null;
+            TranscriptSegmentsList.Visibility = Visibility.Visible;
+            ShortTranscriptText.Text = _shortenedTranscript ?? "";
+            ShortTranscriptText.Visibility = Visibility.Collapsed;
+            FullTranscriptButton.IsEnabled = sourceTranscript is not null;
+            ShortTranscriptButton.IsEnabled = !string.IsNullOrWhiteSpace(_shortenedTranscript);
             EvidenceButtonsPanel.Children.Clear();
             if (latestAnalysis is null)
             {
@@ -259,6 +270,24 @@ public partial class MeetingWorkspaceWindow : UserControl
     }
 
 
+
+    private void FullTranscript_Click(object sender, RoutedEventArgs e)
+    {
+        TranscriptSegmentsList.Visibility = Visibility.Visible;
+        ShortTranscriptText.Visibility = Visibility.Collapsed;
+        FullTranscriptButton.IsEnabled = false;
+        ShortTranscriptButton.IsEnabled = !string.IsNullOrWhiteSpace(_shortenedTranscript);
+    }
+
+    private void ShortTranscript_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_shortenedTranscript)) return;
+        TranscriptSegmentsList.Visibility = Visibility.Collapsed;
+        ShortTranscriptText.Visibility = Visibility.Visible;
+        FullTranscriptButton.IsEnabled = true;
+        ShortTranscriptButton.IsEnabled = false;
+    }
+
     private void AddEvidenceButtons(string groupName, JsonElement items)
     {
         if (items.ValueKind != JsonValueKind.Array) return;
@@ -282,6 +311,7 @@ public partial class MeetingWorkspaceWindow : UserControl
                 };
                 button.Click += (_, _) =>
                 {
+                    FullTranscript_Click(this, new RoutedEventArgs());
                     TranscriptSegmentsList.SelectedItem = segment;
                     TranscriptSegmentsList.ScrollIntoView(segment);
                     TranscriptSegmentsList.Focus();
