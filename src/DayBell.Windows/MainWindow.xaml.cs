@@ -33,6 +33,11 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _realtimeSyncCancellation;
     private string _workspaceReturnView = "alarms";
     private double _workspaceScrollOffset;
+    private MeetingTypesWindow? _meetingTypesPage;
+    private NotesWindow? _notesPage;
+    private AiChatWindow? _aiChatPage;
+    private ConflictResolutionWindow? _conflictsPage;
+    private PersonalHubSettingsWindow? _settingsPage;
 
     public MainWindow()
     {
@@ -94,25 +99,34 @@ public partial class MainWindow : Window
         HistoryNavButton.Foreground = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
     }
 
+    private void NavigateToPage(UserControl page)
+    {
+        DashboardView.Visibility = Visibility.Collapsed;
+        HistoryView.Visibility = Visibility.Collapsed;
+        WorkspaceHost.Content = page;
+        WorkspaceHost.Visibility = Visibility.Visible;
+        MainContent.ScrollToTop();
+    }
+
     private void ShowAlarms_Click(object sender, RoutedEventArgs e) => SetNavigationView("alarms");
     private void ShowHistory_Click(object sender, RoutedEventArgs e) => SetNavigationView("history");
 
     private void MeetingTypes_Click(object sender, RoutedEventArgs e)
     {
-        var window = new MeetingTypesWindow { Owner = this };
-        window.ShowDialog();
+        _meetingTypesPage ??= new MeetingTypesWindow();
+        NavigateToPage(_meetingTypesPage);
     }
 
     private void Notes_Click(object sender, RoutedEventArgs e)
     {
-        var window = new NotesWindow { Owner = this };
-        window.Show();
+        _notesPage ??= new NotesWindow();
+        NavigateToPage(_notesPage);
     }
 
     private void AiChat_Click(object sender, RoutedEventArgs e)
     {
-        var window = new AiChatWindow { Owner = this };
-        window.Show();
+        _aiChatPage ??= new AiChatWindow();
+        NavigateToPage(_aiChatPage);
     }
 
     private async void OpenMeetingWorkspace_Click(object sender, RoutedEventArgs e)
@@ -514,26 +528,26 @@ public partial class MainWindow : Window
 
     private void ConflictResolution_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ConflictResolutionWindow(_store, async () =>
+        _conflictsPage ??= new ConflictResolutionWindow(_store, async () =>
         {
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
             await SyncOutboxAsync();
-        }) { Owner = this };
-        dialog.ShowDialog();
+        });
+        NavigateToPage(_conflictsPage);
     }
 
     private void PersonalHubSettings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new PersonalHubSettingsWindow(_store, async () =>
+        _settingsPage ??= new PersonalHubSettingsWindow(_store, async () =>
         {
             await ReconcilePersonalHubSnapshotAsync();
             await SyncOutboxAsync();
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
             await TrySyncCalendarProjectionAsync();
-        }, SyncCalendarProjectionNowAsync, ImportCalendarEventsNowAsync) { Owner = this };
-        dialog.ShowDialog();
+        }, SyncCalendarProjectionNowAsync, ImportCalendarEventsNowAsync);
+        NavigateToPage(_settingsPage);
     }
 
     private async Task<(IReadOnlyList<PersonalHubMeetingTypeDto> Types, bool RequireMeetingType)> LoadMeetingTypeOptionsAsync()
