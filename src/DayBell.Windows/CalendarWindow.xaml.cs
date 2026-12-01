@@ -6,7 +6,7 @@ using DayBell.Core.Meetings;
 
 namespace DayBell.Windows;
 
-public partial class CalendarWindow : UserControl
+public partial class CalendarWindow : System.Windows.Controls.UserControl
 {
     private readonly IReadOnlyList<Meeting> _meetings;
     private readonly Action<Meeting> _openMeeting;
