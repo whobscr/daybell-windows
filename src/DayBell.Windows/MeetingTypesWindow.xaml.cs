@@ -31,7 +31,7 @@ public partial class MeetingTypesWindow : System.Windows.Controls.UserControl
     private async Task EnsureClientAsync()
     {
         if (_client is not null) return;
-        var credentials = await _credentialStore.LoadFreshAsync()
+        var credentials = await _credentialStore.LoadAsync()
             ?? throw new InvalidOperationException("Сначала подключите PersonalHub в настройках DayBell.");
         _client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
     }
