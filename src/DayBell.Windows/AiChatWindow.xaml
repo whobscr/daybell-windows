@@ -88,7 +88,6 @@
                     </ItemsControl>
                   </StackPanel>
                 </Border>
-              </DataTemplate>
               <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="queued">
                   <Setter TargetName="ProgressArea" Property="Visibility" Value="Visible"/>
@@ -107,6 +106,7 @@
                   <Setter TargetName="ProgressLabel" Property="Text" Value="Генерация ответа…"/>
                 </DataTrigger>
               </DataTemplate.Triggers>
+              </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
