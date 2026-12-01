@@ -24,7 +24,21 @@ public sealed class ServerSnapshotApplyTests
 
             Assert.Equal(new SnapshotApplyResult(1, 0, 1, 0), result);
             Assert.Equal(meeting, await store.GetMeetingAsync(meeting.Id));
-            Assert.Equal(series, await store.GetRecurrenceAsync(series.Id));
+            var persistedSeries = await store.GetRecurrenceAsync(series.Id);
+            Assert.NotNull(persistedSeries);
+            Assert.Equal(series.Id, persistedSeries.Id);
+            Assert.Equal(series.Title, persistedSeries.Title);
+            Assert.Equal(series.Source, persistedSeries.Source);
+            Assert.Equal(series.Description, persistedSeries.Description);
+            Assert.Equal(series.LeadMinutes, persistedSeries.LeadMinutes);
+            Assert.Equal(series.DaysOfWeekMask, persistedSeries.DaysOfWeekMask);
+            Assert.Equal(series.LocalTimeMinutes, persistedSeries.LocalTimeMinutes);
+            Assert.Equal(series.TimeZoneId, persistedSeries.TimeZoneId);
+            Assert.Equal(series.StartDate, persistedSeries.StartDate);
+            Assert.Equal(series.EndDate, persistedSeries.EndDate);
+            Assert.Equal(series.IsActive, persistedSeries.IsActive);
+            Assert.Equal(series.WeekdayTimes, persistedSeries.WeekdayTimes);
+            Assert.Equal(series.MeetingTypeId, persistedSeries.MeetingTypeId);
 
             await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             await connection.OpenAsync();
