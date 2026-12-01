@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using DayBell.Core.Meetings;
 using DayBell.Core.Recurrence;
 using DayBell.Core.Persistence;
+using DayBell.Windows.Diagnostics;
 
 namespace DayBell.Windows.Sync;
 
@@ -206,6 +207,7 @@ public sealed class PersonalHubClient : IDisposable
         if (_credentialStore is not null)
             _credentials = await _credentialStore.LoadAsync(cancellationToken) ?? _credentials;
 
+        DiagnosticLog.Write("AI/SSE", $"Starting job stream; jobId={jobId}; cursor={after}.");
         using var streamingClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var request = new HttpRequestMessage(HttpMethod.Get,
             _baseUrl + $"/v1/ai/jobs/{jobId}/stream?after={after}");
@@ -213,6 +215,7 @@ public sealed class PersonalHubClient : IDisposable
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         using var response = await streamingClient.SendAsync(
             request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        DiagnosticLog.Write("AI/SSE", $"Job stream response: HTTP {(int)response.StatusCode}; content-type={response.Content.Headers.ContentType}.");
         await EnsureSuccessAsync(response, cancellationToken);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream);
@@ -231,6 +234,7 @@ public sealed class PersonalHubClient : IDisposable
                 {
                     using var document = JsonDocument.Parse(data.ToString());
                     var sequence = eventId ?? cursor;
+                    DiagnosticLog.Write("AI/SSE", $"Event received; type={eventType ?? "message"}; sequence={sequence}.");
                     await onEvent(sequence, eventType ?? "message", document.RootElement.Clone());
                     cursor = Math.Max(cursor, sequence);
                 }
@@ -250,6 +254,7 @@ public sealed class PersonalHubClient : IDisposable
                 data.Append(line[5..].TrimStart());
             }
         }
+        DiagnosticLog.Write("AI/SSE", $"Job stream ended; last cursor={cursor}.");
         return cursor;
     }
 
@@ -268,11 +273,16 @@ public sealed class PersonalHubClient : IDisposable
 
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(method, _baseUrl + path);
-        if (body is not null) request.Content = JsonContent.Create(body, options: JsonOptions);
-        await AuthorizeAsync(request, cancellationToken);
-        using var response = await _httpClient.SendAsync(request, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
+        var started = DateTimeOffset.UtcNow;
+        DiagnosticLog.Write("REST", $"{method} {path} started.");
+        try
+        {
+            using var request = new HttpRequestMessage(method, _baseUrl + path);
+            if (body is not null) request.Content = JsonContent.Create(body, options: JsonOptions);
+            await AuthorizeAsync(request, cancellationToken);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            DiagnosticLog.Write("REST", $"{method} {path} -> HTTP {(int)response.StatusCode} in {(DateTimeOffset.UtcNow - started).TotalMilliseconds:0}ms.");
+            await EnsureSuccessAsync(response, cancellationToken);
         if (typeof(T) == typeof(JsonElement))
         {
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, cancellationToken);
@@ -280,16 +290,33 @@ public sealed class PersonalHubClient : IDisposable
         }
         var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
         return result ?? throw new PersonalHubConnectionException("PersonalHub вернул пустой JSON-ответ.", response.StatusCode);
+        }
+        catch (Exception exception)
+        {
+            DiagnosticLog.Write("REST", $"{method} {path} failed.", exception);
+            throw;
+        }
     }
 
     private async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + path);
-        await AuthorizeAsync(request, cancellationToken);
-        using var response = await _httpClient.SendAsync(request, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-        var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
-        return result ?? throw new PersonalHubConnectionException("PersonalHub вернул пустой или некорректный JSON-ответ.", response.StatusCode);
+        var started = DateTimeOffset.UtcNow;
+        DiagnosticLog.Write("REST", $"GET {path} started.");
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + path);
+            await AuthorizeAsync(request, cancellationToken);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            DiagnosticLog.Write("REST", $"GET {path} -> HTTP {(int)response.StatusCode} in {(DateTimeOffset.UtcNow - started).TotalMilliseconds:0}ms.");
+            await EnsureSuccessAsync(response, cancellationToken);
+            var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
+            return result ?? throw new PersonalHubConnectionException("PersonalHub вернул пустой или некорректный JSON-ответ.", response.StatusCode);
+        }
+        catch (Exception exception)
+        {
+            DiagnosticLog.Write("REST", $"GET {path} failed.", exception);
+            throw;
+        }
     }
 
     private async Task AuthorizeAsync(HttpRequestMessage request, CancellationToken cancellationToken)
