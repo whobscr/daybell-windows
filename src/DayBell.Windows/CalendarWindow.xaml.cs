@@ -43,7 +43,7 @@ public partial class CalendarWindow : UserControl
             var isCurrentMonth = date.Month == _month.Month;
             var button = new Button
             {
-                Margin = new Thickness(2), Padding = new Thickness(2), MinHeight = 48,
+                Margin = new Thickness(2), Padding = new Thickness(2), MinHeight = 40,
                 Background = date == _selectedDate ? Brush("DayBellNavSelected") : Brush("DayBellCard"),
                 BorderBrush = date == _selectedDate ? Brush("DayBellAccent") : Brush("DayBellLine"),
                 BorderThickness = new Thickness(date == _selectedDate ? 1.5 : 0.6),
