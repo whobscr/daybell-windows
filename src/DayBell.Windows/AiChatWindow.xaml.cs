@@ -48,6 +48,18 @@ public partial class AiChatWindow : Window
                 return;
             }
             _client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            var identity = await _client.GetIdentityAsync();
+            var missingScopes = new[] { "ai:read", "ai:write" }
+                .Where(scope => !identity.Scopes.Contains(scope, StringComparer.Ordinal))
+                .ToArray();
+            if (missingScopes.Length > 0)
+            {
+                MessageInput.IsEnabled = false;
+                StatusText.Text = "У текущей привязки PersonalHub отсутствуют разрешения " +
+                    string.Join(", ", missingScopes) +
+                    ". Создайте новый pairing code с ai:read и ai:write, привяжите устройство заново в настройках DayBell и затем отзовите старую привязку.";
+                return;
+            }
             await LoadConversationsAsync();
             if (_conversations.Count == 0)
                 await CreateConversationAsync();
