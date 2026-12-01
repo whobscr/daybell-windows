@@ -356,7 +356,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             if (metadata.TryGetProperty("segment_sequences", out var segments) && segments.ValueKind == JsonValueKind.Array)
                 details.Add("Сегменты: " + string.Join(", ", segments.EnumerateArray().Take(20).Select(x => x.ToString())));
         }
-        return new CitationBubble($"[{citation.Id}] {citation.Title}", string.Join(" · ", details), citation);
+        return new CitationBubble(citation.Title, string.Join(" · ", details), citation);
     }
 
     private async void Citation_Click(object sender, RoutedEventArgs e)
