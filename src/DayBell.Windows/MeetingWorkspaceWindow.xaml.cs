@@ -114,7 +114,7 @@ public partial class MeetingWorkspaceWindow : UserControl
 
     private void NewNote_Click(object sender, RoutedEventArgs e)
     {
-        if (_dirty && MessageBox.Show(this, "Отбросить несохранённые изменения?", "Несохранённая заметка",
+        if (_dirty && MessageBox.Show(Window.GetWindow(this), "Отбросить несохранённые изменения?", "Несохранённая заметка",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _selected = null;
         _dirty = false;
@@ -182,7 +182,7 @@ public partial class MeetingWorkspaceWindow : UserControl
     private async void DeleteNote_Click(object sender, RoutedEventArgs e)
     {
         if (_selected is null) return;
-        if (MessageBox.Show(this, "Удалить заметку? Она будет удалена из всех связанных встреч.", "Удаление заметки",
+        if (MessageBox.Show(Window.GetWindow(this), "Удалить заметку? Она будет удалена из всех связанных встреч.", "Удаление заметки",
             MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
