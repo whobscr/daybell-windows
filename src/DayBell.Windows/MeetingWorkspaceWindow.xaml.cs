@@ -384,7 +384,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
     private async void UploadRecording_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Выберите запись встречи",
             Filter = "Записи встреч|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a|Видео|*.mkv;*.mp4;*.mov;*.webm|Аудио|*.mp3;*.wav;*.m4a|Все файлы|*.*",
@@ -398,8 +398,10 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             MediaStatusText.Text = $"Загружаем запись «{Path.GetFileName(dialog.FileName)}» на PersonalHub…";
             await EnsureClientAsync();
             var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, dialog.FileName);
-            if (!uploaded.TryGetProperty("id", out var assetElement) || !Guid.TryParse(assetElement.GetString(), out var assetId))
+            if (!uploaded.TryGetProperty("id", out var assetElement))
                 throw new InvalidOperationException("PersonalHub не вернул идентификатор загруженной записи.");
+            if (!Guid.TryParse(assetElement.GetString(), out var assetId))
+                throw new InvalidOperationException("PersonalHub вернул некорректный идентификатор загруженной записи.");
             MediaStatusText.Text = "Запись загружена. Ставим распознавание в очередь…";
             var queued = await _client.EnqueueTranscriptionAsync(assetId, Guid.NewGuid());
             if (!queued.TryGetProperty("job_id", out var jobElement) || !Guid.TryParse(jobElement.GetString(), out var jobId))
