@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text.Json;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Meetings;
@@ -7,9 +9,10 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class MeetingWorkspaceWindow : Window
+public partial class MeetingWorkspaceWindow : UserControl
 {
     private readonly Meeting _meeting;
+    private readonly Action? _onBack;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private readonly ObservableCollection<WorkspaceNoteItem> _notes = [];
@@ -21,9 +24,10 @@ public partial class MeetingWorkspaceWindow : Window
     private Guid _linkMutationId = Guid.NewGuid();
     private PersonalHubNoteDto? _pendingCreatedNote;
 
-    public MeetingWorkspaceWindow(Meeting meeting, string? meetingTypeName = null)
+    public MeetingWorkspaceWindow(Meeting meeting, string? meetingTypeName = null, Action? onBack = null)
     {
         _meeting = meeting;
+        _onBack = onBack;
         InitializeComponent();
         NotesList.ItemsSource = _notes;
         MeetingTitle.Text = meeting.Title;
@@ -31,7 +35,7 @@ public partial class MeetingWorkspaceWindow : Window
             (meetingTypeName is null ? "" : $" · {meetingTypeName}");
         MeetingDescription.Text = meeting.Description;
         Loaded += async (_, _) => await LoadAsync();
-        Closed += (_, _) => _client?.Dispose();
+        Unloaded += (_, _) => { _client?.Dispose(); _client = null; };
     }
 
     private async Task EnsureClientAsync()
@@ -55,6 +59,7 @@ public partial class MeetingWorkspaceWindow : Window
                 _notes.Add(new WorkspaceNoteItem(note));
             StatusText.Text = $"Заметок: {_notes.Count}";
             ClearEditor();
+            await RefreshMediaAsync();
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
         finally { _loading = false; }
@@ -65,7 +70,7 @@ public partial class MeetingWorkspaceWindow : Window
         if (_loading) return;
         if (_dirty)
         {
-            var answer = MessageBox.Show(this, "Отбросить несохранённые изменения?", "Несохранённая заметка",
+            var answer = MessageBox.Show(Window.GetWindow(this), "Отбросить несохранённые изменения?", "Несохранённая заметка",
                 MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes)
             {
@@ -191,7 +196,116 @@ public partial class MeetingWorkspaceWindow : Window
         finally { _loading = false; }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private async Task RefreshMediaAsync()
+    {
+        try
+        {
+            await EnsureClientAsync();
+            MediaStatusText.Text = "Загружаем транскрипции и AI-анализ…";
+            var transcripts = await _client!.GetTranscriptsAsync(_meeting.Id);
+            var analyses = await _client.GetMeetingIntelligenceAsync(_meeting.Id);
+            var latestTranscript = transcripts.OrderByDescending(x => x.Version).FirstOrDefault();
+            TranscriptText.Text = latestTranscript is null
+                ? "Транскрипция пока отсутствует. Загрузите запись и запустите серверную обработку."
+                : $"Транскрипция v{latestTranscript.Version} · {latestTranscript.Provider} / {latestTranscript.Model}" +
+                  (string.IsNullOrWhiteSpace(latestTranscript.Language) ? "" : $" · {latestTranscript.Language}") +
+                  Environment.NewLine + Environment.NewLine + latestTranscript.FullText;
+            var latestAnalysis = analyses.OrderByDescending(x => x.Version).FirstOrDefault();
+            if (latestAnalysis is null)
+            {
+                AnalysisText.Text = "AI-анализ ещё не создан.";
+                AnalyzeButton.IsEnabled = latestTranscript is not null;
+            }
+            else
+            {
+                var output = new StringBuilder();
+                output.AppendLine($"Анализ v{latestAnalysis.Version}");
+                output.AppendLine();
+                output.AppendLine("Краткое резюме");
+                output.AppendLine(latestAnalysis.SummaryShort);
+                output.AppendLine();
+                output.AppendLine("Подробное резюме");
+                output.AppendLine(latestAnalysis.SummaryDetailed);
+                output.AppendLine();
+                output.AppendLine("Сокращённая транскрипция");
+                output.AppendLine(latestAnalysis.ShortenedText);
+                AppendGroup(output, "Темы", latestAnalysis.Topics);
+                AppendGroup(output, "Решения", latestAnalysis.Decisions);
+                AppendGroup(output, "Открытые вопросы", latestAnalysis.OpenQuestions);
+                AppendGroup(output, "Предложения задач", latestAnalysis.ActionItems);
+                AnalysisText.Text = output.ToString();
+                AnalyzeButton.IsEnabled = latestTranscript is not null;
+            }
+            MediaStatusText.Text = $"Транскрипций: {transcripts.Length} · версий AI-анализа: {analyses.Length}";
+        }
+        catch (Exception exception)
+        {
+            MediaStatusText.Text = $"Не удалось загрузить материалы: {exception.Message}";
+            AnalyzeButton.IsEnabled = false;
+        }
+    }
+
+    private static void AppendGroup(StringBuilder output, string title, JsonElement items)
+    {
+        if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() == 0) return;
+        output.AppendLine();
+        output.AppendLine(title);
+        foreach (var item in items.EnumerateArray())
+        {
+            output.AppendLine($"• {item.TryGetProperty("title", out var name) ? name.GetString() : "Без названия"}");
+            if (item.TryGetProperty("detail", out var detail)) output.AppendLine(detail.GetString());
+            var metadata = new List<string>();
+            if (item.TryGetProperty("owner", out var owner) && owner.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(owner.GetString()))
+                metadata.Add($"Ответственный: {owner.GetString()}");
+            if (item.TryGetProperty("due_date", out var due) && due.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(due.GetString()))
+                metadata.Add($"Срок: {due.GetString()}");
+            if (item.TryGetProperty("evidence_segments", out var evidence) && evidence.ValueKind == JsonValueKind.Array)
+                metadata.Add($"Сегменты: {string.Join(", ", evidence.EnumerateArray().Select(x => x.ToString()))}");
+            if (metadata.Count > 0) output.AppendLine(string.Join(" · ", metadata));
+        }
+    }
+
+    private async void RefreshMedia_Click(object sender, RoutedEventArgs e) => await RefreshMediaAsync();
+
+    private async void Analyze_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await EnsureClientAsync();
+            var transcripts = await _client!.GetTranscriptsAsync(_meeting.Id);
+            var transcript = transcripts.OrderByDescending(x => x.Version).FirstOrDefault();
+            if (transcript is null)
+            {
+                MediaStatusText.Text = "Сначала дождитесь полной транскрипции встречи.";
+                return;
+            }
+            AnalyzeButton.IsEnabled = false;
+            MediaStatusText.Text = "Отправляем задачу анализа на сервер…";
+            var queued = await _client.EnqueueMeetingIntelligenceAsync(transcript.Id, Guid.NewGuid());
+            if (!queued.TryGetProperty("job_id", out var jobIdElement) || !Guid.TryParse(jobIdElement.GetString(), out var jobId))
+                throw new InvalidOperationException("Сервер не вернул идентификатор фоновой задачи.");
+            for (var attempt = 0; attempt < 240; attempt++)
+            {
+                var job = await _client.GetMediaJobAsync(jobId);
+                MediaStatusText.Text = $"AI-анализ на сервере: {job.Status} · {job.Progress}%";
+                if (job.Status == "completed")
+                {
+                    await RefreshMediaAsync();
+                    MediaStatusText.Text = "AI-анализ завершён.";
+                    return;
+                }
+                if (job.Status is "failed" or "cancelled")
+                    throw new InvalidOperationException(job.ErrorMessage ?? $"AI job завершилась со статусом {job.Status}.");
+                await Task.Delay(TimeSpan.FromSeconds(1.5));
+            }
+            MediaStatusText.Text = "Обработка продолжается на сервере. Можно вернуться позже и обновить материалы.";
+        }
+        catch (Exception exception) { MediaStatusText.Text = $"Не удалось выполнить AI-анализ: {exception.Message}"; }
+        finally { AnalyzeButton.IsEnabled = true; }
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => _onBack?.Invoke();
 
     private sealed class WorkspaceNoteItem(PersonalHubNoteDto note)
     {
