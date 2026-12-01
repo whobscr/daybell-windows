@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
 using System.Text;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Meetings;
@@ -11,8 +12,10 @@ namespace DayBell.Windows;
 
 public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserControl
 {
-    private readonly Meeting _meeting;
+    private Meeting _meeting;
     private readonly Action? _onBack;
+    private readonly Func<Meeting, Task> _saveMeeting;
+    private Guid? _activeTranscriptionJobId;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private readonly ObservableCollection<WorkspaceNoteItem> _notes = [];
@@ -25,11 +28,15 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private Guid _linkMutationId = Guid.NewGuid();
     private PersonalHubNoteDto? _pendingCreatedNote;
 
-    public MeetingWorkspaceWindow(Meeting meeting, string? meetingTypeName = null, Action? onBack = null)
+    public MeetingWorkspaceWindow(Meeting meeting, string? meetingTypeName, Action? onBack, Func<Meeting, Task> saveMeeting)
     {
         _meeting = meeting;
         _onBack = onBack;
+        _saveMeeting = saveMeeting;
         InitializeComponent();
+        _loading = true;
+        RetainMediaToggle.IsChecked = meeting.RetainMedia;
+        _loading = false;
         NotesList.ItemsSource = _notes;
         MeetingTitle.Text = meeting.Title;
         MeetingDetails.Text = $"{meeting.MeetingAt.ToLocalTime():dddd, d MMMM yyyy · HH:mm}" +
@@ -349,7 +356,97 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         }
     }
 
-    private async void RefreshMedia_Click(object sender, RoutedEventArgs e) => await RefreshMediaAsync();
+
+    private async void RetainMedia_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading || RetainMediaToggle.IsChecked is null) return;
+        var retain = RetainMediaToggle.IsChecked == true;
+        if (_meeting.RetainMedia == retain) return;
+        RetainMediaToggle.IsEnabled = false;
+        try
+        {
+            var updated = _meeting with { RetainMedia = retain };
+            await _saveMeeting(updated);
+            _meeting = updated;
+            MediaStatusText.Text = retain
+                ? "Оригинал записи будет сохранён на сервере после распознавания."
+                : "Оригинал записи будет удалён с сервера после успешного распознавания.";
+        }
+        catch (Exception exception)
+        {
+            _loading = true;
+            RetainMediaToggle.IsChecked = _meeting.RetainMedia;
+            _loading = false;
+            MediaStatusText.Text = $"Не удалось сохранить настройку записи: {exception.Message}";
+        }
+        finally { RetainMediaToggle.IsEnabled = true; }
+    }
+
+    private async void UploadRecording_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выберите запись встречи",
+            Filter = "Записи встреч|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a|Видео|*.mkv;*.mp4;*.mov;*.webm|Аудио|*.mp3;*.wav;*.m4a|Все файлы|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            UploadRecordingButton.IsEnabled = false;
+            MediaStatusText.Text = $"Загружаем запись «{Path.GetFileName(dialog.FileName)}» на PersonalHub…";
+            await EnsureClientAsync();
+            var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, dialog.FileName);
+            if (!uploaded.TryGetProperty("id", out var assetElement) || !Guid.TryParse(assetElement.GetString(), out var assetId))
+                throw new InvalidOperationException("PersonalHub не вернул идентификатор загруженной записи.");
+            MediaStatusText.Text = "Запись загружена. Ставим распознавание в очередь…";
+            var queued = await _client.EnqueueTranscriptionAsync(assetId, Guid.NewGuid());
+            if (!queued.TryGetProperty("job_id", out var jobElement) || !Guid.TryParse(jobElement.GetString(), out var jobId))
+                throw new InvalidOperationException("PersonalHub не вернул идентификатор задачи распознавания.");
+            _activeTranscriptionJobId = jobId;
+            await WaitForTranscriptionAsync(jobId);
+        }
+        catch (Exception exception)
+        {
+            MediaStatusText.Text = $"Не удалось отправить запись на распознавание: {exception.Message}";
+        }
+        finally { UploadRecordingButton.IsEnabled = true; }
+    }
+
+    private async Task WaitForTranscriptionAsync(Guid jobId)
+    {
+        MediaStatusText.Text = "Распознавание выполняется на сервере…";
+        for (var attempt = 0; attempt < 300; attempt++)
+        {
+            var job = await _client!.GetMediaJobAsync(jobId);
+            MediaStatusText.Text = $"Распознавание на сервере: {job.Status} · {job.Progress}%";
+            if (job.Status == "completed")
+            {
+                _activeTranscriptionJobId = null;
+                await RefreshMediaAsync();
+                MediaStatusText.Text = "Распознавание завершено. Транскрипция добавлена к встрече.";
+                return;
+            }
+            if (job.Status is "failed" or "cancelled")
+            {
+                _activeTranscriptionJobId = null;
+                throw new InvalidOperationException(job.ErrorMessage ?? $"Задача завершилась со статусом {job.Status}.");
+            }
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+        MediaStatusText.Text = "Распознавание всё ещё выполняется на сервере. Нажмите «Обновить», чтобы проверить результат позже.";
+    }
+
+    private async void RefreshMedia_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTranscriptionJobId is { } jobId)
+        {
+            try { await WaitForTranscriptionAsync(jobId); }
+            catch (Exception exception) { MediaStatusText.Text = $"Ошибка распознавания: {exception.Message}"; }
+        }
+        else await RefreshMediaAsync();
+    }
 
     private async void Analyze_Click(object sender, RoutedEventArgs e)
     {

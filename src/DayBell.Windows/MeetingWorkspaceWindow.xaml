@@ -61,6 +61,15 @@
                 <Button x:Name="AnalyzeButton" Content="AI-анализ" Padding="10,5" Click="Analyze_Click"/>
               </StackPanel>
             </DockPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,2" VerticalAlignment="Center">
+              <Button x:Name="UploadRecordingButton" Content="Загрузить запись" Padding="12,6"
+                      Margin="0,0,14,0" Click="UploadRecording_Click"/>
+              <CheckBox x:Name="RetainMediaToggle"
+                        Content="Сохранять запись на сервере после распознавания"
+                        Foreground="{DynamicResource DayBellText}"
+                        VerticalAlignment="Center"
+                        Checked="RetainMedia_Changed" Unchecked="RetainMedia_Changed"/>
+            </StackPanel>
             <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8" TextWrapping="Wrap"/>
             <CheckBox x:Name="ShowAiSummaryToggle" Content="Показывать суммаризацию ИИ" IsChecked="True"
                       Foreground="{DynamicResource DayBellText}" Margin="0,0,0,8"
