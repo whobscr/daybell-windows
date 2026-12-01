@@ -18,6 +18,8 @@ public partial class MeetingWorkspaceWindow : Window
     private bool _loading;
     private bool _dirty;
     private Guid _saveMutationId = Guid.NewGuid();
+    private Guid _linkMutationId = Guid.NewGuid();
+    private PersonalHubNoteDto? _pendingCreatedNote;
 
     public MeetingWorkspaceWindow(Meeting meeting, string? meetingTypeName = null)
     {
@@ -60,7 +62,19 @@ public partial class MeetingWorkspaceWindow : Window
 
     private void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || _dirty) return;
+        if (_loading) return;
+        if (_dirty)
+        {
+            var answer = MessageBox.Show(this, "Отбросить несохранённые изменения?", "Несохранённая заметка",
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes)
+            {
+                _loading = true;
+                NotesList.SelectedItem = _selected is null ? null : _notes.FirstOrDefault(x => x.Note.Id == _selected.Id);
+                _loading = false;
+                return;
+            }
+        }
         if (NotesList.SelectedItem is not WorkspaceNoteItem item) { ClearEditor(); return; }
         SelectNote(item.Note);
     }
@@ -95,9 +109,13 @@ public partial class MeetingWorkspaceWindow : Window
 
     private void NewNote_Click(object sender, RoutedEventArgs e)
     {
+        if (_dirty && MessageBox.Show(this, "Отбросить несохранённые изменения?", "Несохранённая заметка",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _selected = null;
         _dirty = false;
         _saveMutationId = Guid.NewGuid();
+        _pendingCreatedNote = null;
+        _linkMutationId = Guid.NewGuid();
         NotesList.SelectedItem = null;
         _loading = true;
         EditorHeading.Text = "Новая заметка · Markdown";
@@ -125,12 +143,27 @@ public partial class MeetingWorkspaceWindow : Window
             _loading = true;
             SaveButton.IsEnabled = false;
             await EnsureClientAsync();
-            var saved = _selected is null
-                ? await _client!.CreateNoteAsync(NoteTitleBox.Text, NoteContentBox.Text, "manual", _saveMutationId)
-                : await _client!.UpdateNoteAsync(_selected.Id, NoteTitleBox.Text, NoteContentBox.Text,
-                    _selected.Revision, _saveMutationId);
+            PersonalHubNoteDto saved;
             if (_selected is null)
-                await _client!.LinkNoteToMeetingAsync(saved.Id, _meeting.Id, Guid.NewGuid());
+            {
+                saved = _pendingCreatedNote ?? await _client!.CreateNoteAsync(
+                    NoteTitleBox.Text, NoteContentBox.Text, "manual", _saveMutationId);
+                if (_pendingCreatedNote is not null &&
+                    (saved.Title != NoteTitleBox.Text || saved.ContentMarkdown != NoteContentBox.Text))
+                {
+                    saved = await _client!.UpdateNoteAsync(saved.Id, NoteTitleBox.Text, NoteContentBox.Text,
+                        saved.Revision, _saveMutationId);
+                }
+                _pendingCreatedNote = saved;
+                await _client!.LinkNoteToMeetingAsync(saved.Id, _meeting.Id, _linkMutationId);
+                _pendingCreatedNote = null;
+                _linkMutationId = Guid.NewGuid();
+            }
+            else
+            {
+                saved = await _client!.UpdateNoteAsync(_selected.Id, NoteTitleBox.Text, NoteContentBox.Text,
+                    _selected.Revision, _saveMutationId);
+            }
             _dirty = false;
             await LoadAsync();
             var item = _notes.FirstOrDefault(x => x.Note.Id == saved.Id);
