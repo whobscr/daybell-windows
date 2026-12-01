@@ -45,18 +45,25 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             try
             {
-                var credentials = await _credentialStore.LoadFreshAsync();
+                var credentials = await _credentialStore.LoadAsync();
                 if (credentials is null) { StatusText.Text = "PersonalHub не подключён."; }
                 else
                 {
                     BaseUrlBox.Text = credentials.BaseUrl;
-                    TokenBox.Password = credentials.AccessToken;
-                    StatusText.Text = "Долгоживущий токен сохранён. Подключение будет выполняться напрямую без обновления токенов.";
+                    if (!string.IsNullOrWhiteSpace(credentials.Token))
+                    {
+                        TokenBox.Password = credentials.Token;
+                        StatusText.Text = "Долгоживущий токен сохранён.";
+                    }
+                    else
+                    {
+                        StatusText.Text = "Сохранённые учётные данные относятся к старой схеме. Создайте новый токен в Personal Hub и вставьте его ниже.";
+                    }
                 }
             }
             catch (Exception exception)
             {
-                StatusText.Text = $"Не удалось прочитать или обновить защищённые учётные данные: {exception.Message}";
+                StatusText.Text = $"Не удалось прочитать защищённые учётные данные: {exception.Message}";
             }
 
             await LoadGoogleCalendarSettingsAsync();
@@ -162,10 +169,10 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             var manual = ReadManualCredentials();
             await _credentialStore.SaveAsync(manual);
-            return await _credentialStore.LoadFreshAsync()
+            return await _credentialStore.LoadAsync()
                 ?? throw new InvalidOperationException("Не удалось загрузить сохранённые учётные данные.");
         }
-        return await _credentialStore.LoadFreshAsync()
+        return await _credentialStore.LoadAsync()
             ?? throw new InvalidOperationException("Сначала укажите долгоживущий токен Personal Hub.");
     }
 
@@ -392,7 +399,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         try
         {
             await _credentialStore.SaveAsync(ReadManualCredentials());
-            var credentials = await _credentialStore.LoadFreshAsync();
+            var credentials = await _credentialStore.LoadAsync();
             if (credentials is null) throw new InvalidOperationException("Не удалось сохранить учётные данные.");
             using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
             await client.TestConnectionAsync();
