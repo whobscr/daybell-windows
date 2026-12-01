@@ -12,12 +12,62 @@
       <StackPanel>
         <TextBlock Text="Новый тип / изменение выбранного" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
         <Grid Margin="0,10,0,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBox x:Name="NameBox" VerticalContentAlignment="Center" ToolTip="Название типа"/>
-          <TextBox x:Name="ColorBox" Grid.Column="1" Margin="8,0,0,0" VerticalContentAlignment="Center" ToolTip="Цвет, например #5267C8"/>
-          <Button x:Name="SaveButton" Grid.Column="2" Content="Добавить" Margin="8,0,0,0" Padding="12,7" Click="Save_Click"/>
+          <Button x:Name="SaveButton" Grid.Column="1" Content="Добавить" Margin="8,0,0,0" Padding="12,7" Click="Save_Click"/>
         </Grid>
-        <TextBlock Text="Цвет необязателен. Для изменения выберите тип в списке, отредактируйте поля и нажмите «Сохранить»." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,7,0,0"/>
+        <TextBlock Text="Цвет" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}" Margin="0,12,0,5"/>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <StackPanel>
+            <Border x:Name="SaturationValueBorder" Width="180" Height="116" CornerRadius="7" ClipToBounds="True"
+                    MouseLeftButtonDown="SaturationValue_MouseDown" MouseMove="SaturationValue_MouseMove"
+                    MouseLeftButtonUp="SaturationValue_MouseUp" Cursor="Cross">
+              <Grid>
+                <Border x:Name="HueSurface" Background="#B34DE0"/>
+                <Border Background="{StaticResource White}">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FFFFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Border.Background>
+                </Border>
+                <Border>
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="#FF000000" Offset="1"/></LinearGradientBrush></Border.Background>
+                </Border>
+                <Ellipse x:Name="ColorSelector" Width="12" Height="12" Stroke="White" StrokeThickness="2" Fill="Transparent"
+                         HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"/>
+              </Grid>
+            </Border>
+            <Slider x:Name="HueSlider" Minimum="0" Maximum="360" Value="285" Margin="0,8,0,0"
+                    ValueChanged="HueSlider_ValueChanged" Height="22">
+              <Slider.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                  <GradientStop Color="#FFFF0000" Offset="0"/><GradientStop Color="#FFFFFF00" Offset="0.17"/>
+                  <GradientStop Color="#FF00FF00" Offset="0.33"/><GradientStop Color="#FF00FFFF" Offset="0.5"/>
+                  <GradientStop Color="#FF0000FF" Offset="0.67"/><GradientStop Color="#FFFF00FF" Offset="0.83"/>
+                  <GradientStop Color="#FFFF0000" Offset="1"/>
+                </LinearGradientBrush>
+              </Slider.Background>
+            </Slider>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Margin="14,0,0,0">
+            <TextBlock Text="HEX" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}"/>
+            <Grid Margin="0,4,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="HexColorBox" Text="#8B5CF6" VerticalContentAlignment="Center"
+                       TextChanged="HexColorBox_TextChanged" LostFocus="HexColorBox_LostFocus"/>
+              <Border Grid.Column="1" x:Name="ColorPreview" Margin="7,0,0,0" CornerRadius="6"
+                      BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" Background="#8B5CF6"/>
+            </Grid>
+            <TextBlock Text="Готовые оттенки" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}" Margin="0,12,0,6"/>
+            <WrapPanel>
+              <Button Content="Бордовый" Tag="#8F2942" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
+              <Button Content="Бирюзовый" Tag="#168C8C" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
+              <Button Content="Зелёный" Tag="#397653" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
+              <Button Content="Индиго" Tag="#5267C8" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
+              <Button Content="Терракота" Tag="#C46A4A" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
+              <Button Content="Сливовый" Tag="#79518F" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
+            </WrapPanel>
+          </StackPanel>
+        </Grid>
+        <TextBlock Text="Выберите оттенок на спектре, задайте точный HEX-код или используйте готовый цвет. Цвет необязателен." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
       </StackPanel>
     </Border>
     <ListBox x:Name="TypesList" Grid.Row="2" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" SelectionChanged="TypesList_SelectionChanged">
