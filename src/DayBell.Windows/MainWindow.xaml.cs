@@ -253,7 +253,7 @@ public partial class MainWindow : Window
         try
         {
             var credentialStore = new PersonalHubCredentialStore(credentialsPath);
-            var credentials = await credentialStore.LoadFreshAsync();
+            var credentials = await credentialStore.LoadAsync();
             if (credentials is null) return;
             using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
             var snapshot = await client.GetSnapshotAsync();
@@ -341,7 +341,7 @@ public partial class MainWindow : Window
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "DayBell", "personalhub.credentials");
             var credentialStore = new PersonalHubCredentialStore(credentialsPath);
-            var credentials = await credentialStore.LoadFreshAsync();
+            var credentials = await credentialStore.LoadAsync();
             if (credentials is null) return;
 
             using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
@@ -598,7 +598,7 @@ public partial class MainWindow : Window
         try
         {
             var credentialStore = new PersonalHubCredentialStore(credentialsPath);
-            var credentials = await credentialStore.LoadFreshAsync();
+            var credentials = await credentialStore.LoadAsync();
             if (credentials is null) return await ReadCacheAsync();
 
             using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
