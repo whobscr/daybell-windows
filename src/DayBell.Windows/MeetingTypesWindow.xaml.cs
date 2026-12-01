@@ -81,7 +81,7 @@ public partial class MeetingTypesWindow : Window
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not MeetingTypeItem item) return;
-        if (MessageBox.Show(this, $"Удалить тип «{item.Name}»? У существующих встреч этот тип будет сброшен.",
+        if (System.Windows.MessageBox.Show(this, $"Удалить тип «{item.Name}»? У существующих встреч этот тип будет сброшен.",
                 "Удаление типа", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
@@ -130,7 +130,7 @@ public sealed class MeetingTypeItem(PersonalHubMeetingTypeDto dto)
     {
         get
         {
-            try { return new SolidColorBrush((Color)new ColorConverter().ConvertFromString(Color ?? "#5267C8")); }
+            try { return new SolidColorBrush((System.Windows.Media.Color)new System.Windows.Media.ColorConverter().ConvertFromString(Color ?? "#5267C8")); }
             catch { return Brushes.SlateBlue; }
         }
     }
