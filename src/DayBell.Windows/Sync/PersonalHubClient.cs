@@ -123,6 +123,9 @@ public sealed class PersonalHubClient : IDisposable
             require_meeting_type = requireMeetingType
         }, cancellationToken);
 
+    public Task<PersonalHubMeetingDto[]> GetMeetingsAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubMeetingDto[]>("/v1/daybell/meetings?include_deleted=true", cancellationToken);
+
     public Task<PersonalHubNoteDto[]> GetNotesAsync(Guid? occurrenceId = null, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubNoteDto[]>(occurrenceId is null
             ? "/v1/notes/"
