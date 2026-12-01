@@ -129,7 +129,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             ScrollToEnd();
             StatusText.Text = "";
             var active = rows.LastOrDefault(x => x.Role == "assistant" &&
-                x.Status is "queued" or "running" or "streaming" && x.JobId is not null);
+                x.Status is "queued" or "prefill" or "running" or "streaming" && x.JobId is not null);
             if (active?.JobId is Guid jobId)
                 StartGeneration(jobId, active.Id);
         }
@@ -306,7 +306,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
     private async void Cancel_Click(object sender, RoutedEventArgs e)
     {
         var active = _messages.LastOrDefault(x => x.Role == "assistant" && x.JobId is not null &&
-            x.Status is "queued" or "running" or "streaming");
+            x.Status is "queued" or "prefill" or "running" or "streaming");
         if (active?.JobId is not Guid jobId || _client is null) return;
         try
         {
@@ -322,7 +322,11 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
     {
         var isUser = message.Role == "user";
         return new ChatBubble(
-            message.Id, message.Role, message.Content, message.Status, message.JobId,
+            message.Id, message.Role,
+            string.IsNullOrWhiteSpace(message.Content) && message.Status == "failed"
+                ? "Генерация завершилась ошибкой. Подробности недоступны."
+                : message.Content,
+            message.Status, message.JobId,
             isUser ? "Вы" : "Qwen",
             isUser ? System.Windows.HorizontalAlignment.Right : System.Windows.HorizontalAlignment.Left,
             isUser ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : (System.Windows.Media.Brush)FindResource("DayBellStatusSurface"),
