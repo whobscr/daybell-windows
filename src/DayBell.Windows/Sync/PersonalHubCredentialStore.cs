@@ -8,14 +8,12 @@ namespace DayBell.Windows.Sync;
 public sealed class PersonalHubCredentialStore(string filePath)
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("DayBell.PersonalHub.Credentials.v1");
-    private static readonly SemaphoreSlim RefreshGate = new(1, 1);
-
     public async Task SaveAsync(PersonalHubCredentials credentials, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         var normalized = PersonalHubEndpoint.Normalize(credentials.BaseUrl);
-        if (string.IsNullOrWhiteSpace(credentials.AccessToken))
-            throw new ArgumentException("Access token is required.", nameof(credentials));
+        if (string.IsNullOrWhiteSpace(credentials.Token))
+            throw new ArgumentException("Personal Hub token is required.", nameof(credentials));
 
         var plain = JsonSerializer.SerializeToUtf8Bytes(credentials with { BaseUrl = normalized });
         try
@@ -38,9 +36,6 @@ public sealed class PersonalHubCredentialStore(string filePath)
         try { return JsonSerializer.Deserialize<PersonalHubCredentials>(plain); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
-
-    public Task<PersonalHubCredentials?> LoadFreshAsync(CancellationToken cancellationToken = default) =>
-        LoadAsync(cancellationToken);
 
     public void Delete()
     {
