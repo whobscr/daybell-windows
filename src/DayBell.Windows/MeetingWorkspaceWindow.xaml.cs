@@ -17,6 +17,7 @@ public partial class MeetingWorkspaceWindow : Window
     private PersonalHubNoteDto? _selected;
     private bool _loading;
     private bool _dirty;
+    private Guid _saveMutationId = Guid.NewGuid();
 
     public MeetingWorkspaceWindow(Meeting meeting, string? meetingTypeName = null)
     {
@@ -68,6 +69,7 @@ public partial class MeetingWorkspaceWindow : Window
     {
         _selected = note;
         _dirty = false;
+        _saveMutationId = Guid.NewGuid();
         EditorHeading.Text = "Редактирование заметки · Markdown";
         NoteTitleBox.Text = note.Title;
         NoteContentBox.Text = note.ContentMarkdown;
@@ -80,6 +82,7 @@ public partial class MeetingWorkspaceWindow : Window
     {
         _selected = null;
         _dirty = false;
+        _saveMutationId = Guid.NewGuid();
         EditorHeading.Text = "Выберите заметку или создайте новую";
         NoteTitleBox.Clear(); NoteContentBox.Clear();
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = false;
@@ -90,6 +93,7 @@ public partial class MeetingWorkspaceWindow : Window
     {
         _selected = null;
         _dirty = false;
+        _saveMutationId = Guid.NewGuid();
         NotesList.SelectedItem = null;
         EditorHeading.Text = "Новая заметка · Markdown";
         NoteTitleBox.Clear(); NoteContentBox.Clear();
@@ -97,6 +101,14 @@ public partial class MeetingWorkspaceWindow : Window
         SaveButton.IsEnabled = true; DeleteButton.IsEnabled = false;
         NoteTitleBox.Focus();
         StatusText.Text = "Новая заметка будет связана с этой встречей.";
+    }
+
+    private void Editor_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loading || !NoteTitleBox.IsEnabled) return;
+        _dirty = true;
+        _saveMutationId = Guid.NewGuid();
+        SaveButton.IsEnabled = true;
     }
 
     private async void SaveNote_Click(object sender, RoutedEventArgs e)
@@ -107,11 +119,10 @@ public partial class MeetingWorkspaceWindow : Window
             _loading = true;
             SaveButton.IsEnabled = false;
             await EnsureClientAsync();
-            var mutationId = Guid.NewGuid();
             var saved = _selected is null
-                ? await _client!.CreateNoteAsync(NoteTitleBox.Text, NoteContentBox.Text, "manual", mutationId)
+                ? await _client!.CreateNoteAsync(NoteTitleBox.Text, NoteContentBox.Text, "manual", _saveMutationId)
                 : await _client!.UpdateNoteAsync(_selected.Id, NoteTitleBox.Text, NoteContentBox.Text,
-                    _selected.Revision, mutationId);
+                    _selected.Revision, _saveMutationId);
             if (_selected is null)
                 await _client!.LinkNoteToMeetingAsync(saved.Id, _meeting.Id, Guid.NewGuid());
             _dirty = false;
