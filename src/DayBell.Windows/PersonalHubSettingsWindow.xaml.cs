@@ -181,7 +181,6 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             await _credentialStore.SaveAsync(credentials);
             PairingCodeBox.Clear(); TokenBox.Clear(); RefreshTokenBox.Clear();
             StatusText.Text = "Устройство успешно привязано. Refresh token сохранён в DPAPI; обновление access token будет автоматическим.";
-            DialogResult = true;
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
     }
