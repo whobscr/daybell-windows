@@ -50,7 +50,7 @@ public partial class RecurrenceEditorWindow : Window
                 Text = DayLabel(day),
                 VerticalAlignment = VerticalAlignment.Center
             });
-            var input = new TextBox
+            var input = new System.Windows.Controls.TextBox
             {
                 Text = _weekdayTimeValues[day],
                 Width = 104,
