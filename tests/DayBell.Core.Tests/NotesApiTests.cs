@@ -35,7 +35,9 @@ public sealed class NotesApiTests
 
         await client.CreateNoteAsync("Minutes", "# Decisions", "manual", mutationId);
         await client.UpdateNoteAsync(noteId, "Minutes v2", "Updated", 3, mutationId);
-        await client.LinkNoteToMeetingAsync(noteId, occurrenceId, mutationId);
+        var link = await client.LinkNoteToMeetingAsync(noteId, occurrenceId, mutationId);
+        Assert.Equal(noteId, link.NoteId);
+        Assert.Equal(occurrenceId, link.OccurrenceId);
         await client.UnlinkNoteFromMeetingAsync(noteId, occurrenceId, mutationId);
         await client.DeleteNoteAsync(noteId, 4, mutationId);
 
@@ -57,11 +59,15 @@ public sealed class NotesApiTests
         {
             Requests.Add(request.RequestUri!.ToString());
             Bodies.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
-            var json = request.RequestUri.Query.Contains("occurrence_id=", StringComparison.Ordinal)
-                ? """[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","title":"Decision","content_markdown":"- Ship","source":"manual","revision":2,"meeting_ids":["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],"created_at":null,"updated_at":null,"deleted_at":null}]"""
-                : request.RequestUri.AbsolutePath == "/v1/notes/"
-                    ? """[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","title":"Meeting minutes","content_markdown":"# Minutes","source":"manual","revision":3,"meeting_ids":[],"created_at":null,"updated_at":null,"deleted_at":null}]"""
-                    : """{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","title":"Meeting minutes","content_markdown":"# Minutes","source":"manual","revision":4,"meeting_ids":["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],"created_at":null,"updated_at":null,"deleted_at":null}""";
+            var json = request.Method == HttpMethod.Get
+                ? request.RequestUri.Query.Contains("occurrence_id=", StringComparison.Ordinal)
+                    ? """[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","title":"Decision","content_markdown":"- Ship","source":"manual","revision":2,"meeting_ids":["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],"created_at":null,"updated_at":null,"deleted_at":null}]"""
+                    : """[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","title":"Meeting minutes","content_markdown":"# Minutes","source":"manual","revision":3,"meeting_ids":[],"created_at":null,"updated_at":null,"deleted_at":null}]"""
+                : request.Method == HttpMethod.Put
+                    ? """{"note_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","occurrence_id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","relation_metadata":{"role":"meeting-note"},"created_at":null}"""
+                    : request.Method == HttpMethod.Delete
+                        ? """{"deleted":true}"""
+                        : """{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","title":"Meeting minutes","content_markdown":"# Minutes","source":"manual","revision":4,"meeting_ids":["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],"created_at":null,"updated_at":null,"deleted_at":null}""";
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
