@@ -201,7 +201,7 @@ public sealed class PersonalHubClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new PersonalHubConnectionException("PersonalHub отклонил access token. Если автоматическое обновление не удалось, привяжите устройство заново.", response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new PersonalHubConnectionException("У устройства нет необходимого разрешения PersonalHub (daybell:read или daybell:write).", response.StatusCode);
+            throw new PersonalHubConnectionException("У устройства нет нужных разрешений PersonalHub. Для встреч нужны daybell:read / daybell:write, для заметок — notes:read / notes:write. Создайте новый pairing code с нужными scopes и привяжите устройство заново.", response.StatusCode);
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         throw new PersonalHubConnectionException($"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(), response.StatusCode);
     }
