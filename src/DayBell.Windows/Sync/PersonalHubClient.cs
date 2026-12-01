@@ -119,6 +119,36 @@ public sealed class PersonalHubClient : IDisposable
             require_meeting_type = requireMeetingType
         }, cancellationToken);
 
+    public Task<PersonalHubNoteDto[]> GetNotesAsync(Guid? occurrenceId = null, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubNoteDto[]>(occurrenceId is null
+            ? "/v1/notes/"
+            : $"/v1/notes/?occurrence_id={occurrenceId}", cancellationToken);
+
+    public Task<PersonalHubNoteDto> CreateNoteAsync(string title, string contentMarkdown, string source, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubNoteDto>(HttpMethod.Post, "/v1/notes/", new
+        {
+            title, content_markdown = contentMarkdown, source, mutation_id = mutationId
+        }, cancellationToken);
+
+    public Task<PersonalHubNoteDto> UpdateNoteAsync(Guid id, string title, string contentMarkdown, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubNoteDto>(HttpMethod.Patch, $"/v1/notes/{id}", new
+        {
+            title, content_markdown = contentMarkdown,
+            expected_revision = expectedRevision, mutation_id = mutationId
+        }, cancellationToken);
+
+    public Task<JsonElement> DeleteNoteAsync(Guid id, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/notes/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    public Task<PersonalHubNoteLinkDto> LinkNoteToMeetingAsync(Guid noteId, Guid occurrenceId, Guid mutationId, string role = "meeting-note", CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubNoteLinkDto>(HttpMethod.Put, $"/v1/notes/{noteId}/meetings/{occurrenceId}", new
+        {
+            mutation_id = mutationId, relation_metadata = new { role }
+        }, cancellationToken);
+
+    public Task<JsonElement> UnlinkNoteFromMeetingAsync(Guid noteId, Guid occurrenceId, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/notes/{noteId}/meetings/{occurrenceId}?mutation_id={mutationId}", null, cancellationToken);
+
     private static Dictionary<string, int> ToWeekdayTimes(WeeklyRecurrence series)
     {
         var times = series.WeekdayTimes.Count > 0
@@ -192,3 +222,20 @@ public sealed record PersonalHubCalendarSettingsDto(
     [property: JsonPropertyName("require_meeting_type")] bool RequireMeetingType,
     int Revision,
     [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+
+public sealed record PersonalHubNoteDto(
+    Guid Id,
+    string Title,
+    [property: JsonPropertyName("content_markdown")] string ContentMarkdown,
+    string Source,
+    int Revision,
+    [property: JsonPropertyName("meeting_ids")] Guid[] MeetingIds,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
+    [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt);
+
+public sealed record PersonalHubNoteLinkDto(
+    [property: JsonPropertyName("note_id")] Guid NoteId,
+    [property: JsonPropertyName("occurrence_id")] Guid OccurrenceId,
+    [property: JsonPropertyName("relation_metadata")] JsonElement RelationMetadata,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt);
