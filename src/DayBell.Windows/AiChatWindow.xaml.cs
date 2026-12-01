@@ -38,7 +38,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         _initialized = true;
         try
         {
-            var credentials = await _credentialStore.LoadFreshAsync();
+            var credentials = await _credentialStore.LoadAsync();
             if (credentials is null)
             {
                 StatusText.Text = "Сначала подключите PersonalHub в настройках DayBell.";
@@ -55,7 +55,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
                 MessageInput.IsEnabled = false;
                 StatusText.Text = "У текущей привязки PersonalHub отсутствуют разрешения " +
                     string.Join(", ", missingScopes) +
-                    ". Создайте новый pairing code с ai:read и ai:write, привяжите устройство заново в настройках DayBell и затем отзовите старую привязку.";
+                    ". Создайте новый долгоживущий токен DayBell с разрешениями ai:read и ai:write в PersonalHub и замените токен в настройках приложения.";
                 return;
             }
             await LoadConversationsAsync();
