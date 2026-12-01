@@ -38,7 +38,7 @@ public sealed class PersonalHubRealtimeSync(
             {
                 type = "auth",
                 protocol_version = 1,
-                access_token = credentials.AccessToken,
+                access_token = credentials.Token,
                 sync_mode = previousState is null ? "snapshot" : "replay"
             }, cancellationToken);
 
