@@ -255,7 +255,11 @@ public partial class AiChatWindow : Window
         switch (type)
         {
             case "reset":
-                _messages[index] = current with { Content = "", Status = "streaming" };
+                _messages[index] = current with { Content = "", Status = "streaming", Citations = [] };
+                break;
+            case "sources":
+                if (payload.TryGetProperty("citations", out var citations) && citations.ValueKind == JsonValueKind.Array)
+                    _messages[index] = current with { Citations = citations.Deserialize<PersonalHubCitationDto[]>(JsonOptionsForChat) ?? [] };
                 break;
             case "token":
                 _messages[index] = current with
@@ -294,6 +298,8 @@ public partial class AiChatWindow : Window
         catch (Exception exception) { ShowError(exception); }
     }
 
+    private static readonly JsonSerializerOptions JsonOptionsForChat = new(JsonSerializerDefaults.Web);
+
     private ChatBubble ToBubble(PersonalHubChatMessageDto message)
     {
         var isUser = message.Role == "user";
@@ -301,7 +307,41 @@ public partial class AiChatWindow : Window
             message.Id, message.Role, message.Content, message.Status, message.JobId,
             isUser ? "Вы" : "Qwen",
             isUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-            isUser ? (Brush)FindResource("DayBellAccentSoft") : (Brush)FindResource("DayBellStatusSurface"));
+            isUser ? (Brush)FindResource("DayBellAccentSoft") : (Brush)FindResource("DayBellStatusSurface"),
+            (message.Citations ?? []).Select(ToCitationBubble).ToArray());
+    }
+
+    private static CitationBubble ToCitationBubble(PersonalHubCitationDto citation)
+    {
+        var type = citation.SourceType switch
+        {
+            "note" => "Заметка", "meeting" => "Встреча",
+            "transcript" => "Транскрипт", "meeting_intelligence" => "Анализ встречи",
+            _ => citation.SourceType
+        };
+        var details = new List<string> { type };
+        var metadata = citation.Metadata;
+        if (metadata.ValueKind == JsonValueKind.Object)
+        {
+            if (metadata.TryGetProperty("starts_at", out var starts) && starts.ValueKind == JsonValueKind.String)
+                details.Add("Дата: " + starts.GetString());
+            if (metadata.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String)
+                details.Add("Язык: " + language.GetString());
+            if (metadata.TryGetProperty("start_seconds", out var start) && start.TryGetDouble(out var from) &&
+                metadata.TryGetProperty("end_seconds", out var end) && end.TryGetDouble(out var to))
+                details.Add($"Фрагмент: {FormatTime(from)}–{FormatTime(to)}");
+            if (metadata.TryGetProperty("section", out var section) && section.ValueKind == JsonValueKind.String)
+                details.Add("Раздел: " + section.GetString());
+            if (metadata.TryGetProperty("segment_sequences", out var segments) && segments.ValueKind == JsonValueKind.Array)
+                details.Add("Сегменты: " + string.Join(", ", segments.EnumerateArray().Take(20).Select(x => x.ToString())));
+        }
+        return new CitationBubble($"[{citation.Id}] {citation.Title}", string.Join(" · ", details));
+    }
+
+    private static string FormatTime(double seconds)
+    {
+        var total = Math.Max(0, (int)seconds);
+        return $"{total / 60}:{total % 60:00}";
     }
 
     private void UpdateGenerationControls()
@@ -321,7 +361,9 @@ public partial class AiChatWindow : Window
         StatusText.Text = exception.Message;
     }
 
+    private sealed record CitationBubble(string Header, string Details);
+
     private sealed record ChatBubble(
         Guid Id, string Role, string Content, string Status, Guid? JobId,
-        string Header, HorizontalAlignment Alignment, Brush BubbleBrush);
+        string Header, HorizontalAlignment Alignment, Brush BubbleBrush, CitationBubble[] Citations);
 }

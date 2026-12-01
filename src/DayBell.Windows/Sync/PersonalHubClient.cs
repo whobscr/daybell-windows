@@ -379,7 +379,8 @@ public sealed record PersonalHubChatMessageDto(
     [property: JsonPropertyName("job_id")] Guid? JobId,
     string? Provider, string? Model,
     [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
+    [property: JsonPropertyName("citations")] PersonalHubCitationDto[]? Citations);
 
 public sealed record PersonalHubChatSendDto(
     [property: JsonPropertyName("job_id")] Guid JobId,
@@ -395,3 +396,12 @@ public sealed record PersonalHubIdentityDto(
     [property: JsonPropertyName("display_name")] string DisplayName,
     [property: JsonPropertyName("is_active")] bool IsActive,
     string[] Scopes);
+
+public sealed record PersonalHubCitationDto(
+    string Id,
+    [property: JsonPropertyName("source_type")] string SourceType,
+    [property: JsonPropertyName("source_id")] string SourceId,
+    [property: JsonPropertyName("chunk_id")] string ChunkId,
+    [property: JsonPropertyName("source_version")] string SourceVersion,
+    string Title,
+    JsonElement Metadata);
