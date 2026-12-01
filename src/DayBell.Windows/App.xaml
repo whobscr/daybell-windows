@@ -228,21 +228,31 @@
         <Setter Property="Foreground" Value="{DynamicResource DayBellDropdownText}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Padding" Value="10,7" />
+        <Setter Property="MinHeight" Value="36" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="{x:Type ComboBoxItem}">
-              <Border x:Name="ItemChrome" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                <ContentPresenter />
+              <Border x:Name="ItemChrome"
+                      Background="{TemplateBinding Background}"
+                      Padding="{TemplateBinding Padding}"
+                      SnapsToDevicePixels="True">
+                <ContentPresenter ContentSource="Content"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  RecognizesAccessKey="True"
+                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsHighlighted" Value="True">
                   <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource DayBellDropdownHover}" />
-                  <Setter Property="Foreground" Value="{DynamicResource DayBellDropdownText}" />
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
                   <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource DayBellAccentSoft}" />
-                  <Setter Property="Foreground" Value="{DynamicResource DayBellDropdownText}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.5" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -254,72 +264,96 @@
         <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource DayBellFieldBorder}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="9,6" />
-        <Setter Property="MinHeight" Value="36" />
-        <Setter Property="MinWidth" Value="180" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="MinWidth" Value="220" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="{x:Type ComboBox}">
-              <Grid>
-                <ToggleButton x:Name="DropDownToggle" Focusable="False"
-                              Foreground="{DynamicResource DayBellText}"
+              <Grid SnapsToDevicePixels="True">
+                <Border x:Name="ComboChrome"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="7">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="34" />
+                    </Grid.ColumnDefinitions>
+                    <ContentPresenter Grid.Column="0"
+                                      Margin="10,0,4,0"
+                                      IsHitTestVisible="False"
+                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                      TextElement.Foreground="{TemplateBinding Foreground}"
+                                      Content="{TemplateBinding SelectionBoxItem}"
+                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                      ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                      RecognizesAccessKey="True" />
+                    <Path Grid.Column="1"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Data="M 0 0 L 4 4 L 8 0"
+                          Stroke="{DynamicResource DayBellMuted}"
+                          StrokeThickness="1.5"
+                          IsHitTestVisible="False" />
+                  </Grid>
+                </Border>
+                <ToggleButton x:Name="DropDownToggle"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              Focusable="False"
                               IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                               ClickMode="Press">
                   <ToggleButton.Template>
                     <ControlTemplate TargetType="{x:Type ToggleButton}">
-                      <Border x:Name="ToggleChrome" Background="{DynamicResource DayBellField}"
-                              BorderBrush="{DynamicResource DayBellFieldBorder}" BorderThickness="1" CornerRadius="6">
-                        <Grid>
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="30" />
-                          </Grid.ColumnDefinitions>
-                          <ContentPresenter Grid.Column="0" Margin="9,6" VerticalAlignment="Center"
-                                            TextElement.Foreground="{DynamicResource DayBellText}"
-                                            Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"
-                                            ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"
-                                            ContentStringFormat="{Binding SelectionBoxItemStringFormat, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}" />
-                          <Path Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Data="M 0 0 L 4 4 L 8 0" Stroke="{DynamicResource DayBellMuted}"
-                                StrokeThickness="1.5" />
-                        </Grid>
-                      </Border>
-                      <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                          <Setter TargetName="ToggleChrome" Property="Background" Value="{DynamicResource DayBellHoverBackground}" />
-                          <Setter TargetName="ToggleChrome" Property="BorderBrush" Value="{DynamicResource DayBellHoverBorder}" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                          <Setter TargetName="ToggleChrome" Property="Background" Value="{DynamicResource DayBellHoverBackground}" />
-                        </Trigger>
-                      </ControlTemplate.Triggers>
+                      <Border Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}"
+                              SnapsToDevicePixels="True" />
                     </ControlTemplate>
                   </ToggleButton.Template>
                 </ToggleButton>
-                <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
-                       Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}"
+                <Popup x:Name="PART_Popup"
+                       Placement="Bottom"
+                       PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                       AllowsTransparency="True"
+                       Focusable="False"
+                       IsOpen="{TemplateBinding IsDropDownOpen}"
                        PopupAnimation="Fade">
                   <Border Background="{DynamicResource DayBellDropdownSurface}"
-                          BorderBrush="{DynamicResource DayBellDropdownBorder}" BorderThickness="1"
-                          CornerRadius="6" Margin="0,3,0,0"
-                          MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                          Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                    <ScrollViewer MaxHeight="300" CanContentScroll="True"
-                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                      <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                          BorderBrush="{DynamicResource DayBellDropdownBorder}"
+                          BorderThickness="1"
+                          CornerRadius="7"
+                          Margin="0,3,0,0"
+                          MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                    <ScrollViewer MaxHeight="320"
+                                  CanContentScroll="True"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                      <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"
+                                      SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                     </ScrollViewer>
                   </Border>
                 </Popup>
               </Grid>
               <ControlTemplate.Triggers>
-                <Trigger Property="HasItems" Value="False">
-                  <Setter TargetName="PART_Popup" Property="MinHeight" Value="0" />
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="ComboChrome" Property="BorderBrush" Value="{DynamicResource DayBellHoverBorder}" />
+                  <Setter TargetName="ComboChrome" Property="Background" Value="{DynamicResource DayBellHoverBackground}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                  <Setter TargetName="ComboChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                  <Setter TargetName="DropDownToggle" Property="Opacity" Value="0.5" />
+                  <Setter TargetName="ComboChrome" Property="Opacity" Value="0.5" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
