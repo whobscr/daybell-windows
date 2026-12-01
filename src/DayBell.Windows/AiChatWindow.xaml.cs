@@ -143,7 +143,7 @@ public partial class AiChatWindow : Window
 
     private async void Send_Click(object sender, RoutedEventArgs e) => await SendMessageAsync();
 
-    private async void MessageInput_KeyDown(object sender, KeyEventArgs e)
+    private async void MessageInput_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
         e.Handled = true;
@@ -457,5 +457,5 @@ public partial class AiChatWindow : Window
 
     private sealed record ChatBubble(
         Guid Id, string Role, string Content, string Status, Guid? JobId,
-        string Header, HorizontalAlignment Alignment, Brush BubbleBrush, CitationBubble[] Citations);
+        string Header, System.Windows.HorizontalAlignment Alignment, System.Windows.Media.Brush BubbleBrush, CitationBubble[] Citations);
 }
