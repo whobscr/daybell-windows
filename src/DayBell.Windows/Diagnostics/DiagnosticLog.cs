@@ -21,7 +21,10 @@ public static class DiagnosticLog
             {
                 Directory.CreateDirectory(DirectoryPath);
                 if (File.Exists(FilePath) && new FileInfo(FilePath).Length > MaxBytes)
+                {
                     File.Copy(FilePath, FilePath + ".1", true);
+                    File.WriteAllText(FilePath, "");
+                }
                 var safe = Redact(message + (exception is null ? "" : Environment.NewLine + exception));
                 File.AppendAllText(FilePath,
                     $"[{DateTimeOffset.Now:O}] [{category}] {safe}{Environment.NewLine}",
