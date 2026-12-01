@@ -174,6 +174,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         catch (Exception exception)
         {
             StatusText.Text = "Не удалось отправить сообщение.";
+            AddErrorBubble("Не удалось отправить сообщение: " + exception.Message);
             ShowError(exception);
         }
     }
@@ -223,6 +224,10 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
                     {
                         _generationActive = false;
                         UpdateGenerationControls();
+                        if (job.Status == "failed")
+                            SetAssistantError(messageId, job.ErrorMessage ?? "Генерация завершилась ошибкой.");
+                        else if (job.Status == "cancelled")
+                            SetAssistantError(messageId, "Генерация остановлена.");
                         StatusText.Text = job.Status == "completed" ? "" :
                             job.Status == "cancelled" ? "Генерация остановлена." :
                             job.ErrorMessage ?? "Генерация завершилась ошибкой.";
@@ -239,6 +244,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             {
                 _generationActive = false;
                 UpdateGenerationControls();
+                SetAssistantError(messageId, "Ошибка получения ответа: " + exception.Message);
                 StatusText.Text = "Не удалось восстановить поток. Откройте диалог повторно, чтобы продолжить.";
                 ShowError(exception);
             });
@@ -270,6 +276,20 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             case "status":
                 var status = payload.TryGetProperty("status", out var value) ? value.GetString() : null;
                 if (status is not null) _messages[index] = current with { Status = status };
+                break;
+            case "error":
+            case "failed":
+                var error = payload.TryGetProperty("error", out var errorValue) && errorValue.ValueKind == JsonValueKind.String
+                    ? errorValue.GetString()
+                    : payload.TryGetProperty("message", out var messageValue) && messageValue.ValueKind == JsonValueKind.String
+                        ? messageValue.GetString()
+                        : null;
+                _messages[index] = current with
+                {
+                    Content = string.IsNullOrWhiteSpace(error) ? "Не удалось сгенерировать ответ." : "Ошибка: " + error,
+                    Status = "failed"
+                };
+                ScrollToEnd();
                 break;
         }
     }
@@ -411,6 +431,28 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
     {
         var total = Math.Max(0, (int)seconds);
         return $"{total / 60}:{total % 60:00}";
+    }
+
+    private void SetAssistantError(Guid messageId, string error)
+    {
+        var index = _messages.ToList().FindIndex(x => x.Id == messageId);
+        if (index < 0) return;
+        var current = _messages[index];
+        _messages[index] = current with
+        {
+            Content = string.IsNullOrWhiteSpace(current.Content) ? "Ошибка: " + error : current.Content + "\n\nОшибка: " + error,
+            Status = "failed"
+        };
+        ScrollToEnd();
+    }
+
+    private void AddErrorBubble(string error)
+    {
+        _messages.Add(new ChatBubble(
+            Guid.NewGuid(), "assistant", "Ошибка: " + error, "failed", null,
+            "DayBell", System.Windows.HorizontalAlignment.Left,
+            (System.Windows.Media.Brush)FindResource("DayBellStatusSurface"), []));
+        ScrollToEnd();
     }
 
     private void UpdateGenerationControls()
