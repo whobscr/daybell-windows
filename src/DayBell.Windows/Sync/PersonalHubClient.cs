@@ -57,7 +57,8 @@ public sealed class PersonalHubClient : IDisposable
             id = meeting.Id, starts_at = meeting.MeetingAt, title = meeting.Title, source = meeting.Source,
             description = meeting.Description, lead_minutes = meeting.LeadMinutes,
             recurrence_series_id = meeting.RecurrenceSeriesId, occurrence_date = meeting.OccurrenceDate,
-            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId, mutation_id = mutationId
+            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId,
+            retain_media = meeting.RetainMedia, mutation_id = mutationId
         }, cancellationToken);
 
     public Task<PersonalHubMeetingDto> UpdateMeetingAsync(Meeting meeting, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
@@ -67,7 +68,8 @@ public sealed class PersonalHubClient : IDisposable
             title = meeting.Title, source = meeting.Source, description = meeting.Description,
             lead_minutes = meeting.LeadMinutes, cancelled = meeting.Cancelled, completed = meeting.Completed,
             snooze_until = meeting.SnoozeUntil, snooze_count = meeting.SnoozeCount,
-            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId
+            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId,
+            retain_media = meeting.RetainMedia
         }, cancellationToken);
 
     public Task<JsonElement> DeleteMeetingAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
@@ -174,6 +176,53 @@ public sealed class PersonalHubClient : IDisposable
 
     public Task<PersonalHubMediaJobDto> GetMediaJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubMediaJobDto>($"/v1/media/jobs/{jobId}", cancellationToken);
+
+    public async Task<JsonElement> UploadMeetingAssetAsync(
+        Guid occurrenceId, string filePath, CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("Файл записи не найден.", filePath);
+
+        var extension = Path.GetExtension(filePath).ToLowerInvariant();
+        var contentType = extension switch
+        {
+            ".mp4" => "video/mp4",
+            ".mov" => "video/quicktime",
+            ".webm" => "video/webm",
+            ".mp3" => "audio/mpeg",
+            ".wav" => "audio/wav",
+            ".m4a" => "audio/mp4",
+            ".mkv" => "application/octet-stream",
+            _ => throw new InvalidOperationException("Поддерживаются MKV, MP4, MOV, WebM, MP3, WAV и M4A.")
+        };
+        if (_credentialStore is not null)
+            _credentials = await _credentialStore.LoadAsync(cancellationToken) ?? _credentials;
+
+        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using var multipart = new MultipartFormDataContent();
+        using var fileContent = new StreamContent(stream, 1024 * 1024);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        multipart.Add(fileContent, "file", Path.GetFileName(filePath));
+
+        using var uploadClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            _baseUrl + $"/v1/media/meetings/{occurrenceId}/assets") { Content = multipart };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.Token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        DiagnosticLog.Write("Media", $"Uploading meeting recording; occurrence={occurrenceId}; file={Path.GetFileName(filePath)}; bytes={stream.Length}.");
+        using var response = await uploadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, cancellationToken);
+        DiagnosticLog.Write("Media", $"Meeting recording uploaded; occurrence={occurrenceId}.");
+        return result;
+    }
+
+    public Task<JsonElement> EnqueueTranscriptionAsync(
+        Guid assetId, Guid idempotencyKey, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, $"/v1/media/assets/{assetId}/transcriptions",
+            new { idempotency_key = idempotencyKey.ToString() }, cancellationToken);
 
     public Task<PersonalHubConversationDto[]> GetAiConversationsAsync(CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubConversationDto[]>("/v1/ai/conversations", cancellationToken);
@@ -332,7 +381,7 @@ public sealed class PersonalHubClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new PersonalHubConnectionException("Personal Hub отклонил токен. Проверьте его или создайте новый в панели управления.", response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new PersonalHubConnectionException("У токена Personal Hub недостаточно разрешений. Для DayBell нужны daybell:read / daybell:write, для заметок — notes:read / notes:write, для AI Chat — ai:read / ai:write. Создайте новый долгоживущий токен в панели Personal Hub и замените его в настройках.", response.StatusCode);
+            throw new PersonalHubConnectionException("У токена Personal Hub недостаточно разрешений. Для DayBell нужны daybell:read / daybell:write, для заметок — notes:read / notes:write, для AI Chat — ai:read / ai:write, для загрузки записей — media:read / media:write. Создайте новый долгоживущий токен в панели Personal Hub и замените его в настройках.", response.StatusCode);
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         throw new PersonalHubConnectionException($"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(), response.StatusCode);
     }

@@ -24,7 +24,8 @@ public sealed class SqliteDayBellStoreTests
                 Description = "Quarterly planning",
                 LeadMinutes = 15,
                 SnoozeUntil = new DateTimeOffset(2026, 11, 30, 9, 50, 0, TimeSpan.Zero),
-                SnoozeCount = 1
+                SnoozeCount = 1,
+                RetainMedia = true
             };
 
             await store.SaveMeetingAsync(meeting);
@@ -34,6 +35,7 @@ public sealed class SqliteDayBellStoreTests
             Assert.Equal(meeting.MeetingAt.ToUniversalTime(), loaded.MeetingAt.ToUniversalTime());
             Assert.Equal(meeting.Title, loaded.Title);
             Assert.Equal(meeting.SnoozeUntil, loaded.SnoozeUntil);
+            Assert.True(loaded.RetainMedia);
             Assert.Single(await store.GetMeetingsAsync());
 
             await store.SaveMeetingAsync(meeting with { Title = "Updated", Completed = true });

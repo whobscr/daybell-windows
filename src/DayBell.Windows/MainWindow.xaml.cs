@@ -185,7 +185,7 @@ public partial class MainWindow : Window
             _workspaceScrollOffset = MainContent.VerticalOffset;
             DashboardView.Visibility = Visibility.Collapsed;
             HistoryView.Visibility = Visibility.Collapsed;
-            WorkspaceHost.Content = new MeetingWorkspaceWindow(meeting, typeName, CloseMeetingWorkspace);
+            WorkspaceHost.Content = new MeetingWorkspaceWindow(meeting, typeName, CloseMeetingWorkspace, SaveMeetingFromWorkspaceAsync);
             WorkspaceHost.Visibility = Visibility.Visible;
             MainContent.ScrollToTop();
         }
@@ -195,6 +195,13 @@ public partial class MainWindow : Window
         }
     }
 
+
+    private async Task SaveMeetingFromWorkspaceAsync(Meeting meeting)
+    {
+        await _viewModel.SaveAsync(meeting);
+        await SyncOutboxAsync();
+        await ReconcileScheduleAsync();
+    }
 
     private void CloseMeetingWorkspace()
     {

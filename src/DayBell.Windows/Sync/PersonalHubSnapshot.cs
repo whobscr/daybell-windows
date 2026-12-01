@@ -25,7 +25,8 @@ public sealed record PersonalHubSnapshot(
             RecurrenceSeriesId = x.RecurrenceSeriesId,
             OccurrenceDate = x.OccurrenceDate,
             IsRecurrenceException = x.RecurrenceException,
-            MeetingTypeId = x.MeetingTypeId
+            MeetingTypeId = x.MeetingTypeId,
+            RetainMedia = x.RetainMedia ?? false
         }, x.Revision, x.DeletedAt)).ToArray(),
         RecurrenceSeries.Select(x => new ServerSeriesSnapshot(new WeeklyRecurrence
         {
@@ -67,7 +68,8 @@ public sealed record PersonalHubMeetingDto(
     int Revision,
     [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
     [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
-    [property: JsonPropertyName("meeting_type_id")] Guid? MeetingTypeId = null);
+    [property: JsonPropertyName("meeting_type_id")] Guid? MeetingTypeId = null,
+    [property: JsonPropertyName("retain_media")] bool? RetainMedia = null);
 
 public sealed record PersonalHubSeriesDto(
     Guid Id,
