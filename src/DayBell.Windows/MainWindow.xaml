@@ -58,9 +58,9 @@
           <Button x:Name="AlarmsNavButton" Style="{StaticResource NavButton}" Background="{DynamicResource DayBellNavSelected}" Foreground="{DynamicResource DayBellAccent}" Click="ShowAlarms_Click">
             <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Расписание" FontWeight="SemiBold" /></StackPanel>
           </Button>
-          <Button Style="{StaticResource NavButton}" Click="MeetingTypes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="TagMultipleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Типы встреч" /></StackPanel></Button>
-          <Button Style="{StaticResource NavButton}" Click="Notes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Заметки" /></StackPanel></Button>
-          <Button Style="{StaticResource NavButton}" Click="AiChat_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="MessageTextOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="AI Chat" /></StackPanel></Button>
+          <Button x:Name="MeetingTypesNavButton" Style="{StaticResource NavButton}" Click="MeetingTypes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="TagMultipleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Типы встреч" /></StackPanel></Button>
+          <Button x:Name="NotesNavButton" Style="{StaticResource NavButton}" Click="Notes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Заметки" /></StackPanel></Button>
+          <Button x:Name="AiChatNavButton" Style="{StaticResource NavButton}" Click="AiChat_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="MessageTextOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="AI Chat" /></StackPanel></Button>
           <Button x:Name="HistoryNavButton" Style="{StaticResource NavButton}" Click="ShowHistory_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="History" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="История" /></StackPanel></Button>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
@@ -73,8 +73,8 @@
               <TextBlock x:Name="RealtimeStatusDescription" Text="Изменения с телефона пока не поступают." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="16,6,0,0" />
             </StackPanel>
           </Border>
-          <Button Style="{StaticResource NavButton}" Click="ConflictResolution_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="AlertCircleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Конфликты синхронизации" TextWrapping="Wrap" /></StackPanel></Button>
-          <Button Style="{StaticResource NavButton}" Click="PersonalHubSettings_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="CogOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Настройки" /></StackPanel></Button>
+          <Button x:Name="ConflictsNavButton" Style="{StaticResource NavButton}" Click="ConflictResolution_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="AlertCircleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Конфликты синхронизации" TextWrapping="Wrap" /></StackPanel></Button>
+          <Button x:Name="SettingsNavButton" Style="{StaticResource NavButton}" Click="PersonalHubSettings_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="CogOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Настройки" /></StackPanel></Button>
           <TextBlock Text="DAYBELL FOR WINDOWS" FontSize="9" Foreground="#B0B1BA" Margin="8,16,0,0" />
         </StackPanel>
       </DockPanel>
