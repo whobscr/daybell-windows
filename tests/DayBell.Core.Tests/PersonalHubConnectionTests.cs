@@ -44,14 +44,14 @@ public sealed class PersonalHubConnectionTests
     }
 
     [Fact]
-    public async Task LoadFresh_returns_the_same_long_lived_token_without_network_calls()
+    public async Task Load_returns_the_same_long_lived_token_without_network_calls()
     {
         var path = NewPath();
         try
         {
             var store = new PersonalHubCredentialStore(path);
             await store.SaveAsync(new PersonalHubCredentials("https://hub.example.com", "long-lived-token"));
-            var loaded = await store.LoadFreshAsync();
+            var loaded = await store.LoadAsync();
             Assert.Equal("long-lived-token", loaded?.Token);
         }
         finally { DeleteFiles(path); }
