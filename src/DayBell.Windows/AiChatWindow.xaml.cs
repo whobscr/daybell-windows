@@ -400,32 +400,11 @@ public partial class AiChatWindow : UserControl
 
     private void ShowCitationPreview(string title, string content)
     {
-        var preview = new Window
-        {
-            Owner = this,
-            Title = title,
-            Width = 760,
-            Height = 560,
-            MinWidth = 480,
-            MinHeight = 320,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = (System.Windows.Media.Brush)FindResource("DayBellSurface")
-        };
-        var text = new System.Windows.Controls.TextBox
-        {
-            Text = content,
-            IsReadOnly = true,
-            TextWrapping = TextWrapping.Wrap,
-            AcceptsReturn = true,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(18),
-            Background = System.Windows.Media.Brushes.Transparent,
-            Foreground = (System.Windows.Media.Brush)FindResource("DayBellText")
-        };
-        preview.Content = text;
-        preview.ShowDialog();
+        _messages.Add(new ChatBubble(
+            Guid.NewGuid(), "assistant", $"{title}\n\n{content}", "preview", null,
+            "Источник", System.Windows.HorizontalAlignment.Left,
+            (System.Windows.Media.Brush)FindResource("DayBellStatusSurface"), []));
+        ScrollToEnd();
     }
 
     private static string FormatTime(double seconds)
