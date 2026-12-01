@@ -149,10 +149,10 @@ public partial class AiChatWindow : Window
                 await CreateConversationAsync();
                 if (_selectedConversationId is null) return;
             }
-            MessageInput.Clear();
             StatusText.Text = "Отправка сообщения…";
             var response = await _client.SendAiMessageAsync(
                 _selectedConversationId.Value, content, Guid.NewGuid());
+            MessageInput.Clear();
             var rows = await _client.GetAiMessagesAsync(_selectedConversationId.Value);
             _messages.Clear();
             foreach (var row in rows) _messages.Add(ToBubble(row));
