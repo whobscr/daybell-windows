@@ -26,11 +26,11 @@ public sealed class DiagnosticLogWindow : Window
         Width = 900; Height = 620; MinWidth = 560; MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var root = new DockPanel { Margin = new Thickness(12) };
-        root.SetResourceReference(Panel.BackgroundProperty, "DayBellSurface");
-        _content.SetResourceReference(Control.BackgroundProperty, "DayBellReadOnly");
-        _content.SetResourceReference(Control.ForegroundProperty, "DayBellText");
-        _content.SetResourceReference(Control.BorderBrushProperty, "DayBellLine");
-        _content.SetResourceReference(TextBox.CaretBrushProperty, "DayBellAccent");
+        root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "DayBellSurface");
+        _content.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellReadOnly");
+        _content.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "DayBellText");
+        _content.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "DayBellLine");
+        _content.SetResourceReference(System.Windows.Controls.TextBox.CaretBrushProperty, "DayBellAccent");
         var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
         var refresh = new WpfButton { Content = "Обновить", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
         refresh.Click += (_, _) => LoadLogs();
