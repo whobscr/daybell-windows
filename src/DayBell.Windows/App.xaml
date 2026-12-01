@@ -306,21 +306,7 @@
                           IsHitTestVisible="False" />
                   </Grid>
                 </Border>
-                <ToggleButton x:Name="DropDownToggle"
-                              Background="Transparent"
-                              BorderThickness="0"
-                              Focusable="False"
-                              IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                              ClickMode="Press">
-                  <ToggleButton.Template>
-                    <ControlTemplate TargetType="{x:Type ToggleButton}">
-                      <Border Background="{TemplateBinding Background}"
-                              BorderBrush="{TemplateBinding BorderBrush}"
-                              BorderThickness="{TemplateBinding BorderThickness}"
-                              SnapsToDevicePixels="True" />
-                    </ControlTemplate>
-                  </ToggleButton.Template>
-                </ToggleButton>
+                <!-- ComboBox handles pointer input; its native mouse handling updates IsDropDownOpen. -->
                 <Popup x:Name="PART_Popup"
                        Placement="Bottom"
                        PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
