@@ -99,6 +99,28 @@ public partial class MainWindow : Window
         window.ShowDialog();
     }
 
+    private void Notes_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new NotesWindow { Owner = this };
+        window.Show();
+    }
+
+    private async void OpenMeetingWorkspace_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
+        try
+        {
+            var (types, _) = await LoadMeetingTypeOptionsAsync();
+            var typeName = types.FirstOrDefault(x => x.Id == item.Meeting.MeetingTypeId)?.Name;
+            var window = new MeetingWorkspaceWindow(item.Meeting, typeName) { Owner = this };
+            window.Show();
+        }
+        catch (Exception exception)
+        {
+            WpfMessageBox.Show(this, exception.Message, "Meeting Workspace", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_allowExit) return;
