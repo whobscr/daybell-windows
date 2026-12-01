@@ -206,16 +206,20 @@ public partial class MeetingWorkspaceWindow : UserControl
             var transcripts = await _client!.GetTranscriptsAsync(_meeting.Id);
             var analyses = await _client.GetMeetingIntelligenceAsync(_meeting.Id);
             var latestTranscript = transcripts.OrderByDescending(x => x.Version).FirstOrDefault();
-            TranscriptInfoText.Text = latestTranscript is null
+            var latestAnalysis = analyses.OrderByDescending(x => x.Version).FirstOrDefault();
+            var sourceTranscript = latestAnalysis is null
+                ? latestTranscript
+                : transcripts.FirstOrDefault(x => x.Id == latestAnalysis.TranscriptId) ?? latestTranscript;
+            TranscriptInfoText.Text = sourceTranscript is null
                 ? "Транскрипция пока отсутствует."
-                : $"Транскрипция v{latestTranscript.Version} · {latestTranscript.Provider} / {latestTranscript.Model}" +
-                  (string.IsNullOrWhiteSpace(latestTranscript.Language) ? "" : $" · {latestTranscript.Language}");
-            TranscriptSegmentsList.ItemsSource = latestTranscript is null
+                : $"Транскрипция v{sourceTranscript.Version} · {sourceTranscript.Provider} / {sourceTranscript.Model}" +
+                  (string.IsNullOrWhiteSpace(sourceTranscript.Language) ? "" : $" · {sourceTranscript.Language}") +
+                  (sourceTranscript.Id != latestTranscript?.Id ? " · источник текущего AI-анализа" : "");
+            TranscriptSegmentsList.ItemsSource = sourceTranscript is null
                 ? Array.Empty<PersonalHubTranscriptSegmentDto>()
-                : await _client.GetTranscriptSegmentsAsync(latestTranscript.Id);
+                : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
             TranscriptSegmentsList.SelectedItem = null;
             EvidenceButtonsPanel.Children.Clear();
-            var latestAnalysis = analyses.OrderByDescending(x => x.Version).FirstOrDefault();
             if (latestAnalysis is null)
             {
                 AnalysisText.Text = "AI-анализ ещё не создан.";
