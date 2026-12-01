@@ -167,6 +167,79 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubMediaJobDto> GetMediaJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubMediaJobDto>($"/v1/media/jobs/{jobId}", cancellationToken);
 
+    public Task<PersonalHubConversationDto[]> GetAiConversationsAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubConversationDto[]>("/v1/ai/conversations", cancellationToken);
+
+    public Task<PersonalHubConversationDto> CreateAiConversationAsync(string title = "Новый диалог", CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubConversationDto>(HttpMethod.Post, "/v1/ai/conversations", new { title }, cancellationToken);
+
+    public Task<PersonalHubChatMessageDto[]> GetAiMessagesAsync(Guid conversationId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubChatMessageDto[]>($"/v1/ai/conversations/{conversationId}/messages", cancellationToken);
+
+    public Task<PersonalHubChatSendDto> SendAiMessageAsync(Guid conversationId, string content, Guid idempotencyKey, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubChatSendDto>(HttpMethod.Post, $"/v1/ai/conversations/{conversationId}/messages",
+            new { content, idempotency_key = idempotencyKey.ToString() }, cancellationToken);
+
+    public Task<PersonalHubAiJobDto> GetAiJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubAiJobDto>($"/v1/ai/jobs/{jobId}", cancellationToken);
+
+    public Task<JsonElement> CancelAiJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, $"/v1/ai/jobs/{jobId}/cancel", new { }, cancellationToken);
+
+    public async Task<long> StreamAiJobAsync(
+        Guid jobId, long after, Func<long, string, JsonElement, Task> onEvent,
+        CancellationToken cancellationToken = default)
+    {
+        if (_credentialStore is not null)
+            _credentials = await _credentialStore.LoadFreshAsync(cancellationToken) ?? _credentials;
+
+        using var streamingClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            _baseUrl + $"/v1/ai/jobs/{jobId}/stream?after={after}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.AccessToken);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        using var response = await streamingClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream);
+        var cursor = after;
+        string? eventType = null;
+        long? eventId = null;
+        var data = new System.Text.StringBuilder();
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var line = await reader.ReadLineAsync(cancellationToken);
+            if (line is null) break;
+            if (line.Length == 0)
+            {
+                if (eventType == "close") break;
+                if (data.Length > 0)
+                {
+                    using var document = JsonDocument.Parse(data.ToString());
+                    var sequence = eventId ?? cursor;
+                    await onEvent(sequence, eventType ?? "message", document.RootElement.Clone());
+                    cursor = Math.Max(cursor, sequence);
+                }
+                eventType = null;
+                eventId = null;
+                data.Clear();
+            }
+            else if (line.StartsWith("id:", StringComparison.Ordinal))
+            {
+                if (long.TryParse(line[3..].Trim(), out var parsed)) eventId = parsed;
+            }
+            else if (line.StartsWith("event:", StringComparison.Ordinal))
+                eventType = line[6..].Trim();
+            else if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (data.Length > 0) data.Append('\n');
+                data.Append(line[5..].TrimStart());
+            }
+        }
+        return cursor;
+    }
+
     private static Dictionary<string, int> ToWeekdayTimes(WeeklyRecurrence series)
     {
         var times = series.WeekdayTimes.Count > 0
@@ -286,3 +359,24 @@ public sealed record PersonalHubTranscriptSegmentDto(
 {
     public string DisplayText => $"[{(int)StartSeconds / 60:00}:{(int)StartSeconds % 60:00}] {Text}";
 }
+
+public sealed record PersonalHubConversationDto(
+    Guid Id, string Title,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+
+public sealed record PersonalHubChatMessageDto(
+    Guid Id, int Sequence, string Role, string Content, string Status,
+    [property: JsonPropertyName("job_id")] Guid? JobId,
+    string? Provider, string? Model,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+
+public sealed record PersonalHubChatSendDto(
+    [property: JsonPropertyName("job_id")] Guid JobId,
+    [property: JsonPropertyName("assistant_message_id")] Guid AssistantMessageId,
+    string Status);
+
+public sealed record PersonalHubAiJobDto(
+    Guid Id, string Status, int Progress,
+    [property: JsonPropertyName("error_message")] string? ErrorMessage);
