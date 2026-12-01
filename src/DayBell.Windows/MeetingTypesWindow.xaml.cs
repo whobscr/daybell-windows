@@ -130,8 +130,8 @@ public sealed class MeetingTypeItem(PersonalHubMeetingTypeDto dto)
     {
         get
         {
-            try { return new SolidColorBrush((System.Windows.Media.Color)new System.Windows.Media.ColorConverter().ConvertFromString(Color ?? "#5267C8")); }
-            catch { return Brushes.SlateBlue; }
+            try { return new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Color ?? "#5267C8")); }
+            catch { return System.Windows.Media.Brushes.SlateBlue; }
         }
     }
 }
