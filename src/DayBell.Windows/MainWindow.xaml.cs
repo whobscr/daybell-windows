@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private AiChatWindow? _aiChatPage;
     private ConflictResolutionWindow? _conflictsPage;
     private PersonalHubSettingsWindow? _settingsPage;
+    private CalendarWindow? _calendarPage;
 
     public MainWindow()
     {
@@ -90,10 +91,19 @@ public partial class MainWindow : Window
 
     private void SetNavigationView(string view)
     {
-        WorkspaceHost.Content = null;
-        WorkspaceHost.Visibility = Visibility.Collapsed;
         DashboardView.Visibility = view == "alarms" ? Visibility.Visible : Visibility.Collapsed;
-        HistoryView.Visibility = view == "history" ? Visibility.Visible : Visibility.Collapsed;
+        HistoryView.Visibility = Visibility.Collapsed;
+        if (view == "calendar")
+        {
+            _calendarPage = new CalendarWindow(_viewModel.GetAllMeetings(), OpenMeetingFromCalendar);
+            WorkspaceHost.Content = _calendarPage;
+            WorkspaceHost.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            WorkspaceHost.Content = null;
+            WorkspaceHost.Visibility = Visibility.Collapsed;
+        }
         SetNavigationSelection(view);
     }
 
@@ -105,7 +115,7 @@ public partial class MainWindow : Window
             ("types", MeetingTypesNavButton),
             ("notes", NotesNavButton),
             ("ai", AiChatNavButton),
-            ("history", HistoryNavButton),
+            ("calendar", CalendarNavButton),
             ("conflicts", ConflictsNavButton),
             ("settings", SettingsNavButton)
         };
@@ -132,7 +142,12 @@ public partial class MainWindow : Window
     }
 
     private void ShowAlarms_Click(object sender, RoutedEventArgs e) => SetNavigationView("alarms");
-    private void ShowHistory_Click(object sender, RoutedEventArgs e) => SetNavigationView("history");
+    private void Calendar_Click(object sender, RoutedEventArgs e) => SetNavigationView("calendar");
+
+    private async void OpenMeetingFromCalendar(Meeting meeting)
+    {
+        await OpenMeetingWorkspaceAsync(meeting, "calendar");
+    }
 
     private void MeetingTypes_Click(object sender, RoutedEventArgs e)
     {
@@ -155,15 +170,22 @@ public partial class MainWindow : Window
     private async void OpenMeetingWorkspace_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
+        var returnView = WorkspaceHost.Content is CalendarWindow ? "calendar" :
+            HistoryView.Visibility == Visibility.Visible ? "history" : "alarms";
+        await OpenMeetingWorkspaceAsync(item.Meeting, returnView);
+    }
+
+    private async Task OpenMeetingWorkspaceAsync(Meeting meeting, string returnView)
+    {
         try
         {
             var (types, _) = await LoadMeetingTypeOptionsAsync();
-            var typeName = types.FirstOrDefault(x => x.Id == item.Meeting.MeetingTypeId)?.Name;
-            _workspaceReturnView = HistoryView.Visibility == Visibility.Visible ? "history" : "alarms";
+            var typeName = types.FirstOrDefault(x => x.Id == meeting.MeetingTypeId)?.Name;
+            _workspaceReturnView = returnView;
             _workspaceScrollOffset = MainContent.VerticalOffset;
             DashboardView.Visibility = Visibility.Collapsed;
             HistoryView.Visibility = Visibility.Collapsed;
-            WorkspaceHost.Content = new MeetingWorkspaceWindow(item.Meeting, typeName, CloseMeetingWorkspace);
+            WorkspaceHost.Content = new MeetingWorkspaceWindow(meeting, typeName, CloseMeetingWorkspace);
             WorkspaceHost.Visibility = Visibility.Visible;
             MainContent.ScrollToTop();
         }
