@@ -9,7 +9,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class MeetingWorkspaceWindow : UserControl
+public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserControl
 {
     private readonly Meeting _meeting;
     private readonly Action? _onBack;
