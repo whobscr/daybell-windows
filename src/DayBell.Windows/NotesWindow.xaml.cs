@@ -14,6 +14,7 @@ public partial class NotesWindow : UserControl
     private PersonalHubClient? _client;
     private PersonalHubNoteDto? _selected;
     private bool _loading;
+    private bool _initialized;
     private bool _isNew;
     private Guid _mutationId = Guid.NewGuid();
 
@@ -21,7 +22,12 @@ public partial class NotesWindow : UserControl
     {
         InitializeComponent();
         NotesList.ItemsSource = _notes;
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            if (_initialized) return;
+            _initialized = true;
+            await LoadAsync();
+        };
         
     }
 
