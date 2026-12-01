@@ -4,6 +4,7 @@
         Title="Источник" Width="900" Height="680" MinWidth="520" MinHeight="360"
         ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource DayBellSurface}"
+        Foreground="{DynamicResource DayBellText}"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Grid Margin="18">
     <Grid.RowDefinitions>
@@ -19,11 +20,16 @@
     <TextBox x:Name="SourceContentBox" Grid.Row="2" IsReadOnly="True"
              AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
              HorizontalScrollBarVisibility="Auto" Padding="12" FontSize="13"
-             Background="{DynamicResource DayBellCard}" Foreground="{DynamicResource DayBellText}"
-             BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"
+             Background="{DynamicResource DayBellReadOnly}" Foreground="{DynamicResource DayBellText}"
+             BorderBrush="{DynamicResource DayBellFieldBorder}" BorderThickness="1"
+             CaretBrush="{DynamicResource DayBellAccent}"
+             SelectionBrush="{DynamicResource DayBellAccent}"
              IsUndoEnabled="False"/>
     <DockPanel Grid.Row="3" Margin="0,12,0,0">
-      <Button DockPanel.Dock="Right" Content="Копировать" Padding="14,7" Click="Copy_Click"/>
+      <Button DockPanel.Dock="Right" Content="Копировать" Padding="14,7" Click="Copy_Click"
+              Background="{DynamicResource DayBellCard}"
+              Foreground="{DynamicResource DayBellText}"
+              BorderBrush="{DynamicResource DayBellLine}"/>
       <TextBlock Text="Окно можно растянуть или развернуть на весь экран"
                  Foreground="{DynamicResource DayBellMuted}" FontSize="10" VerticalAlignment="Center"/>
     </DockPanel>
