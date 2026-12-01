@@ -163,7 +163,8 @@ public partial class AiChatWindow : Window
             }
             StatusText.Text = "Отправка сообщения…";
             var response = await _client.SendAiMessageAsync(
-                _selectedConversationId.Value, content, Guid.NewGuid());
+                _selectedConversationId.Value, content, Guid.NewGuid(),
+                ThinkingToggle.IsChecked == true);
             MessageInput.Clear();
             var rows = await _client.GetAiMessagesAsync(_selectedConversationId.Value);
             _messages.Clear();
@@ -307,6 +308,7 @@ public partial class AiChatWindow : Window
     {
         CancelButton.IsEnabled = _generationActive;
         MessageInput.IsEnabled = !_generationActive && _client is not null;
+        ThinkingToggle.IsEnabled = !_generationActive;
     }
 
     private void ScrollToEnd()
