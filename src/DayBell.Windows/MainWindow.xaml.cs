@@ -98,7 +98,7 @@ public partial class MainWindow : Window
 
     private void SetNavigationSelection(string selected)
     {
-        var buttons = new (string Key, Button Button)[]
+        var buttons = new (string Key, System.Windows.Controls.Button Button)[]
         {
             ("alarms", AlarmsNavButton),
             ("types", MeetingTypesNavButton),
