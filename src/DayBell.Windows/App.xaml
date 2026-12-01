@@ -266,7 +266,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,6" />
         <Setter Property="MinHeight" Value="38" />
-        <Setter Property="MinWidth" Value="220" />
+        <Setter Property="MinWidth" Value="180" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
