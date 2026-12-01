@@ -93,18 +93,40 @@ public partial class MainWindow : Window
         WorkspaceHost.Visibility = Visibility.Collapsed;
         DashboardView.Visibility = view == "alarms" ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = view == "history" ? Visibility.Visible : Visibility.Collapsed;
-        AlarmsNavButton.Background = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellNavSelected") : System.Windows.Media.Brushes.Transparent;
-        HistoryNavButton.Background = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : System.Windows.Media.Brushes.Transparent;
-        AlarmsNavButton.Foreground = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
-        HistoryNavButton.Foreground = view == "history" ? (System.Windows.Media.Brush)FindResource("DayBellAccent") : (System.Windows.Media.Brush)FindResource("DayBellMuted");
+        SetNavigationSelection(view);
     }
 
-    private void NavigateToPage(UserControl page)
+    private void SetNavigationSelection(string selected)
+    {
+        var buttons = new (string Key, Button Button)[]
+        {
+            ("alarms", AlarmsNavButton),
+            ("types", MeetingTypesNavButton),
+            ("notes", NotesNavButton),
+            ("ai", AiChatNavButton),
+            ("history", HistoryNavButton),
+            ("conflicts", ConflictsNavButton),
+            ("settings", SettingsNavButton)
+        };
+        foreach (var (key, button) in buttons)
+        {
+            var active = key == selected;
+            button.Background = active
+                ? (System.Windows.Media.Brush)FindResource("DayBellNavSelected")
+                : System.Windows.Media.Brushes.Transparent;
+            button.Foreground = active
+                ? (System.Windows.Media.Brush)FindResource("DayBellAccent")
+                : (System.Windows.Media.Brush)FindResource("DayBellMuted");
+        }
+    }
+
+    private void NavigateToPage(UserControl page, string navigationKey)
     {
         DashboardView.Visibility = Visibility.Collapsed;
         HistoryView.Visibility = Visibility.Collapsed;
         WorkspaceHost.Content = page;
         WorkspaceHost.Visibility = Visibility.Visible;
+        SetNavigationSelection(navigationKey);
         MainContent.ScrollToTop();
     }
 
@@ -114,19 +136,19 @@ public partial class MainWindow : Window
     private void MeetingTypes_Click(object sender, RoutedEventArgs e)
     {
         _meetingTypesPage ??= new MeetingTypesWindow();
-        NavigateToPage(_meetingTypesPage);
+        NavigateToPage(_meetingTypesPage, "types");
     }
 
     private void Notes_Click(object sender, RoutedEventArgs e)
     {
         _notesPage ??= new NotesWindow();
-        NavigateToPage(_notesPage);
+        NavigateToPage(_notesPage, "notes");
     }
 
     private void AiChat_Click(object sender, RoutedEventArgs e)
     {
         _aiChatPage ??= new AiChatWindow();
-        NavigateToPage(_aiChatPage);
+        NavigateToPage(_aiChatPage, "ai");
     }
 
     private async void OpenMeetingWorkspace_Click(object sender, RoutedEventArgs e)
@@ -534,7 +556,7 @@ public partial class MainWindow : Window
             await ReconcileScheduleAsync();
             await SyncOutboxAsync();
         });
-        NavigateToPage(_conflictsPage);
+        NavigateToPage(_conflictsPage, "conflicts");
     }
 
     private void PersonalHubSettings_Click(object sender, RoutedEventArgs e)
@@ -547,7 +569,7 @@ public partial class MainWindow : Window
             await ReconcileScheduleAsync();
             await TrySyncCalendarProjectionAsync();
         }, SyncCalendarProjectionNowAsync, ImportCalendarEventsNowAsync);
-        NavigateToPage(_settingsPage);
+        NavigateToPage(_settingsPage, "settings");
     }
 
     private async Task<(IReadOnlyList<PersonalHubMeetingTypeDto> Types, bool RequireMeetingType)> LoadMeetingTypeOptionsAsync()
