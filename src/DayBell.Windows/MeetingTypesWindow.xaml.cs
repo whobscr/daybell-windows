@@ -126,7 +126,7 @@ public sealed class MeetingTypeItem(PersonalHubMeetingTypeDto dto)
     public string Name => dto.Name;
     public string? Color => dto.Color;
     public int Revision => dto.Revision;
-    public Brush ColorBrush
+    public System.Windows.Media.Brush ColorBrush
     {
         get
         {
