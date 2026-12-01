@@ -13,6 +13,7 @@ using DayBell.Core.Recurrence;
 using DayBell.Windows.Persistence;
 using DayBell.Windows.Runtime;
 using DayBell.Windows.Sync;
+using DayBell.Windows.Diagnostics;
 
 namespace DayBell.Windows;
 
@@ -282,9 +283,11 @@ public partial class MainWindow : Window
         {
             try
             {
+                DiagnosticLog.Write("WebSocket", "Reconnect loop iteration started.");
                 var credentials = await credentialStore.LoadAsync();
                 if (credentials is null)
                 {
+                    DiagnosticLog.Write("WebSocket", "No PersonalHub credentials are configured; retrying in 10 seconds.");
                     SetRealtimeConnectionStatus(false);
                     await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
                     continue;
@@ -297,6 +300,7 @@ public partial class MainWindow : Window
                     await TrySyncCalendarProjectionAsync();
                 }, SetRealtimeConnectionStatus);
                 await realtime.RunSessionAsync(cancellationToken);
+                DiagnosticLog.Write("WebSocket", "Bounded WebSocket session completed; reconnecting.");
                 retryDelay = TimeSpan.FromSeconds(2);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -305,6 +309,7 @@ public partial class MainWindow : Window
             }
             catch (Exception exception)
             {
+                DiagnosticLog.Write("WebSocket", $"Realtime session failed; next retry in {retryDelay.TotalSeconds:0}s.", exception);
                 SetRealtimeConnectionStatus(false);
                 System.Diagnostics.Debug.WriteLine($"PersonalHub realtime session ended: {exception.Message}");
                 try { await Task.Delay(retryDelay, cancellationToken); }
@@ -322,6 +327,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        DiagnosticLog.Write("WebSocket", connected ? "UI connection state: connected." : "UI connection state: disconnected.");
         RealtimeStatusDot.Fill = connected
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(54, 167, 131))
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(190, 126, 67));
@@ -345,7 +351,9 @@ public partial class MainWindow : Window
             if (credentials is null) return;
 
             using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
+            DiagnosticLog.Write("Sync", "Starting PersonalHub outbox synchronization.");
             var result = await new PersonalHubOutboxSync(_store, client).SyncAsync();
+            DiagnosticLog.Write("Sync", $"Outbox sync finished; committed={result.Committed}; conflicts={result.Conflicts}; networkFailure={result.StoppedByNetworkFailure}.");
             if (result.Conflicts > 0)
                 System.Diagnostics.Debug.WriteLine($"PersonalHub sync paused on {result.Conflicts} conflict(s).");
             if (result.StoppedByNetworkFailure)
@@ -364,6 +372,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
+            DiagnosticLog.Write("Sync", "PersonalHub outbox synchronization failed.", exception);
             System.Diagnostics.Debug.WriteLine($"PersonalHub outbox sync failed: {exception}");
         }
         finally { _isSyncing = false; }
