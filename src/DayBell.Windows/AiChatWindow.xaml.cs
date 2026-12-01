@@ -9,7 +9,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class AiChatWindow : Window
+public partial class AiChatWindow : UserControl
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -21,6 +21,7 @@ public partial class AiChatWindow : Window
     private CancellationTokenSource? _generationCancellation;
     private bool _loadingConversations;
     private bool _generationActive;
+    private bool _initialized;
 
     public AiChatWindow()
     {
@@ -28,16 +29,13 @@ public partial class AiChatWindow : Window
         ConversationsList.ItemsSource = _conversations;
         MessagesList.ItemsSource = _messages;
         Loaded += AiChatWindow_Loaded;
-        Closed += (_, _) =>
-        {
-            _generationCancellation?.Cancel();
-            _generationCancellation?.Dispose();
-            _client?.Dispose();
-        };
+        
     }
 
     private async void AiChatWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        if (_initialized) return;
+        _initialized = true;
         try
         {
             var credentials = await _credentialStore.LoadFreshAsync();
