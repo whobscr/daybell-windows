@@ -27,11 +27,11 @@
                         Margin="0,0,0,6" Loaded="AutoUnmute_Loaded" Click="AutoUnmute_Click" />
               <TextBlock Text="DayBell временно снимет системный Mute на время сигнала и восстановит исходное состояние после отключения или откладывания будильника." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="22,0,0,8" />
               <Grid Width="540" HorizontalAlignment="Left">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="42" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="52" /></Grid.ColumnDefinitions>
                 <ComboBox x:Name="AlarmSoundBox" DisplayMemberPath="FileName"
-                          Width="490" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                          MinWidth="180" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                           SelectionChanged="AlarmSound_SelectionChanged" VerticalContentAlignment="Center" />
-                <Button Grid.Column="1" Width="42" Height="36" Margin="8,0,0,0"
+                <Button Grid.Column="1" Width="44" MinWidth="44" Height="36" Margin="8,0,0,0"
                         ToolTip="Прослушать выбранный звук" Click="PreviewAlarmSound_Click"
                         AutomationProperties.Name="Прослушать выбранный звук">
                   <materialDesign:PackIcon Kind="Play" Width="18" Height="18" />
