@@ -48,7 +48,7 @@ Recommended backup procedure:
 3. Protect the backup with encryption and retention controls.
 4. Restore under the same Windows user profile where possible; validate application startup and account reconnection afterward.
 
-Do not copy the directory while the application is running unless using a SQLite-aware backup mechanism. Never publish database files, OAuth token files, pairing tokens or logs in public issue reports.
+Do not copy the directory while the application is running unless using a SQLite-aware backup mechanism. Never publish database files, OAuth token files, PersonalHub bearer tokens or logs in public issue reports.
 
 ## Runtime and networking
 
@@ -82,7 +82,7 @@ The release may be unsigned. Verify that the installer came from the official re
 
 ### PersonalHub does not synchronize
 
-- Verify the configured HTTPS base URL and device pairing state.
+- Verify the configured HTTPS base URL and that the long-lived PersonalHub bearer token is valid and has the required scopes.
 - Confirm the device has not been revoked in PersonalHub.
 - Check network/proxy/firewall access to the PersonalHub HTTPS and WSS endpoints.
 - Resolve persisted conflicts in the DayBell conflict center; an aggregate queue pauses after a conflict.
@@ -102,4 +102,4 @@ For rollback, download the previous known-good release and run its installer. Th
 
 ## Deployment boundary
 
-This repository documents and builds the Windows application; it does not own server provisioning or infrastructure deployment. The central Ansible source of truth is `whobscr/arch-server`, which owns deployment automation for server applications and infrastructure. Pairing remains a user/admin workflow and DPAPI credentials must be created in the target user's own session.
+This repository documents and builds the Windows application; it does not own server provisioning or infrastructure deployment. The central Ansible source of truth is `whobscr/arch-server`, which owns deployment automation for server applications and infrastructure. Long-lived DayBell tokens are created and revoked in PersonalHub. The token is stored locally with DPAPI CurrentUser and must be configured in the intended Windows user's own session.
