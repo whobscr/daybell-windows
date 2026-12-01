@@ -414,7 +414,6 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             await client.TestConnectionAsync();
             await _onSnapshotApplied();
             StatusText.Text = "Токены сохранены, подключение проверено, синхронизация запущена.";
-            DialogResult = true;
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
     }
