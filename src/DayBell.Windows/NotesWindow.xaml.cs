@@ -6,7 +6,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class NotesWindow : UserControl
+public partial class NotesWindow : System.Windows.Controls.UserControl
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
