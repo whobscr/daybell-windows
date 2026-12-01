@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -335,7 +336,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
     {
         var type = citation.SourceType switch
         {
-            "note" => "Заметка", "meeting" => "Встреча",
+            "note" => "Заметка", "meeting" => "Встреча", "obsidian" => "Заметка Obsidian",
             "transcript" => "Транскрипт", "meeting_intelligence" => "Анализ встречи",
             _ => citation.SourceType
         };
@@ -365,6 +366,12 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         {
             StatusText.Text = "Загрузка источника…";
             var citation = bubble.Citation;
+            if (citation.SourceType == "obsidian")
+            {
+                OpenObsidianCitation(citation, bubble.Details);
+                return;
+            }
+
             var content = citation.SourceType switch
             {
                 "note" => await LoadNoteCitationAsync(citation),
@@ -379,6 +386,38 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         {
             StatusText.Text = "Не удалось открыть источник.";
             ShowError(exception);
+        }
+    }
+
+    private void OpenObsidianCitation(PersonalHubCitationDto citation, string details)
+    {
+        if (citation.Metadata.ValueKind != JsonValueKind.Object ||
+            !citation.Metadata.TryGetProperty("path", out var pathValue) ||
+            pathValue.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(pathValue.GetString()))
+        {
+            ShowCitationPreview(citation.Title, details,
+                "PersonalHub не передал путь к заметке Obsidian.");
+            return;
+        }
+
+        // The configured Vault folder is named whobscr-obsidian in ownCloud.
+        // Obsidian resolves this URI against the Vault registered on this Windows PC.
+        var path = pathValue.GetString()!.Replace('\\', '/').TrimStart('/');
+        var uri = "obsidian://open?vault=" +
+            Uri.EscapeDataString("whobscr-obsidian") +
+            "&file=" + Uri.EscapeDataString(path);
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            StatusText.Text = "";
+        }
+        catch (Exception exception)
+        {
+            ShowCitationPreview(citation.Title, details,
+                $"Не удалось открыть Obsidian автоматически. Проверьте, что Obsidian установлен " +
+                $"и Vault «whobscr-obsidian» добавлен на этом компьютере.\\n\\nПуть заметки: {path}\\n\\n{exception.Message}");
         }
     }
 
