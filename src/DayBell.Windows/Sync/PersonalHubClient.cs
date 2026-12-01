@@ -316,7 +316,8 @@ public sealed class PersonalHubConnectionException(string message, HttpStatusCod
 public sealed record PersonalHubMeetingTypeDto(
     Guid Id, string Name, string? Color, int Revision,
     [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
+    [property: JsonPropertyName("citations")] PersonalHubCitationDto[]? Citations);
 
 public sealed record PersonalHubCalendarSettingsDto(
     [property: JsonPropertyName("require_meeting_type")] bool RequireMeetingType,
@@ -395,3 +396,12 @@ public sealed record PersonalHubIdentityDto(
     [property: JsonPropertyName("display_name")] string DisplayName,
     [property: JsonPropertyName("is_active")] bool IsActive,
     string[] Scopes);
+
+public sealed record PersonalHubCitationDto(
+    string Id,
+    [property: JsonPropertyName("source_type")] string SourceType,
+    [property: JsonPropertyName("source_id")] string SourceId,
+    [property: JsonPropertyName("chunk_id")] string ChunkId,
+    [property: JsonPropertyName("source_version")] string SourceVersion,
+    string Title,
+    JsonElement Metadata);
