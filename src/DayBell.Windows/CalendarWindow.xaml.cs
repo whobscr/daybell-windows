@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Globalization;
+using Button = System.Windows.Controls.Button;
 using DayBell.Core.Meetings;
 
 namespace DayBell.Windows;
@@ -22,7 +23,7 @@ public partial class CalendarWindow : System.Windows.Controls.UserControl
         _month = new DateOnly(today.Year, today.Month, 1);
         _selectedDate = today;
         foreach (var day in new[] { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" })
-            WeekdayHeader.Children.Add(new TextBlock { Text = day, HorizontalAlignment = HorizontalAlignment.Center,
+            WeekdayHeader.Children.Add(new TextBlock { Text = day, HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 FontWeight = FontWeights.SemiBold, Foreground = Brush("DayBellMuted"), Margin = new Thickness(2, 0, 2, 6) });
         RenderCalendar();
     }
@@ -48,16 +49,16 @@ public partial class CalendarWindow : System.Windows.Controls.UserControl
                 BorderBrush = date == _selectedDate ? Brush("DayBellAccent") : Brush("DayBellLine"),
                 BorderThickness = new Thickness(date == _selectedDate ? 1.5 : 0.6),
                 Foreground = isCurrentMonth ? Brush("DayBellText") : Brush("DayBellMuted"),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
+                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 ToolTip = count == 0 ? date.ToString("dd.MM.yyyy") : $"{date:dd.MM.yyyy} · встреч: {count}"
             };
-            var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            stack.Children.Add(new TextBlock { Text = date.Day.ToString(), HorizontalAlignment = HorizontalAlignment.Center,
+            var stack = new StackPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(new TextBlock { Text = date.Day.ToString(), HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 FontWeight = date == today ? FontWeights.Bold : FontWeights.Normal, Opacity = isCurrentMonth ? 1 : 0.45 });
             if (count > 0)
                 stack.Children.Add(new TextBlock { Text = "● " + count, FontSize = 9, Foreground = Brush("DayBellAccent"),
-                    HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 1, 0, 0) });
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center, Margin = new Thickness(0, 1, 0, 0) });
             button.Content = stack;
             button.Click += (_, _) => { _selectedDate = date; RenderCalendar(); };
             DaysGrid.Children.Add(button);
@@ -71,7 +72,7 @@ public partial class CalendarWindow : System.Windows.Controls.UserControl
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 8, 2, 0) });
         foreach (var meeting in selected)
         {
-            var button = new Button { HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(11, 9, 11, 9),
+            var button = new Button { HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch, Padding = new Thickness(11, 9, 11, 9),
                 Margin = new Thickness(0, 0, 0, 8), Background = Brush("DayBellSurface"), BorderBrush = Brush("DayBellLine") };
             var content = new StackPanel();
             content.Children.Add(new TextBlock { Text = meeting.MeetingAt.ToLocalTime().ToString("HH:mm"),
