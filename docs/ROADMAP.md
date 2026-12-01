@@ -56,7 +56,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 - [x] HTTPS PersonalHub endpoint validation and bearer-token REST connectivity check.
 - [x] DPAPI CurrentUser encrypted credential storage and settings UI.
-- [x] Device pairing through PersonalHub one-time pairing codes; DPAPI storage of access/refresh tokens and serialized refresh-token rotation.
+- [x] Single long-lived PersonalHub bearer-token authentication; DPAPI CurrentUser encrypted token storage.
 - [x] Read-only REST snapshot for meetings and recurrence series, including server revisions and tombstones.
 - [x] Apply server snapshot atomically to SQLite; persist server revisions/tombstones separately and skip aggregates with pending local mutations.
 - [x] REST create/update/delete for meetings and recurrence series.
@@ -70,7 +70,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] SQLite per-user realtime cursor; snapshot/event application and cursor commit share one transaction.
 - [x] Event ACK only after local commit; duplicate replay is idempotently skipped and ACKed.
 - [x] Bounded WebSocket sessions, heartbeat, reconnect backoff and local alarm rescheduling after inbound changes.
-- [x] Device pairing and token refresh/rotation; server-side device revocation is performed from PersonalHub.
+- [x] Long-lived bearer-token authentication; token revocation is performed in PersonalHub.
 - [ ] Android ↔ Windows contract fixtures and live PersonalHub multi-device integration tests.
 
 ## Phase 5 — Calendar projection and outage recovery
