@@ -13,12 +13,18 @@ public partial class MeetingTypesWindow : UserControl
     private PersonalHubClient? _client;
     private PersonalHubCalendarSettingsDto _settings = new(false, 0, null);
     private bool _loading;
+    private bool _initialized;
     private MeetingTypeItem? _selected;
 
     public MeetingTypesWindow()
     {
         InitializeComponent();
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            if (_initialized) return;
+            _initialized = true;
+            await LoadAsync();
+        };
         
     }
 
