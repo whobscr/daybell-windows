@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace DayBell.Windows;
 
-public partial class PersonalHubSettingsWindow : UserControl
+public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserControl
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
