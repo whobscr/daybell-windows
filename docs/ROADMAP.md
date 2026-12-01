@@ -84,6 +84,12 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Recovery, revision checks and Calendar fingerprint verification.
 - [x] Provider-specific validation and failure-path tests (ETag guards, invalid import windows, and provider construction validation).
 
+## Calendar and meeting workspace
+
+- [x] Replace the History navigation item with a month calendar and day meeting list.
+- [x] Open a meeting workspace from the calendar with linked notes, transcript segments and AI analysis.
+- [x] Separate AI summary visibility with a user-controlled toggle.
+
 ## Phase 6 — Release and deployment
 
 - [x] Choose a self-contained Windows x64 publish and build a single per-user Inno Setup installer with Start menu and optional desktop shortcuts.
