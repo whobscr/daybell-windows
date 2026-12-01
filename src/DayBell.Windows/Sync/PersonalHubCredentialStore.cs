@@ -1,5 +1,4 @@
 using System.IO;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -40,8 +39,7 @@ public sealed class PersonalHubCredentialStore(string filePath)
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 
-    public Task<PersonalHubCredentials?> LoadFreshAsync(
-        CancellationToken cancellationToken = default, HttpMessageHandler? refreshHandler = null) =>
+    public Task<PersonalHubCredentials?> LoadFreshAsync(CancellationToken cancellationToken = default) =>
         LoadAsync(cancellationToken);
 
     public void Delete()
