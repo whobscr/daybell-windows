@@ -26,7 +26,7 @@ public sealed class DiagnosticLogWindow : Window
         var refresh = new WpfButton { Content = "Обновить", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
         refresh.Click += (_, _) => LoadLogs();
         var copy = new WpfButton { Content = "Копировать всё", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
-        copy.Click += (_, _) => { Clipboard.SetText(_content.Text); };
+        copy.Click += (_, _) => System.Windows.Clipboard.SetText(_content.Text);
         var open = new WpfButton { Content = "Открыть файл", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
         open.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DiagnosticLog.FileName) { UseShellExecute = true });
         buttons.Children.Add(refresh); buttons.Children.Add(copy); buttons.Children.Add(open);
