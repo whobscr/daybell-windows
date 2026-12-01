@@ -179,9 +179,15 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubChatMessageDto[]> GetAiMessagesAsync(Guid conversationId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubChatMessageDto[]>($"/v1/ai/conversations/{conversationId}/messages", cancellationToken);
 
-    public Task<PersonalHubChatSendDto> SendAiMessageAsync(Guid conversationId, string content, Guid idempotencyKey, CancellationToken cancellationToken = default) =>
+    public Task<PersonalHubChatSendDto> SendAiMessageAsync(
+        Guid conversationId,
+        string content,
+        Guid idempotencyKey,
+        bool enableThinking = false,
+        CancellationToken cancellationToken = default) =>
         SendAsync<PersonalHubChatSendDto>(HttpMethod.Post, $"/v1/ai/conversations/{conversationId}/messages",
-            new { content, idempotency_key = idempotencyKey.ToString() }, cancellationToken);
+            new { content, idempotency_key = idempotencyKey.ToString(), enable_thinking = enableThinking },
+            cancellationToken);
 
     public Task<PersonalHubAiJobDto> GetAiJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubAiJobDto>($"/v1/ai/jobs/{jobId}", cancellationToken);
