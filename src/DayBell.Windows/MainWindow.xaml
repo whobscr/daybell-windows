@@ -61,7 +61,7 @@
           <Button x:Name="MeetingTypesNavButton" Style="{StaticResource NavButton}" Click="MeetingTypes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="TagMultipleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Типы встреч" /></StackPanel></Button>
           <Button x:Name="NotesNavButton" Style="{StaticResource NavButton}" Click="Notes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Заметки" /></StackPanel></Button>
           <Button x:Name="AiChatNavButton" Style="{StaticResource NavButton}" Click="AiChat_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="MessageTextOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="AI Chat" /></StackPanel></Button>
-          <Button x:Name="HistoryNavButton" Style="{StaticResource NavButton}" Click="ShowHistory_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="History" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="История" /></StackPanel></Button>
+          <Button x:Name="CalendarNavButton" Style="{StaticResource NavButton}" Click="Calendar_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="CalendarMonth" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Календарь" /></StackPanel></Button>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
           <Border Background="{DynamicResource DayBellStatusSurface}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="13" Padding="11" Margin="0,0,0,12">
