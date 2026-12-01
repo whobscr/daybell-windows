@@ -282,7 +282,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                var credentials = await credentialStore.LoadFreshAsync(cancellationToken);
+                var credentials = await credentialStore.LoadAsync();
                 if (credentials is null)
                 {
                     SetRealtimeConnectionStatus(false);
