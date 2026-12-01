@@ -1,6 +1,6 @@
 # Google Calendar connection
 
-Google Calendar is connected from **DayBell → Settings → Google Calendar**. The account connection is separate from PersonalHub pairing.
+Google Calendar is connected from **DayBell → Settings → Google Calendar**. The Google account connection is separate from the PersonalHub DayBell bearer token.
 
 ## Prepare Google OAuth
 
