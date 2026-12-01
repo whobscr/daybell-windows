@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace DayBell.Windows;
 
-public partial class PersonalHubSettingsWindow : Window
+public partial class PersonalHubSettingsWindow : UserControl
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
@@ -41,7 +41,7 @@ public partial class PersonalHubSettingsWindow : Window
         StartupEnabledCheckBox.IsChecked = WindowsStartupRegistration.IsEnabled();
         StartupStatusText.Text = StartupEnabledCheckBox.IsChecked == true ? "Автозапуск включён." : "Автозапуск выключен.";
         LoadAlarmSounds();
-        Closed += (_, _) => StopAlarmPreview();
+        Unloaded += (_, _) => StopAlarmPreview();
         Loaded += async (_, _) =>
         {
             try
@@ -225,7 +225,7 @@ public partial class PersonalHubSettingsWindow : Window
             CheckFileExists = true,
             Multiselect = false
         };
-        if (dialog.ShowDialog(this) == true)
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             GoogleClientSecretsPathBox.Text = dialog.FileName;
     }
 
