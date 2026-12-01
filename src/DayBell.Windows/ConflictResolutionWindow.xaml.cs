@@ -9,7 +9,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class ConflictResolutionWindow : Window
+public partial class ConflictResolutionWindow : UserControl
 {
     private static readonly JsonSerializerOptions PreviewOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly IDayBellStore _store;
@@ -107,7 +107,7 @@ public partial class ConflictResolutionWindow : Window
         catch (Exception exception)
         {
             StatusText.Text = $"Не удалось разрешить конфликт: {exception.Message}";
-            WpfMessageBox.Show(this, exception.Message, "Разрешение конфликта", MessageBoxButton.OK, MessageBoxImage.Warning);
+            WpfMessageBox.Show(Window.GetWindow(this), exception.Message, "Разрешение конфликта", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _busy = false; }
     }
