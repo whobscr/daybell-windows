@@ -54,7 +54,7 @@ public partial class ConflictResolutionWindow : System.Windows.Controls.UserCont
         try
         {
             var credentialStore = new PersonalHubCredentialStore(_credentialsPath);
-            var credentials = await credentialStore.LoadFreshAsync();
+            var credentials = await credentialStore.LoadAsync();
             if (credentials is null)
             {
                 _latestSnapshot = null;
@@ -92,7 +92,7 @@ public partial class ConflictResolutionWindow : System.Windows.Controls.UserCont
         {
             StatusText.Text = "Получаю актуальный snapshot PersonalHub…";
             var credentialStore = new PersonalHubCredentialStore(_credentialsPath);
-            var credentials = await credentialStore.LoadFreshAsync();
+            var credentials = await credentialStore.LoadAsync();
             if (credentials is null) throw new InvalidOperationException("Сначала подключи DayBell к PersonalHub в настройках.");
             using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
             var latest = await client.GetSnapshotAsync();
