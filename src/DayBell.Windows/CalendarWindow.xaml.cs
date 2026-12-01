@@ -176,7 +176,7 @@ public partial class CalendarWindow : System.Windows.Controls.UserControl
         YearInput.SelectAll();
     }
 
-    private void YearInput_KeyDown(object sender, KeyEventArgs e)
+    private void YearInput_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
@@ -243,7 +243,7 @@ public partial class CalendarWindow : System.Windows.Controls.UserControl
         }
     }
 
-    private void DateInputBox_KeyDown(object sender, KeyEventArgs e)
+    private void DateInputBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != Key.Enter)
             return;
