@@ -10,7 +10,7 @@ public partial class RecurrenceEditorWindow : Window
 {
     public WeeklyRecurrence? Result { get; private set; }
 
-    private readonly Dictionary<DayOfWeek, TextBox> _weekdayTimeInputs = [];
+    private readonly Dictionary<DayOfWeek, System.Windows.Controls.TextBox> _weekdayTimeInputs = [];
     private readonly Dictionary<DayOfWeek, string> _weekdayTimeValues =
         Enum.GetValues<DayOfWeek>().ToDictionary(day => day, _ => "08:00");
 
@@ -50,7 +50,7 @@ public partial class RecurrenceEditorWindow : Window
                 Text = DayLabel(day),
                 VerticalAlignment = VerticalAlignment.Center
             });
-            var input = new TextBox
+            var input = new System.Windows.Controls.TextBox
             {
                 Text = _weekdayTimeValues[day],
                 Width = 104,

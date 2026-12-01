@@ -26,12 +26,12 @@ $ApplicationId = ($applications | Where-Object slug -eq "daybell-windows").id
 
 ## Generate a one-time pairing code
 
-The code expires after 10 minutes and can be consumed only once. Explicitly request DayBell and realtime permissions; the API's default pairing scopes do not include DayBell read/write.
+The code expires after 10 minutes and can be consumed only once. Explicitly request DayBell, Notes, and realtime permissions; the API's default pairing scopes do not include these permissions. Notes access is required for the standalone Notes page and Meeting Workspace.
 
 ```powershell
 $body = @{
   application_id = $ApplicationId
-  scopes = @("identity:read", "daybell:read", "daybell:write", "realtime:connect", "realtime:send")
+  scopes = @("identity:read", "daybell:read", "daybell:write", "notes:read", "notes:write", "realtime:connect", "realtime:send")
 } | ConvertTo-Json
 
 $pairing = Invoke-RestMethod -Method Post -Uri "$Hub/v1/devices/pairing-codes" `
@@ -40,7 +40,7 @@ $pairing.pairing_code
 $pairing.expires_at
 ```
 
-Paste the returned code into **DayBell → PersonalHub settings → Pair device**. The app exchanges it at `POST /v1/devices/pair`, stores access and refresh tokens using Windows DPAPI CurrentUser, and clears the code field.
+Paste the returned code into **DayBell → PersonalHub settings → Pair device**. If Windows was previously paired without `notes:read` and `notes:write`, revoke the old device/session and pair it again with a new code containing these scopes. The app exchanges it at `POST /v1/devices/pair`, stores access and refresh tokens using Windows DPAPI CurrentUser, and clears the code field.
 
 ## Token lifecycle and revocation
 

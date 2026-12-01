@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DayBell.Core.Meetings;
 using DayBell.Core.Recurrence;
 using DayBell.Core.Persistence;
@@ -119,6 +120,36 @@ public sealed class PersonalHubClient : IDisposable
             require_meeting_type = requireMeetingType
         }, cancellationToken);
 
+    public Task<PersonalHubNoteDto[]> GetNotesAsync(Guid? occurrenceId = null, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubNoteDto[]>(occurrenceId is null
+            ? "/v1/notes/"
+            : $"/v1/notes/?occurrence_id={occurrenceId}", cancellationToken);
+
+    public Task<PersonalHubNoteDto> CreateNoteAsync(string title, string contentMarkdown, string source, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubNoteDto>(HttpMethod.Post, "/v1/notes/", new
+        {
+            title, content_markdown = contentMarkdown, source, mutation_id = mutationId
+        }, cancellationToken);
+
+    public Task<PersonalHubNoteDto> UpdateNoteAsync(Guid id, string title, string contentMarkdown, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubNoteDto>(HttpMethod.Patch, $"/v1/notes/{id}", new
+        {
+            title, content_markdown = contentMarkdown,
+            expected_revision = expectedRevision, mutation_id = mutationId
+        }, cancellationToken);
+
+    public Task<JsonElement> DeleteNoteAsync(Guid id, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/notes/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    public Task<PersonalHubNoteLinkDto> LinkNoteToMeetingAsync(Guid noteId, Guid occurrenceId, Guid mutationId, string role = "meeting-note", CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubNoteLinkDto>(HttpMethod.Put, $"/v1/notes/{noteId}/meetings/{occurrenceId}", new
+        {
+            mutation_id = mutationId, relation_metadata = new { role }
+        }, cancellationToken);
+
+    public Task<JsonElement> UnlinkNoteFromMeetingAsync(Guid noteId, Guid occurrenceId, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/notes/{noteId}/meetings/{occurrenceId}?mutation_id={mutationId}", null, cancellationToken);
+
     private static Dictionary<string, int> ToWeekdayTimes(WeeklyRecurrence series)
     {
         var times = series.WeekdayTimes.Count > 0
@@ -171,7 +202,7 @@ public sealed class PersonalHubClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new PersonalHubConnectionException("PersonalHub отклонил access token. Если автоматическое обновление не удалось, привяжите устройство заново.", response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new PersonalHubConnectionException("У устройства нет необходимого разрешения PersonalHub (daybell:read или daybell:write).", response.StatusCode);
+            throw new PersonalHubConnectionException("У устройства нет нужных разрешений PersonalHub. Для встреч нужны daybell:read / daybell:write, для заметок — notes:read / notes:write. Создайте новый pairing code с нужными scopes и привяжите устройство заново.", response.StatusCode);
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         throw new PersonalHubConnectionException($"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(), response.StatusCode);
     }
@@ -192,3 +223,20 @@ public sealed record PersonalHubCalendarSettingsDto(
     [property: JsonPropertyName("require_meeting_type")] bool RequireMeetingType,
     int Revision,
     [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt);
+
+public sealed record PersonalHubNoteDto(
+    Guid Id,
+    string Title,
+    [property: JsonPropertyName("content_markdown")] string ContentMarkdown,
+    string Source,
+    int Revision,
+    [property: JsonPropertyName("meeting_ids")] Guid[] MeetingIds,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
+    [property: JsonPropertyName("deleted_at")] DateTimeOffset? DeletedAt);
+
+public sealed record PersonalHubNoteLinkDto(
+    [property: JsonPropertyName("note_id")] Guid NoteId,
+    [property: JsonPropertyName("occurrence_id")] Guid OccurrenceId,
+    [property: JsonPropertyName("relation_metadata")] JsonElement RelationMetadata,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt);
