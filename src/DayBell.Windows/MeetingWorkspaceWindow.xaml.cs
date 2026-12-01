@@ -334,7 +334,7 @@ public partial class MeetingWorkspaceWindow : UserControl
         output.AppendLine(title);
         foreach (var item in items.EnumerateArray())
         {
-            output.AppendLine($"• {item.TryGetProperty("title", out var name) ? name.GetString() : "Без названия"}");
+            output.AppendLine($"• {(item.TryGetProperty("title", out var name) ? name.GetString() : "Без названия")}");
             if (item.TryGetProperty("detail", out var detail)) output.AppendLine(detail.GetString());
             var metadata = new List<string>();
             if (item.TryGetProperty("owner", out var owner) && owner.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(owner.GetString()))
