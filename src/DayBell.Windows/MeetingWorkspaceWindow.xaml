@@ -32,8 +32,8 @@
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <TextBlock x:Name="EditorHeading" Text="Выберите заметку" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
-          <TextBox x:Name="NoteTitleBox" Grid.Row="1" Margin="0,12,0,10" Padding="9" FontSize="14" IsEnabled="False" TextChanged="Editor_TextChanged"/>
-          <TextBox x:Name="NoteContentBox" Grid.Row="2" Padding="12" FontSize="13" AcceptsReturn="True" TextWrapping="Wrap"
+          <TextBox x:Name="NoteTitleBox" Grid.Row="1" Margin="0,12,0,10" Padding="9" FontSize="14" Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}" IsEnabled="False" TextChanged="Editor_TextChanged"/>
+          <TextBox x:Name="NoteContentBox" Grid.Row="2" Padding="12" FontSize="13" Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}" AcceptsReturn="True" TextWrapping="Wrap"
                    VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="False" TextChanged="Editor_TextChanged"/>
           <DockPanel Grid.Row="3" Margin="0,12,0,0">
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource DayBellMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
@@ -56,8 +56,18 @@
                 <Button x:Name="AnalyzeButton" Content="AI-анализ" Padding="10,5" Click="Analyze_Click"/>
               </StackPanel>
             </DockPanel>
-            <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8"
-                       TextWrapping="Wrap"/>
+            <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8" TextWrapping="Wrap"/>
+            <CheckBox x:Name="ShowAiSummaryToggle" Content="Показывать суммаризацию ИИ" IsChecked="True"
+                      Foreground="{DynamicResource DayBellText}" Margin="0,0,0,8"
+                      Checked="ShowAiSummary_Changed" Unchecked="ShowAiSummary_Changed"/>
+            <Border x:Name="AiSummaryPanel" Background="{DynamicResource DayBellStatusSurface}"
+                    BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="10"
+                    Padding="12" Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="Суммаризация встречи" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
+                <TextBlock x:Name="SummaryText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Border>
             <TextBlock Text="Транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
             <TextBlock x:Name="TranscriptInfoText" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -68,7 +78,7 @@
             </StackPanel>
             <ListBox x:Name="TranscriptSegmentsList" Height="190" Margin="0,4,0,10"
                      DisplayMemberPath="DisplayText" SelectionChanged="TranscriptSegmentsList_SelectionChanged"
-                     Background="{DynamicResource DayBellCard}" Foreground="{DynamicResource DayBellText}"/>
+                     Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}"/>
             <TextBlock x:Name="ShortTranscriptText" Visibility="Collapsed" TextWrapping="Wrap"
                        Foreground="{DynamicResource DayBellText}" Margin="0,4,0,10"/>
             <TextBlock Text="Переходы к источникам AI-выводов" FontWeight="SemiBold"
