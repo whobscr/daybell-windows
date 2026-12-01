@@ -233,22 +233,17 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             EvidenceButtonsPanel.Children.Clear();
             if (latestAnalysis is null)
             {
+                SummaryText.Text = "Суммаризация появится после AI-анализа записи встречи.";
                 AnalysisText.Text = "AI-анализ ещё не создан.";
                 AnalyzeButton.IsEnabled = latestTranscript is not null;
             }
             else
             {
+                SummaryText.Text = string.Join(Environment.NewLine + Environment.NewLine,
+                    new[] { latestAnalysis.SummaryShort, latestAnalysis.SummaryDetailed }
+                        .Where(x => !string.IsNullOrWhiteSpace(x)));
                 var output = new StringBuilder();
                 output.AppendLine($"Анализ v{latestAnalysis.Version}");
-                output.AppendLine();
-                output.AppendLine("Краткое резюме");
-                output.AppendLine(latestAnalysis.SummaryShort);
-                output.AppendLine();
-                output.AppendLine("Подробное резюме");
-                output.AppendLine(latestAnalysis.SummaryDetailed);
-                output.AppendLine();
-                output.AppendLine("Сокращённая транскрипция");
-                output.AppendLine(latestAnalysis.ShortenedText);
                 AppendGroup(output, "Темы", latestAnalysis.Topics);
                 AppendGroup(output, "Решения", latestAnalysis.Decisions);
                 AppendGroup(output, "Открытые вопросы", latestAnalysis.OpenQuestions);
@@ -260,6 +255,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 AnalysisText.Text = output.ToString();
                 AnalyzeButton.IsEnabled = latestTranscript is not null;
             }
+            AiSummaryPanel.Visibility = ShowAiSummaryToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             MediaStatusText.Text = $"Транскрипций: {transcripts.Length} · версий AI-анализа: {analyses.Length}";
         }
         catch (Exception exception)
@@ -270,6 +266,12 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     }
 
 
+
+    private void ShowAiSummary_Changed(object sender, RoutedEventArgs e)
+    {
+        if (AiSummaryPanel is not null)
+            AiSummaryPanel.Visibility = ShowAiSummaryToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void FullTranscript_Click(object sender, RoutedEventArgs e)
     {
