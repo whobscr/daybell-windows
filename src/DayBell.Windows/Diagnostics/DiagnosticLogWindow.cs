@@ -6,7 +6,7 @@ namespace DayBell.Windows.Diagnostics;
 
 public sealed class DiagnosticLogWindow : Window
 {
-    private readonly TextBox _content = new()
+    private readonly System.Windows.Controls.TextBox _content = new()
     {
         IsReadOnly = true, AcceptsReturn = true, AcceptsTab = true,
         TextWrapping = TextWrapping.NoWrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
