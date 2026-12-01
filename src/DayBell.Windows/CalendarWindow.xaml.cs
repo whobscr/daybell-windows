@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Globalization;
 using DayBell.Core.Meetings;
 
 namespace DayBell.Windows;
@@ -30,7 +31,7 @@ public partial class CalendarWindow : UserControl
 
     private void RenderCalendar()
     {
-        MonthLabel.Text = _month.ToDateTime(TimeOnly.MinValue).ToString("yyyy MMMM");
+        MonthLabel.Text = $"{_month.Year} {CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(_month.Month)}";
         DaysGrid.Children.Clear();
         var firstOffset = ((int)_month.DayOfWeek + 6) % 7;
         var start = _month.AddDays(-firstOffset);
