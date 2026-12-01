@@ -75,6 +75,9 @@ public sealed class PersonalHubConnectionTests
         using var client = new PersonalHubClient(new PersonalHubCredentials("https://hub.example.com", "test-token"), handler);
         var exception = await Assert.ThrowsAsync<PersonalHubConnectionException>(() => client.TestConnectionAsync());
         Assert.Contains("daybell:read", exception.Message);
+        Assert.Contains("ai:read", exception.Message);
+        Assert.Contains("долгоживущий токен", exception.Message);
+        Assert.DoesNotContain("pairing code", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string NewPath() => Path.Combine(Path.GetTempPath(), $"daybell-credentials-{Guid.NewGuid():N}.bin");
