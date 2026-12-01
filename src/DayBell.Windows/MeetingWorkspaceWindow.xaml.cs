@@ -206,11 +206,11 @@ public partial class MeetingWorkspaceWindow : UserControl
             var transcripts = await _client!.GetTranscriptsAsync(_meeting.Id);
             var analyses = await _client.GetMeetingIntelligenceAsync(_meeting.Id);
             var latestTranscript = transcripts.OrderByDescending(x => x.Version).FirstOrDefault();
-            TranscriptText.Text = latestTranscript is null
-                ? "Транскрипция пока отсутствует. Загрузите запись и запустите серверную обработку."
-                : $"Транскрипция v{latestTranscript.Version} · {latestTranscript.Provider} / {latestTranscript.Model}" +
-                  (string.IsNullOrWhiteSpace(latestTranscript.Language) ? "" : $" · {latestTranscript.Language}") +
-                  Environment.NewLine + Environment.NewLine + latestTranscript.FullText;
+            TranscriptSegmentsList.ItemsSource = latestTranscript is null
+                ? Array.Empty<PersonalHubTranscriptSegmentDto>()
+                : await _client.GetTranscriptSegmentsAsync(latestTranscript.Id);
+            TranscriptSegmentsList.SelectedItem = null;
+            EvidenceButtonsPanel.Children.Clear();
             var latestAnalysis = analyses.OrderByDescending(x => x.Version).FirstOrDefault();
             if (latestAnalysis is null)
             {
@@ -234,6 +234,10 @@ public partial class MeetingWorkspaceWindow : UserControl
                 AppendGroup(output, "Решения", latestAnalysis.Decisions);
                 AppendGroup(output, "Открытые вопросы", latestAnalysis.OpenQuestions);
                 AppendGroup(output, "Предложения задач", latestAnalysis.ActionItems);
+                AddEvidenceButtons("Темы", latestAnalysis.Topics);
+                AddEvidenceButtons("Решения", latestAnalysis.Decisions);
+                AddEvidenceButtons("Открытые вопросы", latestAnalysis.OpenQuestions);
+                AddEvidenceButtons("Предложения задач", latestAnalysis.ActionItems);
                 AnalysisText.Text = output.ToString();
                 AnalyzeButton.IsEnabled = latestTranscript is not null;
             }
@@ -244,6 +248,45 @@ public partial class MeetingWorkspaceWindow : UserControl
             MediaStatusText.Text = $"Не удалось загрузить материалы: {exception.Message}";
             AnalyzeButton.IsEnabled = false;
         }
+    }
+
+
+    private void AddEvidenceButtons(string groupName, JsonElement items)
+    {
+        if (items.ValueKind != JsonValueKind.Array) return;
+        foreach (var item in items.EnumerateArray())
+        {
+            if (!item.TryGetProperty("evidence_segments", out var evidence) || evidence.ValueKind != JsonValueKind.Array)
+                continue;
+            var title = item.TryGetProperty("title", out var titleElement) ? titleElement.GetString() : groupName;
+            foreach (var sequenceElement in evidence.EnumerateArray())
+            {
+                if (!sequenceElement.TryGetInt32(out var sequence)) continue;
+                var segment = (TranscriptSegmentsList.ItemsSource as IEnumerable<PersonalHubTranscriptSegmentDto>)
+                    ?.FirstOrDefault(x => x.Sequence == sequence);
+                if (segment is null) continue;
+                var button = new Button
+                {
+                    Content = $"{groupName}: {title} · {segment.DisplayText}",
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Padding = new Thickness(8, 4, 8, 4),
+                    ToolTip = segment.Text
+                };
+                button.Click += (_, _) =>
+                {
+                    TranscriptSegmentsList.SelectedItem = segment;
+                    TranscriptSegmentsList.ScrollIntoView(segment);
+                    TranscriptSegmentsList.Focus();
+                };
+                EvidenceButtonsPanel.Children.Add(button);
+            }
+        }
+    }
+
+    private void TranscriptSegmentsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TranscriptSegmentsList.SelectedItem is PersonalHubTranscriptSegmentDto segment)
+            MediaStatusText.Text = $"Фрагмент {segment.Sequence + 1} · {segment.StartSeconds:0.0}–{segment.EndSeconds:0.0} сек.";
     }
 
     private static void AppendGroup(StringBuilder output, string title, JsonElement items)
