@@ -74,8 +74,17 @@ public sealed class PersonalHubRealtimeSync(
 
                 // Keep the same ReceiveAsync alive while waiting for the next ping deadline.
                 // Cancelling a pending ClientWebSocket.ReceiveAsync aborts the whole socket.
+                var untilPing = PingInterval - (DateTimeOffset.UtcNow - lastPing);
+                if (untilPing <= TimeSpan.Zero)
+                {
+                    await SendAsync(socket, new { type = "ping" }, cancellationToken);
+                    lastPing = DateTimeOffset.UtcNow;
+                    DiagnosticLog.Write("WebSocket", "Ping frame sent.");
+                    continue;
+                }
+
                 using var wakeCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                var pingDelay = Task.Delay(PingInterval - (DateTimeOffset.UtcNow - lastPing), wakeCancellation.Token);
+                var pingDelay = Task.Delay(untilPing, wakeCancellation.Token);
                 var completed = await Task.WhenAny(pendingReceive, pingDelay);
                 if (completed == pendingReceive)
                 {
