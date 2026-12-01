@@ -306,21 +306,8 @@
                           IsHitTestVisible="False" />
                   </Grid>
                 </Border>
-                <ToggleButton x:Name="DropDownToggle"
-                              Background="Transparent"
-                              BorderThickness="0"
-                              Focusable="False"
-                              IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                              ClickMode="Press">
-                  <ToggleButton.Template>
-                    <ControlTemplate TargetType="{x:Type ToggleButton}">
-                      <Border Background="{TemplateBinding Background}"
-                              BorderBrush="{TemplateBinding BorderBrush}"
-                              BorderThickness="{TemplateBinding BorderThickness}"
-                              SnapsToDevicePixels="True" />
-                    </ControlTemplate>
-                  </ToggleButton.Template>
-                </ToggleButton>
+                <!-- Let ComboBox handle pointer input itself. A transparent overlay ToggleButton
+                     intercepts the click and can immediately undo the IsDropDownOpen transition. -->
                 <Popup x:Name="PART_Popup"
                        Placement="Bottom"
                        PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
