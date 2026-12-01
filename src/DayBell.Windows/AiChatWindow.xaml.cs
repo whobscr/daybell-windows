@@ -207,9 +207,9 @@ public partial class AiChatWindow : Window
                 var job = await _client.GetAiJobAsync(jobId, cancellationToken);
                 if (job.Status is "completed" or "failed" or "cancelled")
                 {
-                    await Dispatcher.InvokeAsync(async () =>
+                    await ReloadCurrentMessagesAsync();
+                    await Dispatcher.InvokeAsync(() =>
                     {
-                        await ReloadCurrentMessagesAsync();
                         _generationActive = false;
                         UpdateGenerationControls();
                         StatusText.Text = job.Status == "completed" ? "" :
@@ -299,7 +299,7 @@ public partial class AiChatWindow : Window
 
     private void ScrollToEnd()
     {
-        MessagesScroll.Dispatcher.BeginInvoke(() => MessagesScroll.ScrollToEnd());
+        MessagesScroll.Dispatcher.BeginInvoke(new Action(MessagesScroll.ScrollToEnd));
     }
 
     private void ShowError(Exception exception)
