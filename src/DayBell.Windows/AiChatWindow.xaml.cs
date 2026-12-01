@@ -259,7 +259,7 @@ public partial class AiChatWindow : Window
                 break;
             case "sources":
                 if (payload.TryGetProperty("citations", out var citations) && citations.ValueKind == JsonValueKind.Array)
-                    _messages[index] = current with { Citations = citations.Deserialize<PersonalHubCitationDto[]>(JsonOptionsForChat) ?? [] };
+                    _messages[index] = current with { Citations = (citations.Deserialize<PersonalHubCitationDto[]>(JsonOptionsForChat) ?? []).Select(ToCitationBubble).ToArray() };
                 break;
             case "token":
                 _messages[index] = current with
@@ -306,8 +306,8 @@ public partial class AiChatWindow : Window
         return new ChatBubble(
             message.Id, message.Role, message.Content, message.Status, message.JobId,
             isUser ? "Вы" : "Qwen",
-            isUser ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-            isUser ? (Brush)FindResource("DayBellAccentSoft") : (Brush)FindResource("DayBellStatusSurface"),
+            isUser ? System.Windows.HorizontalAlignment.Right : System.Windows.HorizontalAlignment.Left,
+            isUser ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : (System.Windows.Media.Brush)FindResource("DayBellStatusSurface"),
             (message.Citations ?? []).Select(ToCitationBubble).ToArray());
     }
 
@@ -411,9 +411,9 @@ public partial class AiChatWindow : Window
             MinWidth = 480,
             MinHeight = 320,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = (Brush)FindResource("DayBellSurface")
+            Background = (System.Windows.Media.Brush)FindResource("DayBellSurface")
         };
-        var text = new TextBox
+        var text = new System.Windows.Controls.TextBox
         {
             Text = content,
             IsReadOnly = true,
@@ -423,8 +423,8 @@ public partial class AiChatWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             BorderThickness = new Thickness(0),
             Padding = new Thickness(18),
-            Background = Brushes.Transparent,
-            Foreground = (Brush)FindResource("DayBellText")
+            Background = System.Windows.Media.Brushes.Transparent,
+            Foreground = (System.Windows.Media.Brush)FindResource("DayBellText")
         };
         preview.Content = text;
         preview.ShowDialog();
