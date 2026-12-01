@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using DayBell.Core.Persistence;
 using DayBell.Windows.Sync;
 using DayBell.Windows.Runtime;
+using DayBell.Windows.Diagnostics;
 using Microsoft.Win32;
 
 namespace DayBell.Windows;
@@ -430,6 +431,13 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             return;
         ThemeManager.SaveMode(mode);
         ThemeManager.Apply(mode);
+    }
+
+    private void OpenDiagnosticLogs_Click(object sender, RoutedEventArgs e)
+    {
+        DiagnosticLog.Write("UI", "Пользователь открыл просмотрщик диагностических логов.");
+        var window = new DiagnosticLogWindow { Owner = Window.GetWindow(this) };
+        window.ShowDialog();
     }
 
     private void Disconnect_Click(object sender, RoutedEventArgs e)
