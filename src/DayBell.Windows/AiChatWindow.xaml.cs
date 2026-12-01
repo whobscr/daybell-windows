@@ -453,9 +453,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
     {
         _messages.Add(new ChatBubble(
             Guid.NewGuid(), "assistant", "Ошибка: " + error, "failed", null,
-            "DayBell", System.Windows.HorizontalAlignment.Left,
-            (System.Windows.Media.Brush)FindResource("DayBellStatusSurface"),
-            (System.Windows.Media.Brush)FindResource("DayBellText"), []));
+            "DayBell", System.Windows.HorizontalAlignment.Left, []));
         ScrollToEnd();
     }
 
