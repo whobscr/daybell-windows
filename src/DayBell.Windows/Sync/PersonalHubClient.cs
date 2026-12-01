@@ -24,7 +24,7 @@ public sealed class PersonalHubClient : IDisposable
     {
         _credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
         _baseUrl = PersonalHubEndpoint.Normalize(credentials.BaseUrl);
-        if (string.IsNullOrWhiteSpace(credentials.AccessToken))
+        if (string.IsNullOrWhiteSpace(credentials.Token))
             throw new ArgumentException("Personal Hub token is required.", nameof(credentials));
         _credentialStore = credentialStore;
         _httpClient = handler is null ? new HttpClient() : new HttpClient(handler);
@@ -204,12 +204,12 @@ public sealed class PersonalHubClient : IDisposable
         CancellationToken cancellationToken = default)
     {
         if (_credentialStore is not null)
-            _credentials = await _credentialStore.LoadFreshAsync(cancellationToken) ?? _credentials;
+            _credentials = await _credentialStore.LoadAsync(cancellationToken) ?? _credentials;
 
         using var streamingClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var request = new HttpRequestMessage(HttpMethod.Get,
             _baseUrl + $"/v1/ai/jobs/{jobId}/stream?after={after}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.AccessToken);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.Token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         using var response = await streamingClient.SendAsync(
             request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -295,8 +295,8 @@ public sealed class PersonalHubClient : IDisposable
     private async Task AuthorizeAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (_credentialStore is not null)
-            _credentials = await _credentialStore.LoadFreshAsync(cancellationToken) ?? _credentials;
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.AccessToken);
+            _credentials = await _credentialStore.LoadAsync(cancellationToken) ?? _credentials;
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.Token);
     }
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
