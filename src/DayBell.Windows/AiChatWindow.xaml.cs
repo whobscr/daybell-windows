@@ -368,7 +368,7 @@ public partial class AiChatWindow : Window
         var notes = await _client!.GetNotesAsync();
         var note = notes.FirstOrDefault(x => x.Id == sourceId);
         return note is null ? "Заметка недоступна или была удалена." :
-            $"{note.Title}\\n\\n{note.ContentMarkdown}";
+            $"{note.Title}\n\n{note.ContentMarkdown}";
     }
 
     private async Task<string> LoadMeetingCitationAsync(PersonalHubCitationDto citation)
@@ -377,7 +377,7 @@ public partial class AiChatWindow : Window
         var meetings = await _client!.GetMeetingsAsync();
         var meeting = meetings.FirstOrDefault(x => x.Id == sourceId);
         return meeting is null ? "Встреча недоступна или была удалена." :
-            $"{meeting.Title}\\n{meeting.StartsAt:g}\\n\\n{meeting.Description}";
+            $"{meeting.Title}\n{meeting.StartsAt:g}\n\n{meeting.Description}";
     }
 
     private async Task<string> LoadTranscriptCitationAsync(PersonalHubCitationDto citation)
@@ -397,7 +397,7 @@ public partial class AiChatWindow : Window
         }
         var selected = sequences.Count == 0 ? segments : segments.Where(x => sequences.Contains(x.Sequence)).ToArray();
         if (selected.Length == 0) return "Фрагменты транскрипта недоступны.";
-        return string.Join("\\n\\n", selected.Select(x => $"[{FormatTime(x.StartSeconds)}–{FormatTime(x.EndSeconds)}] {x.Text}"));
+        return string.Join("\n\n", selected.Select(x => $"[{FormatTime(x.StartSeconds)}–{FormatTime(x.EndSeconds)}] {x.Text}"));
     }
 
     private void ShowCitationPreview(string title, string content)
