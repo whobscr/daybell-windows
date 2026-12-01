@@ -109,6 +109,12 @@ public partial class MainWindow : Window
         window.Show();
     }
 
+    private void AiChat_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new AiChatWindow { Owner = this };
+        window.Show();
+    }
+
     private async void OpenMeetingWorkspace_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: AlarmListItem item }) return;
