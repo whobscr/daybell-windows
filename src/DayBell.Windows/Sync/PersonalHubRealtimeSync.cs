@@ -16,7 +16,6 @@ public sealed class PersonalHubRealtimeSync(
     Action<bool>? onConnectionStateChanged = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private static readonly TimeSpan SessionLimit = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(15);
     private const int MaxFrameBytes = 64 * 1024;
 
@@ -66,22 +65,35 @@ public sealed class PersonalHubRealtimeSync(
             if (awaitingSnapshot)
                 await SendAsync(socket, new { type = "snapshot", channel = "user:" + userId }, cancellationToken);
 
-            var started = DateTimeOffset.UtcNow;
-            var lastPing = started;
-            while (DateTimeOffset.UtcNow - started < SessionLimit)
+            var lastPing = DateTimeOffset.UtcNow;
+            Task<JsonDocument>? pendingReceive = null;
+            while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using var frame = await ReceiveJsonAsync(socket, cancellationToken, TimeSpan.FromSeconds(5));
-                if (frame is null)
+                pendingReceive ??= ReceiveJsonAsync(socket, cancellationToken);
+
+                // Keep the same ReceiveAsync alive while waiting for the next ping deadline.
+                // Cancelling a pending ClientWebSocket.ReceiveAsync aborts the whole socket.
+                using var wakeCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                var pingDelay = Task.Delay(PingInterval - (DateTimeOffset.UtcNow - lastPing), wakeCancellation.Token);
+                var completed = await Task.WhenAny(pendingReceive, pingDelay);
+                if (completed == pendingReceive)
                 {
-                    if (DateTimeOffset.UtcNow - lastPing >= PingInterval)
-                    {
-                        await SendAsync(socket, new { type = "ping" }, cancellationToken);
-                        lastPing = DateTimeOffset.UtcNow;
-                    }
+                    wakeCancellation.Cancel();
+                    try { await pingDelay; }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+                }
+                else
+                {
+                    await pingDelay;
+                    await SendAsync(socket, new { type = "ping" }, cancellationToken);
+                    lastPing = DateTimeOffset.UtcNow;
+                    DiagnosticLog.Write("WebSocket", "Ping frame sent.");
                     continue;
                 }
 
+                using var frame = await pendingReceive;
+                pendingReceive = null;
                 var root = frame.RootElement;
                 var type = root.GetProperty("type").GetString();
                 if (type == "snapshot")
@@ -128,7 +140,7 @@ public sealed class PersonalHubRealtimeSync(
             }
 
             if (socket.State == WebSocketState.Open)
-                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Bounded session complete", cancellationToken);
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Client stopping", cancellationToken);
         }
         catch (Exception exception)
         {
@@ -148,32 +160,22 @@ public sealed class PersonalHubRealtimeSync(
         await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cancellationToken);
     }
 
-    private static async Task<JsonDocument?> ReceiveJsonAsync(
-        ClientWebSocket socket, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    private static async Task<JsonDocument> ReceiveJsonAsync(
+        ClientWebSocket socket, CancellationToken cancellationToken)
     {
-        using var timeoutSource = timeout is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (timeoutSource is not null) timeoutSource.CancelAfter(timeout.GetValueOrDefault());
-        var token = timeoutSource?.Token ?? cancellationToken;
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
-        try
+        while (true)
         {
-            while (true)
-            {
-                var result = await socket.ReceiveAsync(new ArraySegment<byte>(chunk), token);
-                if (result.MessageType == WebSocketMessageType.Close)
-                    throw new WebSocketException("PersonalHub closed the realtime connection.");
-                if (result.MessageType != WebSocketMessageType.Text)
-                    throw new WebSocketException("PersonalHub sent a non-text realtime frame.");
-                if (buffer.Length + result.Count > MaxFrameBytes)
-                    throw new WebSocketException("PersonalHub realtime frame exceeded 64 KiB.");
-                buffer.Write(chunk, 0, result.Count);
-                if (result.EndOfMessage) break;
-            }
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timeout is not null)
-        {
-            return null;
+            var result = await socket.ReceiveAsync(new ArraySegment<byte>(chunk), cancellationToken);
+            if (result.MessageType == WebSocketMessageType.Close)
+                throw new WebSocketException("PersonalHub closed the realtime connection.");
+            if (result.MessageType != WebSocketMessageType.Text)
+                throw new WebSocketException("PersonalHub sent a non-text realtime frame.");
+            if (buffer.Length + result.Count > MaxFrameBytes)
+                throw new WebSocketException("PersonalHub realtime frame exceeded 64 KiB.");
+            buffer.Write(chunk, 0, result.Count);
+            if (result.EndOfMessage) break;
         }
         return JsonDocument.Parse(buffer.ToArray());
     }
