@@ -11,44 +11,41 @@
     <TextBlock Text="Выберите день, затем откройте встречу, чтобы посмотреть её заметки и результаты анализа" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource DayBellMuted}" Margin="0,5,0,0"/>
    </StackPanel>
   </Grid>
-  <Grid Grid.Row="1" Margin="0,0,0,12">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-    <Button x:Name="YearButton" Content="2026" FontSize="19" FontWeight="SemiBold"
-            Foreground="{DynamicResource DayBellText}" Background="Transparent" BorderThickness="0"
-            Padding="3,5" MinWidth="58" Click="YearButton_Click"/>
-    <TextBox x:Name="YearInput" Width="76" FontSize="18" Padding="4,3" Margin="0,0,4,0"
+  <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
+   <Button x:Name="YearButton" Content="2026" FontSize="19" FontWeight="SemiBold"
+           Foreground="{DynamicResource DayBellText}" Background="Transparent" BorderThickness="0"
+           Padding="3,5" MinWidth="58" Margin="0,0,2,4" Click="YearButton_Click"/>
+   <TextBox x:Name="YearInput" Width="76" FontSize="18" Padding="4,3" Margin="0,0,4,4"
+            Visibility="Collapsed" VerticalContentAlignment="Center"
+            KeyDown="YearInput_KeyDown" LostFocus="YearInput_LostFocus"/>
+   <Button x:Name="MonthButton" Content="декабрь" FontSize="19" FontWeight="SemiBold"
+           Foreground="{DynamicResource DayBellText}" Background="Transparent" BorderThickness="0"
+           Padding="3,5" Margin="0,0,14,4" Click="MonthButton_Click"/>
+   <ComboBox x:Name="MonthSelector" Width="142" FontSize="14" Padding="4,3" Margin="0,0,14,4"
              Visibility="Collapsed" VerticalContentAlignment="Center"
-             KeyDown="YearInput_KeyDown" LostFocus="YearInput_LostFocus"/>
-    <Button x:Name="MonthButton" Content="декабрь" FontSize="19" FontWeight="SemiBold"
-            Foreground="{DynamicResource DayBellText}" Background="Transparent" BorderThickness="0"
-            Padding="3,5" Click="MonthButton_Click"/>
-    <ComboBox x:Name="MonthSelector" Width="142" FontSize="14" Padding="4,3"
-              Visibility="Collapsed" VerticalContentAlignment="Center"
-              SelectionChanged="MonthSelector_SelectionChanged"
-              DropDownClosed="MonthSelector_DropDownClosed"/>
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-    <TextBox x:Name="DateInputBox" Width="116" Height="38" FontSize="13" Padding="8,4"
-             VerticalContentAlignment="Center" Margin="0,0,8,0"
-             ToolTip="Введите дату в формате дд.мм.гггг и нажмите Enter"
-             KeyDown="DateInputBox_KeyDown"/>
-    <Button Content="Сегодня" Padding="10,6" Margin="0,0,8,0" Click="Today_Click"/>
-    <Button Width="48" Height="44" MinWidth="48" MinHeight="44" Padding="0"
-            Margin="0,0,6,0" Click="PreviousMonth_Click"
-            VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-            ClipToBounds="False" ToolTip="Предыдущий месяц">
-     <TextBlock Text="❮" FontFamily="Segoe UI Symbol" FontSize="23" FontWeight="Bold"
-                VerticalAlignment="Center" HorizontalAlignment="Center"/>
-    </Button>
-    <Button Width="48" Height="44" MinWidth="48" MinHeight="44" Padding="0"
-            Click="NextMonth_Click" VerticalContentAlignment="Center"
-            HorizontalContentAlignment="Center" ClipToBounds="False" ToolTip="Следующий месяц">
-     <TextBlock Text="❯" FontFamily="Segoe UI Symbol" FontSize="23" FontWeight="Bold"
-                VerticalAlignment="Center" HorizontalAlignment="Center"/>
-    </Button>
-   </StackPanel>
-  </Grid>
+             SelectionChanged="MonthSelector_SelectionChanged"
+             DropDownClosed="MonthSelector_DropDownClosed"/>
+   <TextBlock Text="Дата:" FontSize="12" Foreground="{DynamicResource DayBellMuted}"
+              VerticalAlignment="Center" Margin="0,0,6,4"/>
+   <TextBox x:Name="DateInputBox" Width="116" Height="38" FontSize="13" Padding="8,4"
+            VerticalContentAlignment="Center" Margin="0,0,10,4"
+            ToolTip="Введите дату в формате дд.мм.гггг и нажмите Enter"
+            KeyDown="DateInputBox_KeyDown"/>
+   <Button Content="Сегодня" Padding="10,6" Margin="0,0,8,4" Click="Today_Click"/>
+   <Button Width="52" Height="48" MinWidth="52" MinHeight="48" Padding="0"
+           Margin="0,0,6,4" Click="PreviousMonth_Click"
+           VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+           ClipToBounds="False" ToolTip="Предыдущий месяц">
+    <TextBlock Text="❮" FontFamily="Segoe UI Symbol" FontSize="25" FontWeight="Bold"
+               VerticalAlignment="Center" HorizontalAlignment="Center"/>
+   </Button>
+   <Button Width="52" Height="48" MinWidth="52" MinHeight="48" Padding="0" Margin="0,0,0,4"
+           Click="NextMonth_Click" VerticalContentAlignment="Center"
+           HorizontalContentAlignment="Center" ClipToBounds="False" ToolTip="Следующий месяц">
+    <TextBlock Text="❯" FontFamily="Segoe UI Symbol" FontSize="25" FontWeight="Bold"
+               VerticalAlignment="Center" HorizontalAlignment="Center"/>
+   </Button>
+  </WrapPanel>
   <Grid Grid.Row="2">
    <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
    <Border Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="12">
