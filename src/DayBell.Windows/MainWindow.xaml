@@ -59,6 +59,7 @@
             <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Расписание" FontWeight="SemiBold" /></StackPanel>
           </Button>
           <Button Style="{StaticResource NavButton}" Click="MeetingTypes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="TagMultipleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Типы встреч" /></StackPanel></Button>
+          <Button Style="{StaticResource NavButton}" Click="Notes_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Заметки" /></StackPanel></Button>
           <Button x:Name="HistoryNavButton" Style="{StaticResource NavButton}" Click="ShowHistory_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="History" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="История" /></StackPanel></Button>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
@@ -116,6 +117,7 @@
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="7,0,0,0"><TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" /><TextBlock Text="{Binding Schedule}" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,3,0,0" /></StackPanel>
                     <CheckBox Grid.Column="3" IsChecked="{Binding IsEnabled, Mode=OneWay}" Click="Enabled_Click" VerticalAlignment="Center" Margin="8,0,10,0" />
                     <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button Content="Материалы" Padding="8,5" Margin="0,0,5,0" Click="OpenMeetingWorkspace_Click" />
                       <Button Content="Изменить" Padding="8,5" Margin="0,0,5,0" Click="EditAlarm_Click" />
                       <Button Content="Удалить" Padding="8,5" Click="DeleteAlarm_Click" />
                     </StackPanel>
