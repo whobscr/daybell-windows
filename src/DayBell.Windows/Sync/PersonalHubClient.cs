@@ -154,6 +154,9 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubTranscriptDto[]> GetTranscriptsAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubTranscriptDto[]>($"/v1/media/meetings/{occurrenceId}/transcripts", cancellationToken);
 
+    public Task<PersonalHubTranscriptSegmentDto[]> GetTranscriptSegmentsAsync(Guid transcriptId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubTranscriptSegmentDto[]>($"/v1/media/transcripts/{transcriptId}/segments", cancellationToken);
+
     public Task<PersonalHubIntelligenceDto[]> GetMeetingIntelligenceAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubIntelligenceDto[]>($"/v1/media/meetings/{occurrenceId}/intelligence", cancellationToken);
 
@@ -274,3 +277,12 @@ public sealed record PersonalHubIntelligenceDto(
 public sealed record PersonalHubMediaJobDto(
     Guid Id, string Status, int Progress,
     [property: JsonPropertyName("error_message")] string? ErrorMessage);
+
+public sealed record PersonalHubTranscriptSegmentDto(
+    int Sequence,
+    [property: JsonPropertyName("start_seconds")] double StartSeconds,
+    [property: JsonPropertyName("end_seconds")] double EndSeconds,
+    string Text)
+{
+    public string DisplayText => $"[{(int)StartSeconds / 60:00}:{(int)StartSeconds % 60:00}] {Text}";
+}

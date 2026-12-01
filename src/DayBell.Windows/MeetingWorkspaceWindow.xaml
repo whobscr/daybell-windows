@@ -60,7 +60,13 @@
             <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8"
                        TextWrapping="Wrap"/>
             <TextBlock Text="Полная транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
-            <TextBlock x:Name="TranscriptText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,4,0,10"/>
+            <TextBlock x:Name="TranscriptInfoText" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
+            <ListBox x:Name="TranscriptSegmentsList" Height="190" Margin="0,4,0,10"
+                     DisplayMemberPath="DisplayText" SelectionChanged="TranscriptSegmentsList_SelectionChanged"
+                     Background="{DynamicResource DayBellCard}" Foreground="{DynamicResource DayBellText}"/>
+            <TextBlock Text="Переходы к источникам AI-выводов" FontWeight="SemiBold"
+                       Foreground="{DynamicResource DayBellText}"/>
+            <WrapPanel x:Name="EvidenceButtonsPanel" Margin="0,4,0,10"/>
             <TextBlock Text="AI-результат" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
             <TextBlock x:Name="AnalysisText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,4,0,0"/>
           </StackPanel>
