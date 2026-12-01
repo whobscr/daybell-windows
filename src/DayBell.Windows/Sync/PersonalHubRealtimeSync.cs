@@ -8,7 +8,7 @@ using DayBell.Windows.Diagnostics;
 
 namespace DayBell.Windows.Sync;
 
-/// <summary>Bounded WebSocket sessions with durable snapshot/replay application and ACK.</summary>
+/// <summary>Long-lived WebSocket session with durable snapshot/replay application and ACK.</summary>
 public sealed class PersonalHubRealtimeSync(
     IDayBellStore store,
     PersonalHubCredentials credentials,
@@ -46,8 +46,7 @@ public sealed class PersonalHubRealtimeSync(
             }, cancellationToken);
 
             DiagnosticLog.Write("WebSocket", "Sending authentication frame (token value omitted).");
-            using var ready = await ReceiveJsonAsync(socket, cancellationToken)
-                ?? throw new InvalidOperationException("PersonalHub closed before sending the ready frame.");
+            using var ready = await ReceiveJsonAsync(socket, cancellationToken);
             if (ready.RootElement.GetProperty("type").GetString() != "ready")
                 throw new InvalidOperationException("PersonalHub did not send a WebSocket ready frame.");
             DiagnosticLog.Write("WebSocket", "Server ready frame received.");
@@ -70,7 +69,7 @@ public sealed class PersonalHubRealtimeSync(
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                pendingReceive ??= ReceiveJsonAsync(socket, cancellationToken);
+                var receive = pendingReceive ??= ReceiveJsonAsync(socket, cancellationToken);
 
                 // Keep the same ReceiveAsync alive while waiting for the next ping deadline.
                 // Cancelling a pending ClientWebSocket.ReceiveAsync aborts the whole socket.
@@ -85,8 +84,8 @@ public sealed class PersonalHubRealtimeSync(
 
                 using var wakeCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 var pingDelay = Task.Delay(untilPing, wakeCancellation.Token);
-                var completed = await Task.WhenAny(pendingReceive, pingDelay);
-                if (completed == pendingReceive)
+                var completed = await Task.WhenAny(receive, pingDelay);
+                if (completed == receive)
                 {
                     wakeCancellation.Cancel();
                     try { await pingDelay; }
@@ -101,7 +100,7 @@ public sealed class PersonalHubRealtimeSync(
                     continue;
                 }
 
-                using var frame = await pendingReceive;
+                using var frame = await receive;
                 pendingReceive = null;
                 var root = frame.RootElement;
                 var type = root.GetProperty("type").GetString();
@@ -148,8 +147,6 @@ public sealed class PersonalHubRealtimeSync(
                 }
             }
 
-            if (socket.State == WebSocketState.Open)
-                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Client stopping", cancellationToken);
         }
         catch (Exception exception)
         {
