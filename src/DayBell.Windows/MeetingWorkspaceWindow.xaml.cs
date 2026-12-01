@@ -71,7 +71,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         if (_loading) return;
         if (_dirty)
         {
-            var answer = MessageBox.Show(Window.GetWindow(this), "Отбросить несохранённые изменения?", "Несохранённая заметка",
+            var answer = System.Windows.MessageBox.Show(Window.GetWindow(this), "Отбросить несохранённые изменения?", "Несохранённая заметка",
                 MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes)
             {
@@ -115,7 +115,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
     private void NewNote_Click(object sender, RoutedEventArgs e)
     {
-        if (_dirty && MessageBox.Show(Window.GetWindow(this), "Отбросить несохранённые изменения?", "Несохранённая заметка",
+        if (_dirty && System.Windows.MessageBox.Show(Window.GetWindow(this), "Отбросить несохранённые изменения?", "Несохранённая заметка",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _selected = null;
         _dirty = false;
@@ -183,7 +183,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private async void DeleteNote_Click(object sender, RoutedEventArgs e)
     {
         if (_selected is null) return;
-        if (MessageBox.Show(Window.GetWindow(this), "Удалить заметку? Она будет удалена из всех связанных встреч.", "Удаление заметки",
+        if (System.Windows.MessageBox.Show(Window.GetWindow(this), "Удалить заметку? Она будет удалена из всех связанных встреч.", "Удаление заметки",
             MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
@@ -302,7 +302,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 var segment = (TranscriptSegmentsList.ItemsSource as IEnumerable<PersonalHubTranscriptSegmentDto>)
                     ?.FirstOrDefault(x => x.Sequence == sequence);
                 if (segment is null) continue;
-                var button = new Button
+                var button = new System.Windows.Controls.Button
                 {
                     Content = $"{groupName}: {title} · {segment.DisplayText}",
                     Margin = new Thickness(0, 0, 6, 6),
