@@ -39,6 +39,9 @@ public sealed class PersonalHubClient : IDisposable
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
+    public Task<PersonalHubIdentityDto> GetIdentityAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubIdentityDto>("/v1/identity/me", cancellationToken);
+
     public async Task<PersonalHubSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
     {
         var meetings = await GetAsync<PersonalHubMeetingDto[]>("/v1/daybell/meetings?include_deleted=true", cancellationToken);
@@ -292,7 +295,7 @@ public sealed class PersonalHubClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new PersonalHubConnectionException("PersonalHub отклонил access token. Если автоматическое обновление не удалось, привяжите устройство заново.", response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new PersonalHubConnectionException("У устройства нет нужных разрешений PersonalHub. Для встреч нужны daybell:read / daybell:write, для заметок — notes:read / notes:write. Создайте новый pairing code с нужными scopes и привяжите устройство заново.", response.StatusCode);
+            throw new PersonalHubConnectionException("У устройства нет нужных разрешений PersonalHub. Для встреч нужны daybell:read / daybell:write, для заметок — notes:read / notes:write, для AI Chat — ai:read / ai:write. Создайте новый pairing code с нужными scopes и привяжите устройство заново.", response.StatusCode);
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         throw new PersonalHubConnectionException($"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(), response.StatusCode);
     }
@@ -380,3 +383,9 @@ public sealed record PersonalHubChatSendDto(
 public sealed record PersonalHubAiJobDto(
     Guid Id, string Status, int Progress,
     [property: JsonPropertyName("error_message")] string? ErrorMessage);
+
+public sealed record PersonalHubIdentityDto(
+    Guid Id, string Username,
+    [property: JsonPropertyName("display_name")] string DisplayName,
+    [property: JsonPropertyName("is_active")] bool IsActive,
+    string[] Scopes);
