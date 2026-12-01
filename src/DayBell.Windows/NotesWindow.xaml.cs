@@ -6,7 +6,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class NotesWindow : Window
+public partial class NotesWindow : UserControl
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
@@ -22,7 +22,7 @@ public partial class NotesWindow : Window
         InitializeComponent();
         NotesList.ItemsSource = _notes;
         Loaded += async (_, _) => await LoadAsync();
-        Closed += (_, _) => _client?.Dispose();
+        
     }
 
     private async Task EnsureClientAsync()
@@ -116,7 +116,7 @@ public partial class NotesWindow : Window
     private async void DeleteNote_Click(object sender, RoutedEventArgs e)
     {
         if (_selected is null) return;
-        if (System.Windows.MessageBox.Show(this, "Удалить заметку из всех связанных встреч?", "Удаление заметки",
+        if (System.Windows.MessageBox.Show(Window.GetWindow(this), "Удалить заметку из всех связанных встреч?", "Удаление заметки",
             MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         _loading = true;
         try
