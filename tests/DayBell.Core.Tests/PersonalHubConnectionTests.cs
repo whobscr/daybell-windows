@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using DayBell.Windows.Sync;
 
 namespace DayBell.Core.Tests;
@@ -32,17 +31,12 @@ public sealed class PersonalHubConnectionTests
         try
         {
             var store = new PersonalHubCredentialStore(path);
-            await store.SaveAsync(new PersonalHubCredentials("https://hub.example.com/", "test-token",
-                "refresh-secret", DateTimeOffset.UtcNow.AddMinutes(10), "device-1", "session-1"));
+            await store.SaveAsync(new PersonalHubCredentials("https://hub.example.com/", "long-lived-token"));
             var encrypted = await File.ReadAllBytesAsync(path);
-            Assert.DoesNotContain("test-token", Encoding.UTF8.GetString(encrypted));
-            Assert.DoesNotContain("refresh-secret", Encoding.UTF8.GetString(encrypted));
+            Assert.DoesNotContain("long-lived-token", Encoding.UTF8.GetString(encrypted));
             var actual = await store.LoadAsync();
             Assert.Equal("https://hub.example.com", actual?.BaseUrl);
-            Assert.Equal("test-token", actual?.AccessToken);
-            Assert.Equal("refresh-secret", actual?.RefreshToken);
-            Assert.Equal("device-1", actual?.DeviceId);
-            Assert.Equal("session-1", actual?.SessionId);
+            Assert.Equal("long-lived-token", actual?.Token);
             store.Delete();
             Assert.Null(await store.LoadAsync());
         }
@@ -50,52 +44,15 @@ public sealed class PersonalHubConnectionTests
     }
 
     [Fact]
-    public async Task Pairing_posts_code_and_persists_rotatable_token_metadata()
-    {
-        var handler = new QueueHandler(_ => Json(HttpStatusCode.Created, """
-            {"device":{"id":"device-123","name":"DESKTOP"},"access_token":"access-1",
-             "refresh_token":"refresh-1","token_type":"bearer","expires_in":900,
-             "refresh_expires_in":2592000,"session_id":"session-1"}
-            """));
-        var credentials = await PersonalHubIdentityClient.PairAsync("https://hub.example.com",
-            "one-time-code", "DESKTOP", handler);
-        Assert.Equal("access-1", credentials.AccessToken);
-        Assert.Equal("refresh-1", credentials.RefreshToken);
-        Assert.Equal("device-123", credentials.DeviceId);
-        Assert.Equal("session-1", credentials.SessionId);
-        Assert.InRange(credentials.AccessTokenExpiresAtUtc!.Value,
-            DateTimeOffset.UtcNow.AddMinutes(14), DateTimeOffset.UtcNow.AddMinutes(16));
-        Assert.Equal("POST", handler.Method);
-        Assert.Equal("/v1/devices/pair", handler.Path);
-        using var body = JsonDocument.Parse(handler.Body!);
-        Assert.Equal("one-time-code", body.RootElement.GetProperty("code").GetString());
-        Assert.Equal("DESKTOP", body.RootElement.GetProperty("device_name").GetString());
-        Assert.Equal("windows", body.RootElement.GetProperty("platform").GetString());
-    }
-
-    [Fact]
-    public async Task Expiring_access_token_is_refreshed_and_rotated_tokens_are_persisted()
+    public async Task LoadFresh_returns_the_same_long_lived_token_without_network_calls()
     {
         var path = NewPath();
         try
         {
             var store = new PersonalHubCredentialStore(path);
-            await store.SaveAsync(new PersonalHubCredentials("https://hub.example.com", "expired",
-                "refresh-old", DateTimeOffset.UtcNow.AddSeconds(-30), "device-1", "session-1"));
-            var handler = new QueueHandler(_ => Json(HttpStatusCode.OK, """
-                {"access_token":"access-2","refresh_token":"refresh-2","token_type":"bearer",
-                 "expires_in":900,"refresh_expires_in":2592000,"session_id":"session-2"}
-                """));
-            var refreshed = await store.LoadFreshAsync(refreshHandler: handler);
-            Assert.Equal("access-2", refreshed!.AccessToken);
-            Assert.Equal("refresh-2", refreshed.RefreshToken);
-            Assert.Equal("session-2", refreshed.SessionId);
-            Assert.Equal("/v1/identity/token/refresh", handler.Path);
-            using var body = JsonDocument.Parse(handler.Body!);
-            Assert.Equal("refresh-old", body.RootElement.GetProperty("refresh_token").GetString());
-            var persisted = await store.LoadAsync();
-            Assert.Equal("access-2", persisted!.AccessToken);
-            Assert.Equal("refresh-2", persisted.RefreshToken);
+            await store.SaveAsync(new PersonalHubCredentials("https://hub.example.com", "long-lived-token"));
+            var loaded = await store.LoadFreshAsync();
+            Assert.Equal("long-lived-token", loaded?.Token);
         }
         finally { DeleteFiles(path); }
     }
@@ -118,29 +75,16 @@ public sealed class PersonalHubConnectionTests
         using var client = new PersonalHubClient(new PersonalHubCredentials("https://hub.example.com", "test-token"), handler);
         var exception = await Assert.ThrowsAsync<PersonalHubConnectionException>(() => client.TestConnectionAsync());
         Assert.Contains("daybell:read", exception.Message);
+        Assert.Contains("ai:read", exception.Message);
+        Assert.Contains("долгоживущий токен", exception.Message);
+        Assert.DoesNotContain("pairing code", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static HttpResponseMessage Json(HttpStatusCode status, string content) =>
-        new(status) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
     private static string NewPath() => Path.Combine(Path.GetTempPath(), $"daybell-credentials-{Guid.NewGuid():N}.bin");
     private static void DeleteFiles(string path)
     {
         if (File.Exists(path)) File.Delete(path);
         if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp");
-    }
-
-    private sealed class QueueHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public string? Method { get; private set; }
-        public string? Path { get; private set; }
-        public string? Body { get; private set; }
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Method = request.Method.Method;
-            Path = request.RequestUri!.AbsolutePath;
-            Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            return respond(request);
-        }
     }
 
     private sealed class RecordingHandler(HttpStatusCode statusCode) : HttpMessageHandler

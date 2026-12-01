@@ -36,7 +36,6 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         _syncCalendarProjection = syncCalendarProjection;
         _importCalendarEvents = importCalendarEvents;
         InitializeComponent();
-        DeviceNameBox.Text = Environment.MachineName;
         AppearanceModeBox.SelectedIndex = ThemeManager.LoadMode() == "Dark" ? 1 : 0;
         StartupEnabledCheckBox.IsChecked = WindowsStartupRegistration.IsEnabled();
         StartupStatusText.Text = StartupEnabledCheckBox.IsChecked == true ? "Автозапуск включён." : "Автозапуск выключен.";
@@ -46,19 +45,25 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             try
             {
-                var credentials = await _credentialStore.LoadFreshAsync();
+                var credentials = await _credentialStore.LoadAsync();
                 if (credentials is null) { StatusText.Text = "PersonalHub не подключён."; }
                 else
                 {
                     BaseUrlBox.Text = credentials.BaseUrl;
-                    StatusText.Text = credentials.RefreshToken is null
-                        ? "Сохранён access token. Для автоматического обновления привяжите устройство по pairing code."
-                        : $"Устройство привязано. Автоматическое обновление токенов включено. Device ID: {credentials.DeviceId ?? "неизвестен"}.";
+                    if (!string.IsNullOrWhiteSpace(credentials.Token))
+                    {
+                        TokenBox.Password = credentials.Token;
+                        StatusText.Text = "Долгоживущий токен сохранён.";
+                    }
+                    else
+                    {
+                        StatusText.Text = "Сохранённые учётные данные относятся к старой схеме. Создайте новый токен в Personal Hub и вставьте его ниже.";
+                    }
                 }
             }
             catch (Exception exception)
             {
-                StatusText.Text = $"Не удалось прочитать или обновить защищённые учётные данные: {exception.Message}";
+                StatusText.Text = $"Не удалось прочитать защищённые учётные данные: {exception.Message}";
             }
 
             await LoadGoogleCalendarSettingsAsync();
@@ -156,8 +161,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
     }
 
     private PersonalHubCredentials ReadManualCredentials() =>
-        new(PersonalHubEndpoint.Normalize(BaseUrlBox.Text), TokenBox.Password,
-            string.IsNullOrWhiteSpace(RefreshTokenBox.Password) ? null : RefreshTokenBox.Password.Trim());
+        new(PersonalHubEndpoint.Normalize(BaseUrlBox.Text), TokenBox.Password.Trim());
 
     private async Task<PersonalHubCredentials> GetCredentialsAsync()
     {
@@ -165,24 +169,11 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             var manual = ReadManualCredentials();
             await _credentialStore.SaveAsync(manual);
-            return await _credentialStore.LoadFreshAsync()
+            return await _credentialStore.LoadAsync()
                 ?? throw new InvalidOperationException("Не удалось загрузить сохранённые учётные данные.");
         }
-        return await _credentialStore.LoadFreshAsync()
-            ?? throw new InvalidOperationException("Сначала привяжите устройство по pairing code или укажите access token.");
-    }
-
-    private async void PairDevice_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            StatusText.Text = "Привязываем устройство…";
-            var credentials = await PersonalHubIdentityClient.PairAsync(BaseUrlBox.Text, PairingCodeBox.Text, DeviceNameBox.Text);
-            await _credentialStore.SaveAsync(credentials);
-            PairingCodeBox.Clear(); TokenBox.Clear(); RefreshTokenBox.Clear();
-            StatusText.Text = "Устройство успешно привязано. Refresh token сохранён в DPAPI; обновление access token будет автоматическим.";
-        }
-        catch (Exception exception) { StatusText.Text = exception.Message; }
+        return await _credentialStore.LoadAsync()
+            ?? throw new InvalidOperationException("Сначала укажите долгоживущий токен Personal Hub.");
     }
 
     private async void TestConnection_Click(object sender, RoutedEventArgs e)
@@ -408,12 +399,12 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         try
         {
             await _credentialStore.SaveAsync(ReadManualCredentials());
-            var credentials = await _credentialStore.LoadFreshAsync();
+            var credentials = await _credentialStore.LoadAsync();
             if (credentials is null) throw new InvalidOperationException("Не удалось сохранить учётные данные.");
             using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
             await client.TestConnectionAsync();
             await _onSnapshotApplied();
-            StatusText.Text = "Токены сохранены, подключение проверено, синхронизация запущена.";
+            StatusText.Text = "Токен сохранён, подключение проверено, синхронизация запущена.";
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
     }
@@ -443,7 +434,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
     private void Disconnect_Click(object sender, RoutedEventArgs e)
     {
-        _credentialStore.Delete(); TokenBox.Clear(); RefreshTokenBox.Clear(); PairingCodeBox.Clear();
+        _credentialStore.Delete(); TokenBox.Clear();
         StatusText.Text = "Учётные данные удалены с этого компьютера. Серверную сессию можно отозвать отдельно в PersonalHub.";
     }
 }
