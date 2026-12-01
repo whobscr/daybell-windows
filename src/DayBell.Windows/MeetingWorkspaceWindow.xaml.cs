@@ -70,9 +70,11 @@ public partial class MeetingWorkspaceWindow : Window
         _selected = note;
         _dirty = false;
         _saveMutationId = Guid.NewGuid();
+        _loading = true;
         EditorHeading.Text = "Редактирование заметки · Markdown";
         NoteTitleBox.Text = note.Title;
         NoteContentBox.Text = note.ContentMarkdown;
+        _loading = false;
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = true;
         SaveButton.IsEnabled = DeleteButton.IsEnabled = true;
         StatusText.Text = $"Ревизия {note.Revision} · обновлено {note.UpdatedAt?.ToLocalTime().ToString("g") ?? "—"}";
@@ -83,8 +85,10 @@ public partial class MeetingWorkspaceWindow : Window
         _selected = null;
         _dirty = false;
         _saveMutationId = Guid.NewGuid();
+        _loading = true;
         EditorHeading.Text = "Выберите заметку или создайте новую";
         NoteTitleBox.Clear(); NoteContentBox.Clear();
+        _loading = false;
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = false;
         SaveButton.IsEnabled = DeleteButton.IsEnabled = false;
     }
@@ -95,8 +99,10 @@ public partial class MeetingWorkspaceWindow : Window
         _dirty = false;
         _saveMutationId = Guid.NewGuid();
         NotesList.SelectedItem = null;
+        _loading = true;
         EditorHeading.Text = "Новая заметка · Markdown";
         NoteTitleBox.Clear(); NoteContentBox.Clear();
+        _loading = false;
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = true;
         SaveButton.IsEnabled = true; DeleteButton.IsEnabled = false;
         NoteTitleBox.Focus();
