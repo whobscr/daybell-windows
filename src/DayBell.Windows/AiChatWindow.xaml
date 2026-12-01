@@ -105,7 +105,7 @@
                             <Button Content="{Binding Header}" Tag="{Binding}" Click="Citation_Click"
                                     Padding="2,1" Margin="0" BorderThickness="0" Background="Transparent"
                                     HorizontalContentAlignment="Left" Foreground="{DynamicResource DayBellAccent}"
-                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand"
+                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" MaxWidth="260"
                                     ToolTip="{Binding Details}"/>
                             <TextBlock Text="·" Foreground="{DynamicResource DayBellMuted}"
                                        FontSize="12" Margin="5,0,0,0" VerticalAlignment="Center"/>
