@@ -44,7 +44,6 @@
           </DockPanel>
         </Grid>
       </Border>
-      </Grid>
       <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" Background="{DynamicResource DayBellCard}"
               BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
