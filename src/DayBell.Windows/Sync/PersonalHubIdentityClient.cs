@@ -23,7 +23,7 @@ public static class PersonalHubIdentityClient
         {
             code = pairingCode.Trim(), device_name = deviceName.Trim(), platform = "windows"
         }, JsonOptions, cancellationToken);
-        var tokens = await ReadTokensAsync(response, cancellationToken);
+        var tokens = await ReadTokensAsync(response, cancellationToken, "привязки устройства");
         return new PersonalHubCredentials(normalized, tokens.AccessToken, tokens.RefreshToken,
             DateTimeOffset.UtcNow.AddSeconds(tokens.ExpiresIn), tokens.Device?.Id, tokens.SessionId);
     }
@@ -40,7 +40,7 @@ public static class PersonalHubIdentityClient
         using var http = CreateClient(normalized, handler);
         using var response = await http.PostAsJsonAsync("v1/identity/token/refresh",
             new { refresh_token = current.RefreshToken }, JsonOptions, cancellationToken);
-        var tokens = await ReadTokensAsync(response, cancellationToken);
+        var tokens = await ReadTokensAsync(response, cancellationToken, "обновления refresh token");
         return current with
         {
             BaseUrl = normalized, AccessToken = tokens.AccessToken, RefreshToken = tokens.RefreshToken,
@@ -58,7 +58,7 @@ public static class PersonalHubIdentityClient
         return http;
     }
 
-    private static async Task<TokenResponse> ReadTokensAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<TokenResponse> ReadTokensAsync(HttpResponseMessage response, CancellationToken cancellationToken, string operation)
     {
         if (!response.IsSuccessStatusCode)
         {
@@ -66,7 +66,7 @@ public static class PersonalHubIdentityClient
             var message = response.StatusCode switch
             {
                 HttpStatusCode.BadRequest => "Код привязки недействителен или истёк. Создайте новый код на PersonalHub.",
-                HttpStatusCode.Unauthorized => "PersonalHub отклонил учётные данные. Привяжите устройство заново.",
+                HttpStatusCode.Unauthorized => $"PersonalHub отклонил запрос {operation} (HTTP 401). Ответ сервера: {TryReadServerDetail(detail) ?? "причина не указана"}.",
                 HttpStatusCode.Forbidden => "У текущей учётной записи нет разрешения на эту операцию.",
                 _ => $"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim()
             };
@@ -78,6 +78,20 @@ public static class PersonalHubIdentityClient
             string.IsNullOrWhiteSpace(tokens.RefreshToken) || tokens.ExpiresIn <= 0)
             throw new PersonalHubConnectionException("PersonalHub вернул неполный набор токенов.", response.StatusCode);
         return tokens;
+    }
+
+    private static string? TryReadServerDetail(string responseBody)
+    {
+        if (string.IsNullOrWhiteSpace(responseBody)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            if (document.RootElement.TryGetProperty("detail", out var detail) &&
+                detail.ValueKind == JsonValueKind.String)
+                return detail.GetString();
+        }
+        catch (JsonException) { }
+        return null;
     }
 
     private sealed record TokenResponse(
