@@ -306,8 +306,7 @@
                           IsHitTestVisible="False" />
                   </Grid>
                 </Border>
-                <!-- Let ComboBox handle pointer input itself. A transparent overlay ToggleButton
-                     intercepts the click and can immediately undo the IsDropDownOpen transition. -->
+                <!-- ComboBox handles pointer input; its native mouse handling updates IsDropDownOpen. -->
                 <Popup x:Name="PART_Popup"
                        Placement="Bottom"
                        PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
