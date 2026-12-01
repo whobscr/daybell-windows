@@ -17,6 +17,6 @@ public partial class CitationSourceWindow : Window
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(SourceContentBox.Text))
-            Clipboard.SetText(SourceContentBox.Text);
+            System.Windows.Clipboard.SetText(SourceContentBox.Text);
     }
 }
