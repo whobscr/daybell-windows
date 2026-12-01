@@ -66,10 +66,31 @@
             </ItemsControl.ItemContainerStyle>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Background="{Binding BubbleBrush}" CornerRadius="12" Padding="13" Margin="4,2,4,8" HorizontalAlignment="{Binding Alignment}" MaxWidth="720">
+                <Border CornerRadius="12" Padding="13" Margin="4,2,4,8" HorizontalAlignment="{Binding Alignment}" MaxWidth="720">
+                  <Border.Style>
+                    <Style TargetType="{x:Type Border}">
+                      <Setter Property="Background" Value="{DynamicResource DayBellStatusSurface}"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Role}" Value="user">
+                          <Setter Property="Background" Value="{DynamicResource DayBellAccentSoft}"/>
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
                   <StackPanel>
                     <TextBlock Text="{Binding Header}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}" Margin="0,0,0,5"/>
-                    <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13" Foreground="{Binding TextBrush}"/>
+                    <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13">
+                      <TextBlock.Style>
+                        <Style TargetType="{x:Type TextBlock}">
+                          <Setter Property="Foreground" Value="{DynamicResource DayBellText}"/>
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Role}" Value="user">
+                              <Setter Property="Foreground" Value="{DynamicResource DayBellBubbleText}"/>
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
                     <StackPanel x:Name="ProgressArea" Orientation="Horizontal" Margin="0,9,0,0" Visibility="Collapsed">
                       <ProgressBar Width="54" Height="4" IsIndeterminate="True" Foreground="{DynamicResource DayBellAccent}" Background="{DynamicResource DayBellLine}" VerticalAlignment="Center"/>
                       <TextBlock x:Name="ProgressLabel" Text="{Binding Status}" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="9,0,0,0" VerticalAlignment="Center"/>
