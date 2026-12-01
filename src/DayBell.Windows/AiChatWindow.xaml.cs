@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
@@ -356,7 +355,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             if (metadata.TryGetProperty("segment_sequences", out var segments) && segments.ValueKind == JsonValueKind.Array)
                 details.Add("Сегменты: " + string.Join(", ", segments.EnumerateArray().Take(20).Select(x => x.ToString())));
         }
-        return new CitationBubble($"[{citation.Id}] {citation.Title}", string.Join(" · ", details), citation);
+        return new CitationBubble(citation.Title, string.Join(" · ", details), citation);
     }
 
     private async void Citation_Click(object sender, RoutedEventArgs e)
@@ -373,7 +372,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
                 "transcript" or "meeting_intelligence" => await LoadTranscriptCitationAsync(citation),
                 _ => "Предпросмотр для этого типа источника пока не поддерживается."
             };
-            ShowCitationPreview(citation.Title, content);
+            ShowCitationPreview(citation.Title, bubble.Details, content);
             StatusText.Text = "";
         }
         catch (Exception exception)
@@ -421,13 +420,15 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         return string.Join("\n\n", selected.Select(x => $"[{FormatTime(x.StartSeconds)}–{FormatTime(x.EndSeconds)}] {x.Text}"));
     }
 
-    private void ShowCitationPreview(string title, string content)
+    private void ShowCitationPreview(string title, string details, string content)
     {
-        _messages.Add(new ChatBubble(
-            Guid.NewGuid(), "assistant", $"{title}\n\n{content}", "preview", null,
-            "Источник", System.Windows.HorizontalAlignment.Left,
-            []));
-        ScrollToEnd();
+        var preview = new CitationSourceWindow(title, details, content)
+        {
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        preview.Show();
+        preview.Activate();
     }
 
     private static string FormatTime(double seconds)

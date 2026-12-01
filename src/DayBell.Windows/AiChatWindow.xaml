@@ -95,15 +95,21 @@
                       <ProgressBar Width="54" Height="4" IsIndeterminate="True" Foreground="{DynamicResource DayBellAccent}" Background="{DynamicResource DayBellLine}" VerticalAlignment="Center"/>
                       <TextBlock x:Name="ProgressLabel" Text="{Binding Status}" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="9,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <ItemsControl ItemsSource="{Binding Citations}" Margin="0,10,0,0">
+                    <ItemsControl ItemsSource="{Binding Citations}" Margin="0,9,0,0">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                          <Border BorderBrush="{DynamicResource DayBellLine}" BorderThickness="0,1,0,0" Padding="0,7,0,4">
-                            <StackPanel>
-                              <Button Content="{Binding Header}" Tag="{Binding}" Click="Citation_Click" Padding="0" Margin="0" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Left" Foreground="{DynamicResource DayBellAccent}" FontSize="12" FontWeight="SemiBold"/>
-                              <TextBlock Text="{Binding Details}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource DayBellMuted}"/>
-                            </StackPanel>
-                          </Border>
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,7,3">
+                            <Button Content="{Binding Header}" Tag="{Binding}" Click="Citation_Click"
+                                    Padding="2,1" Margin="0" BorderThickness="0" Background="Transparent"
+                                    HorizontalContentAlignment="Left" Foreground="{DynamicResource DayBellAccent}"
+                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" MaxWidth="260"
+                                    ToolTip="{Binding Details}"/>
+                            <TextBlock Text="·" Foreground="{DynamicResource DayBellMuted}"
+                                       FontSize="12" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                          </StackPanel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>

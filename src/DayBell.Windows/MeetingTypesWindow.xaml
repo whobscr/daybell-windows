@@ -58,12 +58,12 @@
             </Grid>
             <TextBlock Text="Готовые оттенки" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}" Margin="0,12,0,6"/>
             <WrapPanel>
-              <Button Content="Бордовый" Tag="#8F2942" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
-              <Button Content="Бирюзовый" Tag="#168C8C" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
-              <Button Content="Зелёный" Tag="#397653" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
-              <Button Content="Индиго" Tag="#5267C8" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
-              <Button Content="Терракота" Tag="#C46A4A" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
-              <Button Content="Сливовый" Tag="#79518F" Click="PresetColor_Click" Margin="0,0,5,5" Padding="7,4" FontSize="11"/>
+              <Button Content="" Tag="#8F2942" ToolTip="Бордовый" Click="PresetColor_Click" Margin="0,0,7,5" Padding="0" Width="28" Height="28" MinWidth="28" MinHeight="28" Background="#8F2942" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"/>
+              <Button Content="" Tag="#168C8C" ToolTip="Бирюзовый" Click="PresetColor_Click" Margin="0,0,7,5" Padding="0" Width="28" Height="28" MinWidth="28" MinHeight="28" Background="#168C8C" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"/>
+              <Button Content="" Tag="#397653" ToolTip="Зелёный" Click="PresetColor_Click" Margin="0,0,7,5" Padding="0" Width="28" Height="28" MinWidth="28" MinHeight="28" Background="#397653" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"/>
+              <Button Content="" Tag="#5267C8" ToolTip="Индиго" Click="PresetColor_Click" Margin="0,0,7,5" Padding="0" Width="28" Height="28" MinWidth="28" MinHeight="28" Background="#5267C8" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"/>
+              <Button Content="" Tag="#C46A4A" ToolTip="Терракота" Click="PresetColor_Click" Margin="0,0,7,5" Padding="0" Width="28" Height="28" MinWidth="28" MinHeight="28" Background="#C46A4A" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"/>
+              <Button Content="" Tag="#79518F" ToolTip="Сливовый" Click="PresetColor_Click" Margin="0,0,7,5" Padding="0" Width="28" Height="28" MinWidth="28" MinHeight="28" Background="#79518F" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1"/>
             </WrapPanel>
           </StackPanel>
         </Grid>
@@ -75,7 +75,7 @@
         <Grid Margin="6,5">
           <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Border Width="10" Height="10" CornerRadius="5" Background="{Binding ColorBrush}" VerticalAlignment="Center"/>
-          <StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/><TextBlock Text="{Binding Color}" FontSize="10" Foreground="{DynamicResource DayBellMuted}"/></StackPanel>
+          <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
           <Button Grid.Column="2" Content="Удалить" Tag="{Binding}" Padding="8,4" Click="Delete_Click"/>
         </Grid>
       </DataTemplate></ListBox.ItemTemplate>
