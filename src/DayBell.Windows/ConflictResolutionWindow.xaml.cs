@@ -14,15 +14,17 @@ public partial class ConflictResolutionWindow : System.Windows.Controls.UserCont
     private static readonly JsonSerializerOptions PreviewOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly IDayBellStore _store;
     private readonly Func<Task> _onResolved;
+    private readonly Action _onClose;
     private readonly string _credentialsPath;
     private PersonalHubSnapshot? _latestSnapshot;
     private bool _busy;
 
-    public ConflictResolutionWindow(IDayBellStore store, Func<Task> onResolved)
+    public ConflictResolutionWindow(IDayBellStore store, Func<Task> onResolved, Action onClose)
     {
         InitializeComponent();
         _store = store;
         _onResolved = onResolved;
+        _onClose = onClose;
         _credentialsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials");
         Loaded += async (_, _) => await LoadConflictsAsync();
     }
@@ -114,7 +116,7 @@ public partial class ConflictResolutionWindow : System.Windows.Controls.UserCont
 
     private async void KeepLocal_Click(object sender, RoutedEventArgs e) => await ResolveAsync(true);
     private async void KeepServer_Click(object sender, RoutedEventArgs e) => await ResolveAsync(false);
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => _onClose();
 
     private sealed record ConflictListItem(Guid MutationId, string AggregateType, Guid AggregateId,
         string Operation, string Title, string PayloadJson, string? Detail);
