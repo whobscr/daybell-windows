@@ -26,13 +26,13 @@ Close DayBell before installing an update. The installer closes applications tha
 
 ## Versioning
 
-`Directory.Build.props` is the single source of truth for the development/default version and assembly metadata. It currently declares `0.1.0`.
+`Directory.Build.props` is the single source of truth for the development/default version and assembly metadata. It currently declares `0.1.9`.
 
 A release is created by pushing a version tag in the form `vMAJOR.MINOR.PATCH`, for example:
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.9
+git push origin v0.1.9
 ```
 
 The **Versioned Windows release** workflow validates the tag, applies that version to the .NET assemblies and installer, runs build/tests, publishes a self-contained win-x64 app, builds `DayBell-Setup.exe`, and creates a GitHub Release with generated notes and the installer attached. A prerelease suffix such as `v0.2.0-rc.1` is also accepted. Assembly/FileVersion metadata uses the numeric `MAJOR.MINOR.PATCH.0` portion; InformationalVersion retains the full tag version.
