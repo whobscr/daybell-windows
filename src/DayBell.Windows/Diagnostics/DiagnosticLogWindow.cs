@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using WpfButton = System.Windows.Controls.Button;
 
 namespace DayBell.Windows.Diagnostics;
 
@@ -22,11 +23,11 @@ public sealed class DiagnosticLogWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var root = new DockPanel { Margin = new Thickness(12) };
         var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
-        var refresh = new System.Windows.Controls.Button { Content = "Обновить", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
+        var refresh = new WpfButton { Content = "Обновить", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
         refresh.Click += (_, _) => LoadLogs();
-        var copy = new Button { Content = "Копировать всё", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
+        var copy = new WpfButton { Content = "Копировать всё", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
         copy.Click += (_, _) => { Clipboard.SetText(_content.Text); };
-        var open = new Button { Content = "Открыть файл", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
+        var open = new WpfButton { Content = "Открыть файл", Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(14, 6, 14, 6) };
         open.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DiagnosticLog.FileName) { UseShellExecute = true });
         buttons.Children.Add(refresh); buttons.Children.Add(copy); buttons.Children.Add(open);
         DockPanel.SetDock(buttons, Dock.Top); root.Children.Add(buttons); root.Children.Add(_content);
