@@ -2,6 +2,40 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
+  <UserControl.Resources>
+    <Style TargetType="{x:Type ListBox}">
+      <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style TargetType="{x:Type ListBoxItem}">
+      <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="8,7" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ListBoxItem}">
+            <Border x:Name="ItemChrome" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource DayBellNavSelected}" />
+                <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource DayBellNavHover}" />
+                <Setter Property="Foreground" Value="{DynamicResource DayBellText}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
   <Grid Margin="18">
     <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Border Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="12">
@@ -23,14 +57,23 @@
             <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Остановить генерацию" Click="Cancel_Click" IsEnabled="False" Padding="10,6"/>
           </DockPanel>
         </Border>
-        <ScrollViewer x:Name="MessagesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18">
-          <ItemsControl x:Name="MessagesList">
+        <ScrollViewer x:Name="MessagesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="MessagesList" Margin="10,12,10,14">
+            <ItemsControl.ItemContainerStyle>
+              <Style TargetType="{x:Type ContentPresenter}">
+                <Setter Property="Margin" Value="0,0,0,10" />
+              </Style>
+            </ItemsControl.ItemContainerStyle>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Background="{Binding BubbleBrush}" CornerRadius="12" Padding="13" Margin="0,0,0,10" HorizontalAlignment="{Binding Alignment}" MaxWidth="720">
+                <Border Background="{Binding BubbleBrush}" CornerRadius="12" Padding="13" Margin="4,2,4,8" HorizontalAlignment="{Binding Alignment}" MaxWidth="720">
                   <StackPanel>
                     <TextBlock Text="{Binding Header}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}" Margin="0,0,0,5"/>
                     <TextBlock Text="{Binding Content}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource DayBellText}"/>
+                    <StackPanel x:Name="ProgressArea" Orientation="Horizontal" Margin="0,9,0,0" Visibility="Collapsed">
+                      <ProgressBar Width="54" Height="4" IsIndeterminate="True" Foreground="{DynamicResource DayBellAccent}" Background="{DynamicResource DayBellLine}" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="ProgressLabel" Text="{Binding Status}" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding Citations}" Margin="0,10,0,0">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -46,6 +89,24 @@
                   </StackPanel>
                 </Border>
               </DataTemplate>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="queued">
+                  <Setter TargetName="ProgressArea" Property="Visibility" Value="Visible"/>
+                  <Setter TargetName="ProgressLabel" Property="Text" Value="В очереди…"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="prefill">
+                  <Setter TargetName="ProgressArea" Property="Visibility" Value="Visible"/>
+                  <Setter TargetName="ProgressLabel" Property="Text" Value="Подготовка контекста…"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="running">
+                  <Setter TargetName="ProgressArea" Property="Visibility" Value="Visible"/>
+                  <Setter TargetName="ProgressLabel" Property="Text" Value="Модель обрабатывает запрос…"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="streaming">
+                  <Setter TargetName="ProgressArea" Property="Visibility" Value="Visible"/>
+                  <Setter TargetName="ProgressLabel" Property="Text" Value="Генерация ответа…"/>
+                </DataTrigger>
+              </DataTemplate.Triggers>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
