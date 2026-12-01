@@ -373,7 +373,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
                 "transcript" or "meeting_intelligence" => await LoadTranscriptCitationAsync(citation),
                 _ => "Предпросмотр для этого типа источника пока не поддерживается."
             };
-            ShowCitationPreview(citation.Title, content);
+            ShowCitationPreview(citation.Title, bubble.Details, content);
             StatusText.Text = "";
         }
         catch (Exception exception)
@@ -421,13 +421,15 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         return string.Join("\n\n", selected.Select(x => $"[{FormatTime(x.StartSeconds)}–{FormatTime(x.EndSeconds)}] {x.Text}"));
     }
 
-    private void ShowCitationPreview(string title, string content)
+    private void ShowCitationPreview(string title, string details, string content)
     {
-        _messages.Add(new ChatBubble(
-            Guid.NewGuid(), "assistant", $"{title}\n\n{content}", "preview", null,
-            "Источник", System.Windows.HorizontalAlignment.Left,
-            []));
-        ScrollToEnd();
+        var preview = new CitationSourceWindow(title, details, content)
+        {
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        preview.Show();
+        preview.Activate();
     }
 
     private static string FormatTime(double seconds)
