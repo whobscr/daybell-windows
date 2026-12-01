@@ -25,7 +25,7 @@
                     MouseLeftButtonUp="SaturationValue_MouseUp" Cursor="Cross">
               <Grid>
                 <Border x:Name="HueSurface" Background="#B34DE0"/>
-                <Border Background="{StaticResource White}">
+                <Border>
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FFFFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Border.Background>
                 </Border>
                 <Border>
