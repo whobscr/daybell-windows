@@ -120,7 +120,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void NavigateToPage(UserControl page, string navigationKey)
+    private void NavigateToPage(System.Windows.Controls.UserControl page, string navigationKey)
     {
         DashboardView.Visibility = Visibility.Collapsed;
         HistoryView.Visibility = Visibility.Collapsed;
