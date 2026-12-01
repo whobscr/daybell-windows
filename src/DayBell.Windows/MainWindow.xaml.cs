@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private bool _allowExit;
     private bool _isSyncing;
     private CancellationTokenSource? _realtimeSyncCancellation;
+    private string _workspaceReturnView = "alarms";
+    private double _workspaceScrollOffset;
 
     public MainWindow()
     {
@@ -82,6 +84,8 @@ public partial class MainWindow : Window
 
     private void SetNavigationView(string view)
     {
+        WorkspaceHost.Content = null;
+        WorkspaceHost.Visibility = Visibility.Collapsed;
         DashboardView.Visibility = view == "alarms" ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = view == "history" ? Visibility.Visible : Visibility.Collapsed;
         AlarmsNavButton.Background = view == "alarms" ? (System.Windows.Media.Brush)FindResource("DayBellNavSelected") : System.Windows.Media.Brushes.Transparent;
@@ -112,13 +116,27 @@ public partial class MainWindow : Window
         {
             var (types, _) = await LoadMeetingTypeOptionsAsync();
             var typeName = types.FirstOrDefault(x => x.Id == item.Meeting.MeetingTypeId)?.Name;
-            var window = new MeetingWorkspaceWindow(item.Meeting, typeName) { Owner = this };
-            window.Show();
+            _workspaceReturnView = HistoryView.Visibility == Visibility.Visible ? "history" : "alarms";
+            _workspaceScrollOffset = MainContent.VerticalOffset;
+            DashboardView.Visibility = Visibility.Collapsed;
+            HistoryView.Visibility = Visibility.Collapsed;
+            WorkspaceHost.Content = new MeetingWorkspaceWindow(item.Meeting, typeName, CloseMeetingWorkspace);
+            WorkspaceHost.Visibility = Visibility.Visible;
+            MainContent.ScrollToTop();
         }
         catch (Exception exception)
         {
             WpfMessageBox.Show(this, exception.Message, "Meeting Workspace", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+
+    private void CloseMeetingWorkspace()
+    {
+        WorkspaceHost.Content = null;
+        WorkspaceHost.Visibility = Visibility.Collapsed;
+        SetNavigationView(_workspaceReturnView);
+        MainContent.ScrollToVerticalOffset(_workspaceScrollOffset);
     }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
