@@ -54,7 +54,7 @@ public partial class RecurrenceEditorWindow : Window
             {
                 Text = _weekdayTimeValues[day],
                 Width = 104,
-                HorizontalAlignment = HorizontalAlignment.Right,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
                 Margin = new Thickness(0, 2, 0, 2)
             };
             Grid.SetColumn(input, 1);
