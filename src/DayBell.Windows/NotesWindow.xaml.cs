@@ -116,7 +116,7 @@ public partial class NotesWindow : Window
     private async void DeleteNote_Click(object sender, RoutedEventArgs e)
     {
         if (_selected is null) return;
-        if (MessageBox.Show(this, "Удалить заметку из всех связанных встреч?", "Удаление заметки",
+        if (System.Windows.MessageBox.Show(this, "Удалить заметку из всех связанных встреч?", "Удаление заметки",
             MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         _loading = true;
         try
