@@ -36,7 +36,7 @@ public sealed class PersonalHubConnectionTests
             Assert.DoesNotContain("long-lived-token", Encoding.UTF8.GetString(encrypted));
             var actual = await store.LoadAsync();
             Assert.Equal("https://hub.example.com", actual?.BaseUrl);
-            Assert.Equal("long-lived-token", actual?.AccessToken);
+            Assert.Equal("long-lived-token", actual?.Token);
             store.Delete();
             Assert.Null(await store.LoadAsync());
         }
@@ -52,7 +52,7 @@ public sealed class PersonalHubConnectionTests
             var store = new PersonalHubCredentialStore(path);
             await store.SaveAsync(new PersonalHubCredentials("https://hub.example.com", "long-lived-token"));
             var loaded = await store.LoadFreshAsync();
-            Assert.Equal("long-lived-token", loaded?.AccessToken);
+            Assert.Equal("long-lived-token", loaded?.Token);
         }
         finally { DeleteFiles(path); }
     }
