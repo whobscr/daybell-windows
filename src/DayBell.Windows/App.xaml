@@ -9,6 +9,7 @@
       <Color x:Key="DayBellAccentColor">#465DCE</Color>
       <SolidColorBrush x:Key="DayBellAccent" Color="{StaticResource DayBellAccentColor}" />
       <SolidColorBrush x:Key="DayBellAccentSoft" Color="#E7EAFE" />
+      <SolidColorBrush x:Key="DayBellBubbleText" Color="#20212A" />
       <SolidColorBrush x:Key="DayBellSurface" Color="#F6F5FA" />
       <SolidColorBrush x:Key="DayBellCard" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DayBellText" Color="#20212A" />
