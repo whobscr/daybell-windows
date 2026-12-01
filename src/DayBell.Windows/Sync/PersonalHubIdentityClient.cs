@@ -40,7 +40,7 @@ public static class PersonalHubIdentityClient
         using var http = CreateClient(normalized, handler);
         using var response = await http.PostAsJsonAsync("v1/identity/token/refresh",
             new { refresh_token = current.RefreshToken }, JsonOptions, cancellationToken);
-        var tokens = await ReadTokensAsync(response, cancellationToken);
+        var tokens = await ReadTokensAsync(response, cancellationToken, "обновления refresh token");
         return current with
         {
             BaseUrl = normalized, AccessToken = tokens.AccessToken, RefreshToken = tokens.RefreshToken,
