@@ -555,7 +555,7 @@ public partial class MainWindow : Window
             await _viewModel.LoadAsync();
             await ReconcileScheduleAsync();
             await SyncOutboxAsync();
-        });
+        }, () => SetNavigationView("alarms"));
         NavigateToPage(_conflictsPage, "conflicts");
     }
 
