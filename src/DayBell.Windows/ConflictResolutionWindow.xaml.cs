@@ -9,7 +9,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class ConflictResolutionWindow : UserControl
+public partial class ConflictResolutionWindow : System.Windows.Controls.UserControl
 {
     private static readonly JsonSerializerOptions PreviewOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly IDayBellStore _store;
