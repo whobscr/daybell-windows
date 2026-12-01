@@ -9,7 +9,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
 
-public partial class AiChatWindow : UserControl
+public partial class AiChatWindow : System.Windows.Controls.UserControl
 {
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
