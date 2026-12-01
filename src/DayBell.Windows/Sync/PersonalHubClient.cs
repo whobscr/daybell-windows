@@ -284,5 +284,5 @@ public sealed record PersonalHubTranscriptSegmentDto(
     [property: JsonPropertyName("end_seconds")] double EndSeconds,
     string Text)
 {
-    public string DisplayText => $"[{TimeSpan.FromSeconds(StartSeconds):mm\\:ss}] {Text}";
+    public string DisplayText => $"[{(int)StartSeconds / 60:00}:{(int)StartSeconds % 60:00}] {Text}";
 }
