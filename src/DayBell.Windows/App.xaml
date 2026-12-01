@@ -9,6 +9,7 @@
       <Color x:Key="DayBellAccentColor">#465DCE</Color>
       <SolidColorBrush x:Key="DayBellAccent" Color="{StaticResource DayBellAccentColor}" />
       <SolidColorBrush x:Key="DayBellAccentSoft" Color="#E7EAFE" />
+      <SolidColorBrush x:Key="DayBellBubbleText" Color="#20212A" />
       <SolidColorBrush x:Key="DayBellSurface" Color="#F6F5FA" />
       <SolidColorBrush x:Key="DayBellCard" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DayBellText" Color="#20212A" />
@@ -255,12 +256,16 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="9,6" />
         <Setter Property="MinHeight" Value="36" />
+        <Setter Property="MinWidth" Value="180" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="{x:Type ComboBox}">
               <Grid>
                 <ToggleButton x:Name="DropDownToggle" Focusable="False"
+                              Foreground="{DynamicResource DayBellText}"
                               IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                               ClickMode="Press">
                   <ToggleButton.Template>
@@ -273,6 +278,7 @@
                             <ColumnDefinition Width="30" />
                           </Grid.ColumnDefinitions>
                           <ContentPresenter Grid.Column="0" Margin="9,6" VerticalAlignment="Center"
+                                            TextElement.Foreground="{DynamicResource DayBellText}"
                                             Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"
                                             ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"
                                             ContentStringFormat="{Binding SelectionBoxItemStringFormat, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}" />
@@ -298,7 +304,9 @@
                        PopupAnimation="Fade">
                   <Border Background="{DynamicResource DayBellDropdownSurface}"
                           BorderBrush="{DynamicResource DayBellDropdownBorder}" BorderThickness="1"
-                          CornerRadius="6" Margin="0,3,0,0" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                          CornerRadius="6" Margin="0,3,0,0"
+                          MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                          Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                     <ScrollViewer MaxHeight="300" CanContentScroll="True"
                                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                       <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />

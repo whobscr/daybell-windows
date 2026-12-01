@@ -29,6 +29,7 @@ public static class ThemeManager
         var dark = mode == "Dark";
         Set("DayBellAccent", dark ? "#8293FF" : "#465DCE");
         Set("DayBellAccentSoft", dark ? "#303958" : "#E7EAFE");
+        Set("DayBellBubbleText", dark ? "#F1F2F8" : "#20212A");
         Set("DayBellSurface", dark ? "#171923" : "#F6F5FA");
         Set("DayBellCard", dark ? "#242735" : "#FFFFFF");
         Set("DayBellText", dark ? "#F1F2F8" : "#20212A");
