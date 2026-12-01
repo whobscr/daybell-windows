@@ -329,8 +329,6 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             message.Status, message.JobId,
             isUser ? "Вы" : "Qwen",
             isUser ? System.Windows.HorizontalAlignment.Right : System.Windows.HorizontalAlignment.Left,
-            isUser ? (System.Windows.Media.Brush)FindResource("DayBellAccentSoft") : (System.Windows.Media.Brush)FindResource("DayBellStatusSurface"),
-            (System.Windows.Media.Brush)FindResource(isUser ? "DayBellBubbleText" : "DayBellText"),
             (message.Citations ?? []).Select(ToCitationBubble).ToArray());
     }
 
@@ -428,8 +426,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         _messages.Add(new ChatBubble(
             Guid.NewGuid(), "assistant", $"{title}\n\n{content}", "preview", null,
             "Источник", System.Windows.HorizontalAlignment.Left,
-            (System.Windows.Media.Brush)FindResource("DayBellStatusSurface"),
-            (System.Windows.Media.Brush)FindResource("DayBellText"), []));
+            []));
         ScrollToEnd();
     }
 
@@ -483,5 +480,5 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
 
     private sealed record ChatBubble(
         Guid Id, string Role, string Content, string Status, Guid? JobId,
-        string Header, System.Windows.HorizontalAlignment Alignment, System.Windows.Media.Brush BubbleBrush, System.Windows.Media.Brush TextBrush, CitationBubble[] Citations);
+        string Header, System.Windows.HorizontalAlignment Alignment, CitationBubble[] Citations);
 }
