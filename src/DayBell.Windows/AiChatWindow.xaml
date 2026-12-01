@@ -41,7 +41,7 @@
     <Border Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="12">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top">
-          <TextBlock Text="AI Chat" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="4,2,4,12"/>
+          <TextBlock Text="ИИ чат" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="4,2,4,12"/>
           <Button Content="＋  Новый диалог" Click="NewConversation_Click" Padding="10,8" HorizontalContentAlignment="Left" Margin="0,0,0,10"/>
         </StackPanel>
         <ListBox x:Name="ConversationsList" SelectionChanged="ConversationsList_SelectionChanged"
@@ -53,7 +53,7 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Border Grid.Row="0" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="0,0,0,1" Padding="18,14">
           <DockPanel>
-            <TextBlock x:Name="ConversationTitle" Text="Общий AI-чат" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ConversationTitle" Text="Общий ИИ-чат" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
             <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Остановить генерацию" Click="Cancel_Click" IsEnabled="False" Padding="10,6"/>
           </DockPanel>
         </Border>
