@@ -1,5 +1,5 @@
 using System.IO;
-using System.Media;\nusing DayBell.Windows.Runtime;
+using System.Media;
 using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Persistence;
@@ -18,7 +18,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar-tokens");
     private readonly GoogleCalendarConnectionSettingsStore _googleSettingsStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar.settings.json"));
-    private readonly LocalAudioProcessingSettingsStore _localAudioSettingsStore = new();\n    private readonly IDayBellStore _store;
+    private readonly LocalAudioProcessingSettingsStore _localAudioSettingsStore = new();
+    private readonly IDayBellStore _store;
     private readonly Func<Task> _onSnapshotApplied;
     private readonly Func<Task<CalendarProjectionResult>> _syncCalendarProjection;
     private readonly Func<Task<CalendarEventImportResult>> _importCalendarEvents;
@@ -67,7 +68,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 StatusText.Text = $"Не удалось прочитать защищённые учётные данные: {exception.Message}";
             }
 
-            await LoadGoogleCalendarSettingsAsync();\n            await LoadLocalAudioSettingsAsync();
+            await LoadGoogleCalendarSettingsAsync();
+            await LoadLocalAudioSettingsAsync();
         };
     }
 
