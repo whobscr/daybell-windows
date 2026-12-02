@@ -1,7 +1,5 @@
 """Inspect and prepare multi-track recordings for local transcription."""
 from __future__ import annotations
-
-import math
 import wave
 from pathlib import Path
 
