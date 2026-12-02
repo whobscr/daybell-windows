@@ -53,6 +53,17 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertIn("speechbrain==1.1.2", lines)
         self.assertIn("sherpa-onnx==2.0.3", lines)
 
+    def test_gpu_status_endpoint_returns_snapshot(self):
+        with patch.object(worker.GPU_MANAGER, "status", return_value={"available": False}):
+            response = worker.dispatch({"id": "gpu", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "gpu.status"})
+        self.assertEqual(response["result"]["available"], False)
+
+    def test_gpu_plan_endpoint_rejects_unknown_role(self):
+        response = worker.dispatch({"id": "gpu", "protocol_version": worker.PROTOCOL_VERSION,
+                                    "method": "gpu.plan", "params": {"model_role": "invalid"}})
+        self.assertIn("error", response)
+
     def test_archive_extraction_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive_path = Path(temporary) / "bad.tar"
