@@ -19,6 +19,7 @@
     <!-- Imported by local_audio_worker.py for OBS/multi-track media preparation. -->
     <Content Include="..\..\runtime\multitrack_audio.py" Link="runtime\multitrack_audio.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtime\live_transcriber.py" Link="runtime\live_transcriber.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\runtime\live_speaker_tracker.py" Link="runtime\live_speaker_tracker.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtime\requirements-ml.txt" Link="runtime\requirements-ml.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\DayBell.Core\DayBell.Core.csproj" />
     <PackageReference Include="MaterialDesignThemes" Version="5.2.1" />
