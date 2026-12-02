@@ -25,6 +25,8 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly StackPanel _speakerPanel = new() { Orientation = WpfOrientation.Vertical, Margin = new WpfThickness(0, 0, 0, 10) };
     private readonly Dictionary<string, string> _speakerNames = new();
     private readonly Dictionary<string, List<TextBlock>> _speakerOccurrenceLabels = new();
+    private readonly List<LiveSpeakerUpdate> _speakerSegments = new();
+    private readonly List<LiveTranscriptLine> _transcriptLines = new();
     private readonly WpfTextBox _transcript = new()
     {
         IsReadOnly = true,
@@ -40,7 +42,6 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfButton _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(0, 0, 8, 0), IsEnabled = false };
     private readonly WpfButton _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), IsEnabled = false };
     private readonly WpfButton _retry = new() { Content = "Повторить сохранение", MinWidth = 150, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
-    private readonly StringBuilder _finalized = new();
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
     private Task? _captureTask;
@@ -106,8 +107,9 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(copyButton);
         copyButton.Click += (_, _) =>
         {
-            if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
-                System.Windows.Clipboard.SetText(_finalized.ToString() + _partial);
+            var transcript = BuildTranscriptText();
+            if (!string.IsNullOrWhiteSpace(transcript))
+                System.Windows.Clipboard.SetText(transcript);
         };
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
@@ -170,6 +172,10 @@ public sealed class LiveTranscriptionWindow : Window
             _speakerPanel.Children.Clear();
             _speakerNames.Clear();
             _speakerOccurrenceLabels.Clear();
+            _speakerSegments.Clear();
+            _transcriptLines.Clear();
+            _partial = "";
+            RenderTranscript();
             _status.Text = "Идёт распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки.";
         }
         catch (Exception exception)
@@ -212,16 +218,14 @@ public sealed class LiveTranscriptionWindow : Window
         foreach (var speaker in update.SpeakerUpdates) ApplySpeakerUpdate(speaker);
         if (!string.IsNullOrWhiteSpace(update.FinalText))
         {
-            AppendFinalText(update.FinalText);
+            AppendFinalText(update.FinalText, update.AudioTimeSeconds);
             _partial = "";
         }
         else
         {
             _partial = update.PartialText;
         }
-        _transcript.Text = _finalized.ToString() + _partial;
-        _transcript.CaretIndex = _transcript.Text.Length;
-        _transcript.ScrollToEnd();
+        RenderTranscript();
     }
 
     private void ApplySpeakerUpdate(LiveSpeakerUpdate speaker)
@@ -232,6 +236,9 @@ public sealed class LiveTranscriptionWindow : Window
             return;
         }
         if (string.IsNullOrWhiteSpace(speaker.SpeakerId)) return;
+        _speakerSegments.Add(speaker);
+        foreach (var line in _transcriptLines.Where(x => x.SpeakerId is null && IsSpeakerTimeMatch(x.AudioTimeSeconds, speaker)))
+            line.SpeakerId = speaker.SpeakerId;
         var isNew = !_speakerNames.ContainsKey(speaker.SpeakerId);
         if (isNew)
         {
@@ -261,6 +268,7 @@ public sealed class LiveTranscriptionWindow : Window
                 {
                     _speakerNames[id] = editor.Text;
                     foreach (var label in _speakerOccurrenceLabels[id]) label.Text = editor.Text;
+                    RenderTranscript();
                 }
             };
             row.Children.Add(editor);
@@ -282,6 +290,7 @@ public sealed class LiveTranscriptionWindow : Window
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
         });
         _speakerPanel.Children.Add(row);
+        RenderTranscript();
     }
 
     private static string FormatSpeakerTime(double seconds)
@@ -290,11 +299,44 @@ public sealed class LiveTranscriptionWindow : Window
         return $"{(int)time.TotalMinutes:00}:{time.Seconds:00}";
     }
 
-    private void AppendFinalText(string text)
+    private void AppendFinalText(string text, double audioTimeSeconds)
     {
-        var elapsed = DateTimeOffset.UtcNow - _sessionStartedAt;
-        var timestamp = $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-        _finalized.Append('[').Append(timestamp).Append("] ").AppendLine(text);
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (audioTimeSeconds <= 0)
+            audioTimeSeconds = Math.Max(0, (DateTimeOffset.UtcNow - _sessionStartedAt).TotalSeconds);
+        var line = new LiveTranscriptLine { AudioTimeSeconds = audioTimeSeconds, Text = text };
+        var match = _speakerSegments
+            .Where(x => IsSpeakerTimeMatch(audioTimeSeconds, x))
+            .OrderBy(x => Math.Abs(audioTimeSeconds - x.EndSeconds))
+            .FirstOrDefault();
+        if (match is not null) line.SpeakerId = match.SpeakerId;
+        _transcriptLines.Add(line);
+        RenderTranscript();
+    }
+
+    private static bool IsSpeakerTimeMatch(double audioTimeSeconds, LiveSpeakerUpdate speaker) =>
+        audioTimeSeconds >= Math.Max(0, speaker.StartSeconds - 0.5) &&
+        audioTimeSeconds <= speaker.EndSeconds + 1.5;
+
+    private string BuildTranscriptText()
+    {
+        var builder = new StringBuilder();
+        foreach (var line in _transcriptLines)
+        {
+            builder.Append('[').Append(FormatSpeakerTime(line.AudioTimeSeconds)).Append("] ");
+            if (line.SpeakerId is not null && _speakerNames.TryGetValue(line.SpeakerId, out var speakerName))
+                builder.Append('[').Append(speakerName).Append("] ");
+            builder.AppendLine(line.Text);
+        }
+        builder.Append(_partial);
+        return builder.ToString();
+    }
+
+    private void RenderTranscript()
+    {
+        _transcript.Text = BuildTranscriptText();
+        _transcript.CaretIndex = _transcript.Text.Length;
+        _transcript.ScrollToEnd();
     }
 
     private async void PauseResume_Click(object sender, RoutedEventArgs e)
@@ -376,15 +418,10 @@ public sealed class LiveTranscriptionWindow : Window
                 _session = null;
                 try
                 {
-                    var final = await session.StopAsync();
-                    if (!string.IsNullOrWhiteSpace(final))
-                    {
-                        AppendFinalText(final);
-                        _partial = "";
-                        _transcript.Text = _finalized.ToString();
-                        _transcript.CaretIndex = _transcript.Text.Length;
-                        _transcript.ScrollToEnd();
-                    }
+                    var finalUpdate = await session.StopAsync();
+                    ApplyUpdate(finalUpdate);
+                    _partial = "";
+                    RenderTranscript();
                 }
                 catch (Exception exception)
                 {
@@ -461,6 +498,13 @@ public sealed class LiveTranscriptionWindow : Window
             _retry.IsEnabled = true;
             _status.Text = $"Не удалось прикрепить транскрипт: {exception.Message} Исходный live WAV сохранён локально: {audioPath}";
         }
+    }
+
+    private sealed class LiveTranscriptLine
+    {
+        public double AudioTimeSeconds { get; init; }
+        public string Text { get; init; } = "";
+        public string? SpeakerId { get; set; }
     }
 
     private sealed record LiveMeetingOption(Guid Id, string Display);

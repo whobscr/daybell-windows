@@ -10,7 +10,7 @@ from live_transcriber import LiveTranscriber
 
 GPU_MANAGER = GpuResourceManager()
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.9.0"
+RUNTIME_VERSION = "0.10.0"
 LIVE_SESSIONS = {}
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"

@@ -75,7 +75,11 @@ class LiveTranscriberTests(unittest.TestCase):
         result = self.transcriber.accept_base64(
             base64.b64encode(samples.tobytes()).decode("ascii"), 16000
         )
-        self.assertEqual(result, {"partial_text": "тест", "final_text": "", "endpoint": False})
+        self.assertEqual(result["partial_text"], "тест")
+        self.assertEqual(result["final_text"], "")
+        self.assertFalse(result["endpoint"])
+        self.assertAlmostEqual(result["audio_time_seconds"], 0.1)
+        self.assertEqual(result["speaker_updates"], [])
         self.assertEqual(self.recognizer.stream.frames[-1], (16000, 1600))
 
     def test_endpoint_emits_final_text_and_resets_stream(self):
@@ -87,6 +91,7 @@ class LiveTranscriberTests(unittest.TestCase):
         self.assertEqual(result["final_text"], "тест")
         self.assertEqual(result["partial_text"], "")
         self.assertTrue(result["endpoint"])
+        self.assertAlmostEqual(result["audio_time_seconds"], 0.1)
         self.assertFalse(self.recognizer.endpoint)
 
     def test_rejects_non_finite_samples(self):
@@ -99,6 +104,8 @@ class LiveTranscriberTests(unittest.TestCase):
     def test_finish_flushes_tail_and_closes_session(self):
         result = self.transcriber.finish()
         self.assertEqual(result["final_text"], "тест")
+        self.assertAlmostEqual(result["audio_time_seconds"], 0.0)
+        self.assertEqual(result["speaker_updates"], [])
         self.assertTrue(self.recognizer.stream.finished)
         with self.assertRaises(RuntimeError):
             self.transcriber.accept_base64(

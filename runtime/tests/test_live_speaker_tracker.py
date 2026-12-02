@@ -1,5 +1,4 @@
 import sys
-import time
 import types
 import unittest
 from pathlib import Path
@@ -64,11 +63,9 @@ class LiveSpeakerTrackerTests(unittest.TestCase):
                 silence = np.zeros(16000, dtype=np.float32)
                 tracker.accept_samples(speech)
                 tracker.accept_samples(silence)
-                deadline = time.monotonic() + 3
-                updates = []
-                while time.monotonic() < deadline and not updates:
-                    time.sleep(0.02)
-                    updates = tracker.poll_updates()
+                # finish() must wait for the background ECAPA worker and return
+                # its final update instead of losing it as the sidecar exits.
+                updates = tracker.finish()
                 self.assertEqual(len(updates), 1)
                 self.assertEqual(updates[0]["speaker_id"], "speaker-1")
                 self.assertEqual(updates[0]["label"], "Спикер 1")
