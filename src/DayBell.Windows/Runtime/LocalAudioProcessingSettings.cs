@@ -1,5 +1,7 @@
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DayBell.Windows.Sync;
 
 namespace DayBell.Windows.Runtime;
 
@@ -83,6 +85,54 @@ public sealed record LocalAudioGpuDiagnostics(
     bool NvidiaSmi, string? GpuName, string? DriverVersion,
     bool? TorchCudaAvailable, string? TorchVersion, string? CudaRuntimeVersion);
 
+public sealed record LocalAudioGpuResourceStatus(
+    [property: JsonPropertyName("available")] bool Available,
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("total_vram_mb")] int? TotalVramMb,
+    [property: JsonPropertyName("free_vram_mb")] int? FreeVramMb,
+    [property: JsonPropertyName("used_vram_mb")] int? UsedVramMb,
+    [property: JsonPropertyName("cuda_version")] string? CudaVersion,
+    [property: JsonPropertyName("error")] string? Error);
+
+public sealed record LocalAudioGpuPlan(
+    [property: JsonPropertyName("device")] string Device,
+    [property: JsonPropertyName("model_role")] string ModelRole,
+    [property: JsonPropertyName("estimated_vram_mb")] int EstimatedVramMb,
+    [property: JsonPropertyName("available_budget_mb")] int AvailableBudgetMb,
+    [property: JsonPropertyName("reason")] string Reason);
+
+public sealed record LocalAudioWhisperModelStatus(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("repository")] string Repository,
+    [property: JsonPropertyName("installed")] bool Installed,
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("language")] string Language,
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("compute_type")] string ComputeType);
+
+public sealed record LocalAudioMlEnvironmentStatus(
+    [property: JsonPropertyName("installed")] bool Installed,
+    [property: JsonPropertyName("python_executable")] string PythonExecutable,
+    [property: JsonPropertyName("versions")] Dictionary<string, string>? Versions,
+    [property: JsonPropertyName("cuda_available")] bool? CudaAvailable,
+    [property: JsonPropertyName("torch_version")] string? TorchVersion);
+
+public sealed record LocalAudioStreamInfo(
+    [property: JsonPropertyName("stream_index")] int StreamIndex,
+    [property: JsonPropertyName("codec")] string Codec,
+    [property: JsonPropertyName("sample_rate_hz")] int SampleRateHz,
+    [property: JsonPropertyName("channels")] int Channels,
+    [property: JsonPropertyName("channel_layout")] string ChannelLayout,
+    [property: JsonPropertyName("duration_seconds")] double? DurationSeconds,
+    [property: JsonPropertyName("start_seconds")] double? StartSeconds,
+    [property: JsonPropertyName("language")] string? Language,
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("default")] bool IsDefault);
+
+public sealed record LocalAudioStreamInspection(
+    [property: JsonPropertyName("streams")] IReadOnlyList<LocalAudioStreamInfo> Streams,
+    [property: JsonPropertyName("default_stream_index")] int DefaultStreamIndex);
+
 public sealed class LocalAudioRuntimeClient
 {
     public const string ProtocolVersion = "1";
@@ -94,7 +144,7 @@ public sealed class LocalAudioRuntimeClient
     {
         var dataRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
-        _pythonExecutable = pythonExecutable ?? Path.Combine(dataRoot, "runtime", "python.exe");
+        _pythonExecutable = pythonExecutable ?? Path.Combine(dataRoot, "runtime", "python311", "python.exe");
         _workerPath = workerPath ?? Path.Combine(AppContext.BaseDirectory, "runtime", "local_audio_worker.py");
     }
 
@@ -155,18 +205,127 @@ public sealed class LocalAudioRuntimeClient
         await InvokeAsync("models.remove", new { model_id = RussianStreamingModelId }, cancellationToken);
     }
 
-    private async Task<JsonElement> InvokeAsync(
-        string method, object? parameters = null, CancellationToken cancellationToken = default)
+    public async Task<LocalAudioWhisperModelStatus> GetWhisperModelStatusAsync(
+        string modelId = "small", CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(_pythonExecutable))
+        var result = await InvokeAsync("whisper.status", new { model_id = modelId }, cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioWhisperModelStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой статус Whisper-модели.");
+    }
+
+    public async Task<LocalAudioWhisperModelStatus> InstallWhisperModelAsync(
+        string modelId = "small", CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("whisper.install", new { model_id = modelId },
+            cancellationToken, operationTimeout: TimeSpan.FromMinutes(90));
+        return JsonSerializer.Deserialize<LocalAudioWhisperModelStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой результат установки Whisper.");
+    }
+
+    public async Task RemoveWhisperModelAsync(
+        string modelId = "small", CancellationToken cancellationToken = default)
+    {
+        await InvokeAsync("whisper.remove", new { model_id = modelId }, cancellationToken);
+    }
+
+    public async Task<LocalAudioStreamInspection> InspectAudioStreamsAsync(
+        string sourcePath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
+        var result = await InvokeAsync("audio.inspect", new { source_path = sourcePath }, cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioStreamInspection>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime не вернул список аудиодорожек.");
+    }
+
+    public async Task<JsonElement> TranscribeLocalAsync(
+        string sourcePath, string hfToken,
+        IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> profiles,
+        string modelId = "small", string language = "ru",
+        bool wordTimestamps = true, CancellationToken cancellationToken = default,
+        IReadOnlyList<int>? streamIndices = null)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
+        if (string.IsNullOrWhiteSpace(hfToken))
+            throw new ArgumentException("Для локальной диаризации требуется Hugging Face token.", nameof(hfToken));
+        return await InvokeAsync("audio.transcribe",
+            new { source_path = sourcePath, model_id = modelId, language,
+                  beam_size = 5, word_timestamps = wordTimestamps,
+                  hf_token = hfToken, profiles, stream_indices = streamIndices },
+            cancellationToken, operationTimeout: TimeSpan.FromHours(6));
+    }
+
+    public async Task<LocalAudioGpuResourceStatus> GetGpuResourceStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("gpu.status", cancellationToken: cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioGpuResourceStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустую диагностику GPU.");
+    }
+
+    public async Task<LocalAudioGpuPlan> GetGpuPlanAsync(string modelRole,
+        int? requiredVramMb = null, bool allowCpuFallback = true,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("gpu.plan",
+            new { model_role = modelRole, required_vram_mb = requiredVramMb,
+                  prefer_gpu = true, allow_cpu_fallback = allowCpuFallback },
+            cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioGpuPlan>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой GPU plan.");
+    }
+
+    public async Task<LocalAudioMlEnvironmentStatus> GetMlEnvironmentStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("environment.status", cancellationToken: cancellationToken,
+            pythonExecutableOverride: GetPreferredPythonExecutable());
+        return JsonSerializer.Deserialize<LocalAudioMlEnvironmentStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой статус ML-окружения.");
+    }
+
+    public async Task<LocalAudioMlEnvironmentStatus> InstallMlEnvironmentAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("environment.install", cancellationToken: cancellationToken,
+            pythonExecutableOverride: _pythonExecutable, operationTimeout: TimeSpan.FromMinutes(90));
+        return JsonSerializer.Deserialize<LocalAudioMlEnvironmentStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой результат установки ML-окружения.");
+    }
+
+    public async Task RemoveMlEnvironmentAsync(CancellationToken cancellationToken = default)
+    {
+        await InvokeAsync("environment.remove", cancellationToken: cancellationToken,
+            pythonExecutableOverride: _pythonExecutable);
+    }
+
+    private string GetPreferredPythonExecutable()
+    {
+        var dataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
+        var environmentPython = Path.Combine(dataRoot, "runtime", "ml-env", "Scripts", "python.exe");
+        return File.Exists(environmentPython) ? environmentPython : _pythonExecutable;
+    }
+
+    private async Task<JsonElement> InvokeAsync(
+        string method, object? parameters = null, CancellationToken cancellationToken = default,
+        string? pythonExecutableOverride = null, TimeSpan? operationTimeout = null)
+    {
+        var pythonExecutable = pythonExecutableOverride ?? GetPreferredPythonExecutable();
+        if (!File.Exists(pythonExecutable))
             throw new FileNotFoundException(
-                "Изолированный Python runtime DayBell ещё не установлен.", _pythonExecutable);
+                "Изолированный Python runtime DayBell ещё не установлен.", pythonExecutable);
         if (!File.Exists(_workerPath))
             throw new FileNotFoundException("Файл локального audio worker не найден.", _workerPath);
 
         var startInfo = new System.Diagnostics.ProcessStartInfo
         {
-            FileName = _pythonExecutable,
+            FileName = pythonExecutable,
             UseShellExecute = false,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -193,17 +352,18 @@ public sealed class LocalAudioRuntimeClient
             await process.StandardInput.WriteLineAsync(request);
             process.StandardInput.Close();
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(method == "models.install" ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(15));
-            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
-            var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(operationTimeout ??
+                (method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30)));
+            var stderrTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
+            var line = await process.StandardOutput.ReadLineAsync(timeoutSource.Token);
             if (string.IsNullOrWhiteSpace(line))
             {
                 var error = await stderrTask;
                 throw new InvalidOperationException($"Локальный runtime не вернул ответ. {error}".Trim());
             }
 
-            await process.WaitForExitAsync(timeout.Token);
+            await process.WaitForExitAsync(timeoutSource.Token);
             var stderr = await stderrTask;
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Локальный runtime завершился с кодом {process.ExitCode}. {stderr}".Trim());

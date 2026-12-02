@@ -3,6 +3,9 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using DayBell.Core.Theme;
+using Application = System.Windows.Application;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
 
 namespace DayBell.Windows;
 
