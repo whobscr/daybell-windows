@@ -616,33 +616,64 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Выберите запись встречи",
-            Filter = "Записи встреч|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a|Видео|*.mkv;*.mp4;*.mov;*.webm|Аудио|*.mp3;*.wav;*.m4a|Все файлы|*.*",
+            Filter = "Записи встреч|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg|Видео|*.mkv;*.mp4;*.mov;*.webm;*.avi;*.wmv|Аудио|*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg|Все файлы|*.*",
             CheckFileExists = true,
             Multiselect = false
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
+        string? temporaryAudioPath = null;
         try
         {
             UploadRecordingButton.IsEnabled = false;
-            MediaStatusText.Text = $"Загружаем запись «{Path.GetFileName(dialog.FileName)}» на PersonalHub…";
             await EnsureClientAsync();
-            var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, dialog.FileName);
+
+            var uploadPath = dialog.FileName;
+            if (VideoAudioTrackExtractor.IsVideoFile(dialog.FileName))
+            {
+                MediaStatusText.Text = "Анализируем аудиодорожки видео…";
+                var tracks = await VideoAudioTrackExtractor.GetAudioTracksAsync(dialog.FileName);
+                if (tracks.Count == 0)
+                    throw new InvalidOperationException("В выбранном видео не найдено аудиодорожек.");
+
+                var selector = new VideoAudioTrackSelectorWindow(dialog.FileName, tracks)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (selector.ShowDialog() != true) return;
+
+                MediaStatusText.Text = "Извлекаем выбранные аудиодорожки…";
+                temporaryAudioPath = await VideoAudioTrackExtractor.ExtractAndMixAsync(
+                    dialog.FileName, selector.SelectedTracks);
+                uploadPath = temporaryAudioPath;
+            }
+
+            MediaStatusText.Text = $"Отправляем аудио «{Path.GetFileName(dialog.FileName)}» на PersonalHub…";
+            var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, uploadPath);
             if (!uploaded.TryGetProperty("id", out var assetElement))
                 throw new InvalidOperationException("PersonalHub не вернул идентификатор загруженной записи.");
             if (!Guid.TryParse(assetElement.GetString(), out var assetId))
                 throw new InvalidOperationException("PersonalHub вернул некорректный идентификатор загруженной записи.");
-            MediaStatusText.Text = "Запись загружена. Ставим распознавание в очередь…";
+            MediaStatusText.Text = "Аудио загружено. Ставим распознавание в очередь…";
             var queued = await _client.EnqueueTranscriptionAsync(assetId, Guid.NewGuid());
             if (!queued.TryGetProperty("job_id", out var jobElement) || !Guid.TryParse(jobElement.GetString(), out var jobId))
                 throw new InvalidOperationException("PersonalHub не вернул идентификатор задачи распознавания.");
             _activeTranscriptionJobId = jobId;
             await WaitForTranscriptionAsync(jobId);
         }
+        catch (OperationCanceledException) { MediaStatusText.Text = "Загрузка записи отменена."; }
         catch (Exception exception)
         {
             MediaStatusText.Text = $"Не удалось отправить запись на распознавание: {exception.Message}";
         }
-        finally { UploadRecordingButton.IsEnabled = true; }
+        finally
+        {
+            if (temporaryAudioPath is not null)
+            {
+                try { File.Delete(temporaryAudioPath); } catch { }
+            }
+            UploadRecordingButton.IsEnabled = true;
+        }
     }
 
     private async Task WaitForTranscriptionAsync(Guid jobId)
