@@ -10,6 +10,11 @@
       <Color x:Key="DayBellAccentColor">#465DCE</Color>
       <SolidColorBrush x:Key="DayBellAccent" Color="{StaticResource DayBellAccentColor}" />
       <SolidColorBrush x:Key="DayBellAccentSoft" Color="#E7EAFE" />
+    <SolidColorBrush x:Key="DayBellAccentHover" Color="#394FB9" />
+    <SolidColorBrush x:Key="DayBellAccentSelected" Color="#EEEFFE" />
+    <SolidColorBrush x:Key="DayBellOnAccent" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DayBellHeroText" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DayBellError" Color="#B3261E" />
       <SolidColorBrush x:Key="DayBellBubbleText" Color="#20212A" />
       <SolidColorBrush x:Key="DayBellSurface" Color="#F6F5FA" />
       <SolidColorBrush x:Key="DayBellCard" Color="#FFFFFF" />
@@ -109,7 +114,7 @@
       </Style>
       <Style x:Key="DayBellPrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource DayBellAccent}" />
-        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellOnAccent}" />
         <Setter Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
         <Setter Property="Template">
           <Setter.Value>

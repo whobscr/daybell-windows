@@ -25,7 +25,7 @@
           </StackPanel>
         </Grid>
         <CheckBox x:Name="RepeatWeeklyCheckBox" Content="Повторять по дням недели" Margin="0,0,0,12" Checked="RepeatWeekly_Changed" Unchecked="RepeatWeekly_Changed" />
-        <Border x:Name="RepeatOptionsPanel" Visibility="Collapsed" Background="#F0F1F8" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+        <Border x:Name="RepeatOptionsPanel" Visibility="Collapsed" Background="{DynamicResource DayBellStatusSurface}" CornerRadius="10" Padding="12" Margin="0,0,0,12">
           <StackPanel>
             <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
             <UniformGrid Columns="7" Margin="0,8,0,10">
@@ -47,7 +47,7 @@
         <TextBox x:Name="DescriptionInput" Margin="0,5,0,12" AcceptsReturn="True" Height="66" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"  Tag="Описание встречи"/>
         <TextBlock Text="Предупредить за (минут)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <TextBox x:Name="LeadInput" Margin="0,5,0,16" Text="5"  Tag="За сколько минут напомнить"/>
-        <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DayBellError}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
         <WrapPanel HorizontalAlignment="Right">
           <Button Content="Отмена" Margin="0,0,8,0" Click="Cancel_Click" />
           <Button Style="{StaticResource DayBellPrimaryButton}" Content="Сохранить" Click="Save_Click" />
