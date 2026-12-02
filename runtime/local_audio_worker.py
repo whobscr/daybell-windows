@@ -150,7 +150,7 @@ def main():
             response = dispatch(request if isinstance(request, dict) else {})
         except Exception as exc:
             response = {"id": None, "error": f"{type(exc).__name__}: {exc}"}
-        sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\\n")
+        sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
         sys.stdout.flush()
     return 0
 
