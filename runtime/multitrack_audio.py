@@ -97,7 +97,10 @@ def prepare_audio_streams(source_path: str, output_path: str,
         ]
         if not selected or len(selected) != len(set(stream_indices or [selected[0].index])):
             raise ValueError("Select one or more valid audio stream indices")
-        decoded = [_decode_stream(container, stream) for stream in selected]
+        decoded = []
+        for stream in selected:
+            container.seek(0, backward=True, any_frame=False)
+            decoded.append(_decode_stream(container, stream))
 
     origin = min(offset for _, offset in decoded)
     starts = [max(0, int(round((offset - origin) * SAMPLE_RATE))) for _, offset in decoded]
