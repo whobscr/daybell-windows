@@ -116,7 +116,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             var health = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetHealthAsync();
             LocalAudioRuntimeStatusText.Text =
                 $"Runtime {health.RuntimeVersion}; Python {health.PythonVersion}; протокол {health.ProtocolVersion}. " +
-                $"CUDA: {(health.CudaAvailable ? "доступна" : "не обнаружена")}. Каталог моделей: {health.ModelDirectory}. " +
+                $"CUDA: {(health.CudaAvailable is true ? "доступна" : health.CudaAvailable is false ? "не обнаружена" : "ещё не проверялась")}. Каталог моделей: {health.ModelDirectory}. " +
                 "Проверка моделей и GPU backend будет добавлена следующим этапом.";
         }
         catch (Exception exception)
