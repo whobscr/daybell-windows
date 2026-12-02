@@ -181,6 +181,46 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             LocalAudioExecutionStatusText.Text = $"Не удалось сохранить настройки: {exception.Message}";
         }
     }
+    private async void InstallLocalAudioRuntime_Click(object sender, RoutedEventArgs e)
+    {
+        InstallLocalAudioRuntimeButton.IsEnabled = false;
+        CheckLocalAudioRuntimeButton.IsEnabled = false;
+        InstallLocalAudioModelButton.IsEnabled = false;
+        try
+        {
+            LocalAudioRuntimeStatusText.Text = "Подготавливаем установку Python 3.11.9…";
+            var progress = new Progress<long>(bytes =>
+            {
+                LocalAudioRuntimeStatusText.Text =
+                    $"Скачиваем официальный установщик Python… {bytes / 1024d / 1024d:F1} MB";
+            });
+            var result = await new LocalAudioRuntimeInstaller().InstallAsync(progress);
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await _localAudioSettingsStore.SaveAsync(settings with { PythonExecutable = result.PythonExecutable });
+
+            LocalAudioRuntimeStatusText.Text = result.AlreadyInstalled
+                ? $"Python Runtime уже установлен: {result.PythonVersion}. Проверяем доступность…"
+                : $"Python {result.PythonVersion} установлен и проверен. Проверяем локальный runtime…";
+
+            var client = new LocalAudioRuntimeClient(result.PythonExecutable);
+            var health = await client.GetHealthAsync();
+            LocalAudioRuntimeStatusText.Text =
+                $"Python {result.PythonVersion}; runtime {health.RuntimeVersion}; протокол {health.ProtocolVersion}. " +
+                $"Каталог моделей: {health.ModelDirectory}.";
+            await RefreshLocalAudioModelStatusAsync(result.PythonExecutable);
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось установить Python Runtime: {exception.Message}";
+        }
+        finally
+        {
+            InstallLocalAudioRuntimeButton.IsEnabled = true;
+            CheckLocalAudioRuntimeButton.IsEnabled = true;
+            InstallLocalAudioModelButton.IsEnabled = true;
+        }
+    }
+
     private async void CheckLocalAudioRuntime_Click(object sender, RoutedEventArgs e)
     {
         LocalAudioRuntimeStatusText.Text = "Проверяем изолированный runtime…";
