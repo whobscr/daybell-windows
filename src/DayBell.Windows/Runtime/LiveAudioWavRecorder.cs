@@ -77,7 +77,7 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         }
         if (payloadLength <= 0 || payloadLength > MaxRiffPayload)
             throw new InvalidDataException("Live recording contains no recoverable audio or exceeds the WAV size limit.");
-        WriteHeader(stream, checked((uint)payloadLength));
+        WriteLengthFields(stream, checked((uint)payloadLength));
         stream.Flush(flushToDisk: true);
         return payloadLength;
     }
