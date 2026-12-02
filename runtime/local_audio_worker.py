@@ -69,7 +69,7 @@ def safe_extract(archive, destination):
         name = PurePosixPath(member.name)
         windows_parts = member.name.replace(chr(92), "/").split("/")
         if (name.is_absolute() or ".." in name.parts or ".." in windows_parts
-                or "\\\\" in member.name or ":" in member.name
+                or chr(92) in member.name or ":" in member.name
                 or not (member.isfile() or member.isdir())):
             raise ValueError("Archive contains an unsafe or unsupported entry")
         resolved = (root / Path(*name.parts)).resolve()
