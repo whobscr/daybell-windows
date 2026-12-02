@@ -15,15 +15,15 @@ public sealed class LocalAudioStreamSelectionStoreTests
         try
         {
             await File.WriteAllBytesAsync(source, [1, 2, 3]);
-            var firstKey = LocalAudioStreamSelectionStore.CreateKey(Guid.NewGuid(), source);
             var occurrenceId = Guid.NewGuid();
-            firstKey = LocalAudioStreamSelectionStore.CreateKey(occurrenceId, source);
+            var firstKey = LocalAudioStreamSelectionStore.CreateKey(occurrenceId, source);
 
             Assert.Null(await store.LoadAsync(firstKey));
             await store.SaveAsync(firstKey, [1, 2]);
             Assert.Equal(new[] { 1, 2 }, await store.LoadAsync(firstKey));
 
-            await File.AppendAllBytesAsync(source, [4]);
+            await using (var append = new FileStream(source, FileMode.Append, FileAccess.Write, FileShare.None))
+                await append.WriteAsync(new byte[] { 4 });
             var changedFileKey = LocalAudioStreamSelectionStore.CreateKey(occurrenceId, source);
             Assert.NotEqual(firstKey, changedFileKey);
             Assert.Null(await store.LoadAsync(changedFileKey));
