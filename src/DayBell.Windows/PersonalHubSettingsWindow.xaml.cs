@@ -148,8 +148,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 throw new InvalidOperationException("Лимит VRAM должен быть от 10 до 95 процентов.");
             if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 32)
                 throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 32.");
-            if (!int.TryParse(LocalAudioMaxConcurrentModelsBox.SelectedValue?.ToString(), out var maxConcurrentModels) || maxConcurrentModels is < 1 or > 2)
-                throw new InvalidOperationException("Выберите допустимое число одновременно загруженных моделей.");
+            if (!int.TryParse(LocalAudioMaxConcurrentModelsBox.SelectedValue?.ToString(), out var maxConcurrentModels) || maxConcurrentModels != 1)
+                throw new InvalidOperationException("Текущий runtime выполняет тяжёлые этапы последовательно; допустимое значение — 1.");
 
             var current = await _localAudioSettingsStore.LoadAsync();
             var updated = current with
