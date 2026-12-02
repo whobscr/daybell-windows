@@ -50,6 +50,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
             {
                 var endpoint = _devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
                 var microphone = new WasapiCapture(endpoint, true, 100);
+                microphone.WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(OutputSampleRate, 1);
                 _microphone = microphone;
                 microphone.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, microphone.WaveFormat, _microphoneChunks);
                 microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
@@ -60,6 +61,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
             {
                 var endpoint = _devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
                 var system = new WasapiLoopbackCapture(endpoint);
+                system.WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(OutputSampleRate, 1);
                 _system = system;
                 system.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, system.WaveFormat, _systemChunks);
                 system.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
