@@ -99,8 +99,8 @@ def create_gpu_plan(model_role: str, snapshot: GpuSnapshot | None = None,
     if model_role not in _DEFAULT_VRAM_MB:
         raise ValueError(f"Unknown local audio model role: {model_role}")
     required = required_vram_mb if required_vram_mb is not None else _DEFAULT_VRAM_MB[model_role]
-    if required <= 0 or required > 65536:
-        raise ValueError("required_vram_mb must be between 1 and 65536")
+    if isinstance(required, bool) or not isinstance(required, int) or required <= 0 or required > 65536:
+        raise ValueError("required_vram_mb must be an integer between 1 and 65536")
     if not prefer_gpu:
         if not allow_cpu_fallback:
             raise RuntimeError("GPU was disabled and CPU fallback is not allowed")
@@ -131,9 +131,10 @@ def _cross_process_gpu_lock(timeout_seconds: float) -> Iterator[None]:
     if lock_path.parent.resolve() != root:
         raise ValueError("Invalid GPU lock path")
     deadline = time.monotonic() + timeout_seconds
-    with _LOCK:
-        handle = lock_path.open("a+b")
-        try:
+    if not _LOCK.acquire(timeout=timeout_seconds):
+        raise TimeoutError("Timed out waiting for the in-process DayBell GPU lease")
+    handle = lock_path.open("a+b")
+    try:
             if os.name == "nt":
                 import msvcrt
                 handle.seek(0)
@@ -168,8 +169,9 @@ def _cross_process_gpu_lock(timeout_seconds: float) -> Iterator[None]:
                     yield
                 finally:
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-        finally:
-            handle.close()
+    finally:
+        handle.close()
+        _LOCK.release()
 
 
 class GpuResourceManager:
