@@ -20,7 +20,9 @@ public sealed class LiveTranscriptionWindow : Window
 {
     private readonly WpfComboBox _meetingPicker = new() { MinWidth = 360, Margin = new WpfThickness(0, 0, 0, 10), DisplayMemberPath = "Display" };
     private readonly WpfCheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
-    private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
+    private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 4) };
+    private readonly WpfComboBox _microphoneDevice = new() { MinWidth = 360, Margin = new WpfThickness(22, 0, 0, 8), DisplayMemberPath = "Display" };
+    private readonly WpfComboBox _systemDevice = new() { MinWidth = 360, Margin = new WpfThickness(22, 0, 0, 10), DisplayMemberPath = "Display" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 8) };
     private readonly StackPanel _speakerPanel = new() { Orientation = WpfOrientation.Vertical, Margin = new WpfThickness(0, 0, 0, 10) };
     private readonly Dictionary<string, string> _speakerNames = new();
@@ -85,7 +87,13 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(new TextBlock { Text = "Встреча PersonalHub", Margin = new WpfThickness(0, 0, 0, 4), FontWeight = FontWeights.SemiBold });
         controls.Children.Add(_meetingPicker);
         controls.Children.Add(_microphone);
+        controls.Children.Add(_microphoneDevice);
         controls.Children.Add(_systemAudio);
+        controls.Children.Add(_systemDevice);
+        _microphone.Checked += (_, _) => _microphoneDevice.IsEnabled = true;
+        _microphone.Unchecked += (_, _) => _microphoneDevice.IsEnabled = false;
+        _systemAudio.Checked += (_, _) => _systemDevice.IsEnabled = true;
+        _systemAudio.Unchecked += (_, _) => _systemDevice.IsEnabled = false;
         var buttons = new StackPanel { Orientation = WpfOrientation.Horizontal, Margin = new WpfThickness(0, 4, 0, 0) };
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
@@ -129,7 +137,7 @@ public sealed class LiveTranscriptionWindow : Window
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
         _status.Text = "Выберите встречу. Для запуска нужен включённый локальный режим, ML-окружение и модель T-one.";
-        Loaded += async (_, _) => await LoadMeetingsAsync();
+        Loaded += async (_, _) => { LoadAudioDevices(); await LoadMeetingsAsync(); };
         Closing += Window_Closing;
     }
 
@@ -195,7 +203,10 @@ public sealed class LiveTranscriptionWindow : Window
     private async Task StartCaptureAsync()
     {
         _captureCancellation = new CancellationTokenSource();
-        _capture = new WasapiLiveAudioCapture(_microphone.IsChecked == true, _systemAudio.IsChecked == true);
+        var microphoneDevice = _microphoneDevice.SelectedItem as AudioDeviceOption;
+        var systemDevice = _systemDevice.SelectedItem as AudioDeviceOption;
+        _capture = new WasapiLiveAudioCapture(_microphone.IsChecked == true, _systemAudio.IsChecked == true,
+            microphoneDevice?.Id, systemDevice?.Id);
         _capture.CaptureError += exception => Dispatcher.InvokeAsync(() =>
             _status.Text = $"Ошибка захвата аудио: {exception.Message}");
         await _capture.StartAsync();
@@ -434,6 +445,33 @@ public sealed class LiveTranscriptionWindow : Window
         }
         finally { _stopping = false; }
     }
+
+    private void LoadAudioDevices()
+    {
+        try
+        {
+            var microphones = new List<AudioDeviceOption> { new(null, "По умолчанию Windows") };
+            microphones.AddRange(WasapiLiveAudioCapture.EnumerateCaptureDevices()
+                .Select(x => new AudioDeviceOption(x.Id, x.Name)));
+            var outputs = new List<AudioDeviceOption> { new(null, "По умолчанию Windows") };
+            outputs.AddRange(WasapiLiveAudioCapture.EnumerateRenderDevices()
+                .Select(x => new AudioDeviceOption(x.Id, x.Name)));
+            _microphoneDevice.ItemsSource = microphones;
+            _systemDevice.ItemsSource = outputs;
+            _microphoneDevice.SelectedIndex = 0;
+            _systemDevice.SelectedIndex = 0;
+            _microphoneDevice.IsEnabled = _microphone.IsChecked == true;
+            _systemDevice.IsEnabled = _systemAudio.IsChecked == true;
+        }
+        catch (Exception exception)
+        {
+            _microphoneDevice.IsEnabled = false;
+            _systemDevice.IsEnabled = false;
+            _status.Text = $"Не удалось получить список аудиоустройств Windows: {exception.Message}";
+        }
+    }
+
+    private sealed record AudioDeviceOption(string? Id, string Display);
 
     private async Task LoadMeetingsAsync()
     {
