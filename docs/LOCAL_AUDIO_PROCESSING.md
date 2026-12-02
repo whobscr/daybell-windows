@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** architecture and implementation contract. The Windows client now has an opt-in preference, a versioned out-of-process Python sidecar health protocol, and a dedicated DayBell model-directory contract. Actual model execution, GPU detection, recording routing, and live capture are not implemented yet.
+**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, GPU diagnostics and a cross-process VRAM lease manager. Actual local model inference, recording routing and live capture are not implemented yet.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -157,6 +157,15 @@ Implemented in the Windows client: persisted opt-in preference (disabled by defa
 4. Integrate pyannote diarization and SpeechBrain ECAPA with the same model/preprocessing contract as PersonalHub.
 5. Define and implement secure profile-cache synchronization and atomic transcript + new-profile result submission with PersonalHub.
 6. Add the separate tray-launched transcription window and WASAPI live capture.
-7. Add fallback, recovery, resource arbitration, packaging, diagnostics and end-to-end acceptance tests.
+7. Complete fallback, recovery, measured model lifecycle/VRAM tuning, packaging, diagnostics and end-to-end acceptance tests.
 
 Do not mark any capability implemented until its code, tests, Windows packaging and real-device behavior have been verified.
+
+
+## GPU resource arbitration
+
+The sidecar exposes a GPU resource manager that queries live PyTorch CUDA availability and `mem_get_info` rather than trusting the GPU's nominal VRAM. It applies a 512 MiB safety reserve and caps DayBell's planned allocation at 75% of total VRAM. Initial model-role estimates are 2048 MiB for final Whisper, 1536 MiB for diarization, 768 MiB for speaker embeddings and 512 MiB for streaming ASR; these are conservative planning defaults, not measured model footprints, and can be overridden by the caller.
+
+CUDA leases are serialized across DayBell worker processes with a DayBell-owned lock file and within a process with a thread lock. The manager rechecks free VRAM after obtaining the lease, falls back to CPU when the budget is insufficient (unless fallback is explicitly disallowed), and calls `torch.cuda.empty_cache()` after a CUDA lease. CPU leases do not reserve the GPU lock. The Windows settings page exposes a diagnostic showing GPU availability, free/total VRAM and a sample diarization execution plan.
+
+This manager is the resource-arbitration primitive for the upcoming inference pipeline; no Whisper/pyannote/ECAPA inference is wired to it yet. Actual model load/unload boundaries, measured peak memory, GPU contention with other applications, and GTX 1650 end-to-end performance remain to be validated on the target machine.

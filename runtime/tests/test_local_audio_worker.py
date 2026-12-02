@@ -9,6 +9,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 WORKER = Path(__file__).resolve().parents[1] / "local_audio_worker.py"
+sys.path.insert(0, str(WORKER.parent))
 SPEC = importlib.util.spec_from_file_location("daybell_local_audio_worker", WORKER)
 worker = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
@@ -52,6 +53,17 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertIn("pyannote-audio==4.1.1", lines)
         self.assertIn("speechbrain==1.1.2", lines)
         self.assertIn("sherpa-onnx==2.0.3", lines)
+
+    def test_gpu_status_endpoint_returns_snapshot(self):
+        with patch.object(worker.GPU_MANAGER, "status", return_value={"available": False}):
+            response = worker.dispatch({"id": "gpu", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "gpu.status"})
+        self.assertEqual(response["result"]["available"], False)
+
+    def test_gpu_plan_endpoint_rejects_unknown_role(self):
+        response = worker.dispatch({"id": "gpu", "protocol_version": worker.PROTOCOL_VERSION,
+                                    "method": "gpu.plan", "params": {"model_role": "invalid"}})
+        self.assertIn("error", response)
 
     def test_archive_extraction_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -107,7 +107,7 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [x] Add the isolated Python sidecar protocol, health handshake, persisted opt-in setting and DayBell-owned model/cache directory contract.
 - [x] Install the signed private CPython 3.11.9 Windows x64 runtime with Authenticode verification, pip and no PATH/global-launcher changes.
 - [x] Add an isolated ML virtual environment with pinned direct dependencies and CUDA 12.6 PyTorch 2.11.0 installation; real-device compatibility validation remains pending.
-- [ ] Add GPU resource manager and model VRAM arbitration.
+- [x] Add cross-process GPU lease manager, runtime VRAM budgeting and CPU fallback; real-device memory estimates still require benchmarking.
 - [x] Add allowlisted T-one Russian streaming-model install/list/remove operations with safe extraction and NVIDIA/PyTorch CUDA diagnostics.
 - [x] Add SQLite local-audio job persistence, idempotent enqueue and interrupted-job recovery; startup recovery is isolated from alarm startup failures.
 - [ ] Add local final Whisper processing, FFmpeg/FFprobe media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
@@ -127,4 +127,4 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [ ] Add CUDA-enabled faster-whisper/CTranslate2 backend after cuDNN compatibility validation.
 - [ ] Live capture, streaming ASR and tray-launched transcription window.
 - [ ] Local final Whisper, pyannote diarization and ECAPA embedding pipeline.
-- [ ] End-to-end local result retry/outbox and model/GPU resource management.
+- [ ] End-to-end local result retry/outbox and measured model lifecycle/VRAM arbitration.

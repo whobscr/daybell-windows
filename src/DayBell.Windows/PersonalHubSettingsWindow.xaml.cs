@@ -224,6 +224,28 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private async void CheckLocalAudioGpuResources_Click(object sender, RoutedEventArgs e)
+    {
+        LocalAudioRuntimeStatusText.Text = "Проверяем свободную видеопамять и рассчитываем безопасный режим обработки…";
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var client = new LocalAudioRuntimeClient(settings.PythonExecutable);
+            var gpu = await client.GetGpuResourceStatusAsync();
+            var plan = await client.GetGpuPlanAsync("diarization");
+            var memory = gpu.TotalVramMb is not null
+                ? $"{gpu.FreeVramMb ?? 0} МБ свободно из {gpu.TotalVramMb} МБ"
+                : "объём VRAM не определён";
+            LocalAudioRuntimeStatusText.Text =
+                $"{gpu.Name ?? "GPU не обнаружен"}; CUDA: {(gpu.Available ? "доступна" : "недоступна")}; {memory}. " +
+                $"Для диаризации выбран {plan.Device}; безопасный бюджет: {plan.AvailableBudgetMb} МБ. {plan.Reason}";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось проверить GPU/VRAM: {exception.Message}";
+        }
+    }
+
     private async void RemoveLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
     {
         var confirmation = MessageBox.Show(
