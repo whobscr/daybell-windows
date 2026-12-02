@@ -4,22 +4,44 @@ The runtime is an out-of-process Python sidecar. WPF communicates with it throug
 versioned JSON-lines protocol over redirected standard input/output; model execution
 never runs inside the WPF process.
 
-## Development layout
+## Data layout
 
 - Worker entry point: `runtime/local_audio_worker.py`
-- Private interpreter (planned bootstrap location):
+- Private interpreter (bootstrap is a pending step):
   `%LOCALAPPDATA%\DayBell\runtime\python.exe`
 - DayBell-owned model weights:
   `%LOCALAPPDATA%\DayBell\models`
-- Isolated Hugging Face cache (when model support is added):
+- Isolated Hugging Face cache:
   `%LOCALAPPDATA%\DayBell\hf-cache`
 
-The worker currently implements only the protocol health handshake. It deliberately
-does not import PyTorch, allocate VRAM, download weights, or process recordings.
-The UI's local-processing switch is an opt-in preference; it does not claim that
-the engine is ready. Recording processing must continue to use the existing
-PersonalHub route until runtime/model capability checks and the local pipeline
-are implemented.
+## Implemented worker methods
 
-Never point model cleanup at a shared Hugging Face cache. Only files below the
-DayBell-owned directories may be removed by DayBell.
+- `health`: Python/platform and optional NVIDIA/PyTorch CUDA diagnostics.
+- `models.list`: inventory of the allowlisted T-one Russian streaming model.
+- `models.install`: download the fixed upstream K2-FSA archive, validate/extract it
+  into the DayBell-owned model directory, and record archive SHA-256 metadata.
+- `models.remove`: remove only the exact DayBell-owned T-one model directory.
+
+The T-one CTC model is marked as a CPU provider. NVIDIA and PyTorch checks are
+informational and do not claim that T-one itself runs on CUDA. It expects 8 kHz audio.
+The upstream archive contains a roughly 138 MB ONNX model.
+
+## Safety
+
+The installer accepts no arbitrary model URLs or paths. It caps compressed and
+expanded archive sizes, rejects traversal paths, links and device entries, verifies
+required model files, and stages installation below the DayBell model directory.
+DayBell never points model cleanup at a shared Hugging Face cache.
+
+The worker currently uses the Python standard library only. The private interpreter
+bootstrap, ML inference packages, model execution, recording routing, and live capture
+are not implemented yet. Until those steps are complete, all recordings continue
+through the existing PersonalHub server processing route.
+
+## Tests
+
+Run the worker unit tests with:
+
+```powershell
+python -m unittest discover -s runtime/tests -v
+```

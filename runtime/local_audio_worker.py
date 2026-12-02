@@ -1,59 +1,164 @@
 """DayBell local audio sidecar. JSON-lines protocol; stdout is reserved for responses."""
 from __future__ import annotations
-
-import json
-import os
-import platform
-import sys
-from pathlib import Path
-
+import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, urllib.request
+from pathlib import Path, PurePosixPath
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.1.0"
+RUNTIME_VERSION = "0.2.0"
+MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
+MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"
+MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+REQUIRED_MODEL_FILES = ("model.onnx", "tokens.txt")
 
+def data_root():
+    root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    return root / "DayBell"
 
-def model_directory() -> Path:
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    root = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
-    return root / "DayBell" / "models"
+def model_directory():
+    return data_root() / "models"
 
+def safe_model_path(model_id):
+    if model_id != MODEL_ID:
+        raise ValueError("Unknown model id")
+    root = model_directory().resolve()
+    target = (root / MODEL_ID).resolve()
+    if target.parent != root:
+        raise ValueError("Invalid model path")
+    return target
 
-def health() -> dict:
-    # CUDA/model imports are intentionally lazy: health must work before ML packages
-    # or model weights have been installed and must not allocate GPU memory.
-    return {
-        "protocol_version": PROTOCOL_VERSION,
-        "runtime_version": RUNTIME_VERSION,
-        "python_version": platform.python_version(),
-        "platform": platform.platform(),
-        "cuda_available": None,
-        "model_directory": str(model_directory()),
-    }
+def gpu_diagnostics():
+    info = {"nvidia_smi": False, "gpu_name": None, "driver_version": None,
+            "torch_cuda_available": None, "torch_version": None, "cuda_runtime_version": None}
+    executable = shutil.which("nvidia-smi")
+    if executable:
+        try:
+            completed = subprocess.run([executable, "--query-gpu=name,driver_version", "--format=csv,noheader"],
+                capture_output=True, text=True, timeout=4, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if completed.returncode == 0 and completed.stdout.strip():
+                parts = completed.stdout.strip().splitlines()[0].split(",", 1)
+                info.update(nvidia_smi=True, gpu_name=parts[0].strip(),
+                    driver_version=parts[1].strip() if len(parts) > 1 else None)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        import torch
+        info["torch_version"] = str(torch.__version__)
+        info["torch_cuda_available"] = bool(torch.cuda.is_available())
+        info["cuda_runtime_version"] = torch.version.cuda
+        if info["torch_cuda_available"]:
+            info["gpu_name"] = torch.cuda.get_device_name(0)
+    except ImportError:
+        pass
+    except Exception as exc:
+        info["torch_error"] = f"{type(exc).__name__}: {exc}"
+    return info
 
+def model_status():
+    target = safe_model_path(MODEL_ID)
+    installed = target.is_dir() and all((target / name).is_file() for name in REQUIRED_MODEL_FILES)
+    files = {name: {"size_bytes": (target / name).stat().st_size} for name in REQUIRED_MODEL_FILES} if installed else {}
+    return {"id": MODEL_ID, "installed": installed, "path": str(target), "files": files,
+            "streaming": True, "language": "ru", "provider": "CPU", "sample_rate_hz": 8000}
 
-def dispatch(message: dict) -> dict:
+def safe_extract(archive, destination):
+    root = destination.resolve()
+    members = archive.getmembers()
+    if len(members) > 2000 or sum(max(0, item.size) for item in members) > MAX_ARCHIVE_BYTES:
+        raise ValueError("Archive contains too many entries or expands beyond the size limit")
+    for member in members:
+        name = PurePosixPath(member.name)
+        windows_parts = member.name.replace(chr(92), "/").split("/")
+        if (name.is_absolute() or ".." in name.parts or ".." in windows_parts
+                or chr(92) in member.name or ":" in member.name
+                or not (member.isfile() or member.isdir())):
+            raise ValueError("Archive contains an unsafe or unsupported entry")
+        resolved = (root / Path(*name.parts)).resolve()
+        if resolved != root and root not in resolved.parents:
+            raise ValueError("Archive entry escapes extraction directory")
+    archive.extractall(destination)
+
+def install_model(model_id):
+    if model_id != MODEL_ID:
+        raise ValueError("Unknown model id")
+    models_root = model_directory()
+    models_root.mkdir(parents=True, exist_ok=True)
+    target = safe_model_path(model_id)
+    if target.exists() and all((target / name).is_file() for name in REQUIRED_MODEL_FILES):
+        return model_status()
+    with tempfile.TemporaryDirectory(prefix="daybell-model-", dir=models_root) as temporary:
+        temp = Path(temporary)
+        archive_path = temp / "model.tar.bz2"
+        request = urllib.request.Request(MODEL_URL, headers={"User-Agent": "DayBell/0.1"})
+        digest, size = hashlib.sha256(), 0
+        with urllib.request.urlopen(request, timeout=30) as response, archive_path.open("wb") as output:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk: break
+                size += len(chunk)
+                if size > MAX_ARCHIVE_BYTES: raise ValueError("Model archive exceeds allowed size")
+                digest.update(chunk)
+                output.write(chunk)
+        extracted = temp / "extracted"
+        extracted.mkdir()
+        with tarfile.open(archive_path, "r:bz2") as archive:
+            safe_extract(archive, extracted)
+        candidates = [p for p in extracted.rglob("model.onnx") if p.is_file()]
+        if len(candidates) != 1: raise ValueError("Archive must contain exactly one model.onnx")
+        source = candidates[0].parent
+        for required in REQUIRED_MODEL_FILES:
+            if not (source / required).is_file() or (source / required).stat().st_size == 0:
+                raise ValueError(f"Downloaded model is missing {required}")
+        staging = models_root / (MODEL_ID + ".installing")
+        if staging.exists(): shutil.rmtree(staging)
+        shutil.copytree(source, staging)
+        (staging / "daybell-install.json").write_text(json.dumps({
+            "id": MODEL_ID, "source_url": MODEL_URL, "archive_sha256": digest.hexdigest(),
+            "archive_size_bytes": size,
+            "installed_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        }, indent=2), encoding="utf-8")
+        if target.exists(): shutil.rmtree(target)
+        staging.replace(target)
+    return model_status()
+
+def remove_model(model_id):
+    target = safe_model_path(model_id)
+    if target.exists(): shutil.rmtree(target)
+    return {"id": model_id, "removed": True, "path": str(target)}
+
+def health():
+    gpu = gpu_diagnostics()
+    return {"protocol_version": PROTOCOL_VERSION, "runtime_version": RUNTIME_VERSION,
+        "python_version": platform.python_version(), "platform": platform.platform(),
+        "cuda_available": gpu["torch_cuda_available"], "gpu": gpu, "model_directory": str(model_directory())}
+
+def dispatch(message):
     request_id = message.get("id")
     if message.get("protocol_version") != PROTOCOL_VERSION:
         return {"id": request_id, "error": "Unsupported protocol version"}
-    method = message.get("method")
-    if method == "health":
-        return {"id": request_id, "result": health()}
-    return {"id": request_id, "error": f"Unknown method: {method}"}
+    params = message.get("params") or {}
+    try:
+        method = message.get("method")
+        if method == "health": result = health()
+        elif method == "models.list": result = {"models": [model_status()]}
+        elif method == "models.install": result = install_model(str(params.get("model_id", "")))
+        elif method == "models.remove": result = remove_model(str(params.get("model_id", "")))
+        else: raise ValueError(f"Unknown method: {method}")
+        return {"id": request_id, "result": result}
+    except Exception as exc:
+        return {"id": request_id, "error": f"{type(exc).__name__}: {exc}"}
 
-
-def main() -> int:
+def main():
     if "--stdio" not in sys.argv:
-        print("DayBell audio worker requires --stdio", file=sys.stderr)
-        return 2
+        print("DayBell audio worker requires --stdio", file=sys.stderr); return 2
     for line in sys.stdin:
         try:
             request = json.loads(line)
             response = dispatch(request if isinstance(request, dict) else {})
-        except Exception as exc:  # keep one malformed request from crashing the host
+        except Exception as exc:
             response = {"id": None, "error": f"{type(exc).__name__}: {exc}"}
         sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
         sys.stdout.flush()
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

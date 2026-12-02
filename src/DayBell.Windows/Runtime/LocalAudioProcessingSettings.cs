@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DayBell.Windows.Runtime;
 
@@ -51,9 +52,24 @@ public sealed record LocalAudioRuntimeHealth(
     bool? CudaAvailable,
     string ModelDirectory);
 
+public sealed record LocalAudioModelStatus(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("installed")] bool Installed,
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("files")] Dictionary<string, LocalAudioModelFile> Files,
+    [property: JsonPropertyName("streaming")] bool Streaming,
+    [property: JsonPropertyName("language")] string Language,
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("sample_rate_hz")] int SampleRateHz);
+public sealed record LocalAudioModelFile([property: JsonPropertyName("size_bytes")] long SizeBytes);
+public sealed record LocalAudioGpuDiagnostics(
+    bool NvidiaSmi, string? GpuName, string? DriverVersion,
+    bool? TorchCudaAvailable, string? TorchVersion, string? CudaRuntimeVersion);
+
 public sealed class LocalAudioRuntimeClient
 {
     public const string ProtocolVersion = "1";
+    public const string RussianStreamingModelId = "sherpa-onnx-streaming-t-one-russian-2025-09-08";
     private readonly string _pythonExecutable;
     private readonly string _workerPath;
 
@@ -66,6 +82,64 @@ public sealed class LocalAudioRuntimeClient
     }
 
     public async Task<LocalAudioRuntimeHealth> GetHealthAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("health", cancellationToken: cancellationToken);
+        if (result.GetProperty("protocol_version").GetString() != ProtocolVersion)
+            throw new InvalidOperationException("Версия протокола локального runtime несовместима.");
+        return new LocalAudioRuntimeHealth(
+            result.GetProperty("protocol_version").GetString()!,
+            result.GetProperty("runtime_version").GetString()!,
+            result.GetProperty("python_version").GetString()!,
+            result.GetProperty("platform").GetString()!,
+            result.GetProperty("cuda_available").ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => null
+            },
+            result.GetProperty("model_directory").GetString()!);
+    }
+
+    public async Task<LocalAudioGpuDiagnostics> GetGpuDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        var health = await InvokeAsync("health", cancellationToken: cancellationToken);
+        var gpu = health.GetProperty("gpu");
+        return new LocalAudioGpuDiagnostics(
+            gpu.GetProperty("nvidia_smi").GetBoolean(),
+            gpu.GetProperty("gpu_name").ValueKind == JsonValueKind.Null ? null : gpu.GetProperty("gpu_name").GetString(),
+            gpu.GetProperty("driver_version").ValueKind == JsonValueKind.Null ? null : gpu.GetProperty("driver_version").GetString(),
+            gpu.GetProperty("torch_cuda_available").ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => null
+            },
+            gpu.GetProperty("torch_version").ValueKind == JsonValueKind.Null ? null : gpu.GetProperty("torch_version").GetString(),
+            gpu.GetProperty("cuda_runtime_version").ValueKind == JsonValueKind.Null ? null : gpu.GetProperty("cuda_runtime_version").GetString());
+    }
+
+    public async Task<IReadOnlyList<LocalAudioModelStatus>> ListModelsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("models.list", cancellationToken: cancellationToken);
+        return JsonSerializer.Deserialize<List<LocalAudioModelStatus>>(result.GetProperty("models").GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? [];
+    }
+
+    public async Task<LocalAudioModelStatus> InstallRussianStreamingModelAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("models.install",
+            new { model_id = RussianStreamingModelId }, cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioModelStatus>(result.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой статус модели.");
+    }
+
+    public async Task RemoveRussianStreamingModelAsync(CancellationToken cancellationToken = default)
+    {
+        await InvokeAsync("models.remove", new { model_id = RussianStreamingModelId }, cancellationToken);
+    }
+
+    private async Task<JsonElement> InvokeAsync(
+        string method, object? parameters = null, CancellationToken cancellationToken = default)
     {
         if (!File.Exists(_pythonExecutable))
             throw new FileNotFoundException(
@@ -85,44 +159,45 @@ public sealed class LocalAudioRuntimeClient
         };
         startInfo.ArgumentList.Add(_workerPath);
         startInfo.ArgumentList.Add("--stdio");
+        startInfo.Environment["HF_HOME"] = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "hf-cache");
 
         using var process = new System.Diagnostics.Process { StartInfo = startInfo };
         if (!process.Start()) throw new InvalidOperationException("Не удалось запустить локальный audio runtime.");
-
         try
         {
-            await process.StandardInput.WriteLineAsync(
-                JsonSerializer.Serialize(new { id = Guid.NewGuid().ToString("N"), protocol_version = ProtocolVersion, method = "health" }));
-            await process.StandardInput.FlushAsync();
+            var request = JsonSerializer.Serialize(new
+            {
+                id = Guid.NewGuid().ToString("N"),
+                protocol_version = ProtocolVersion,
+                method,
+                @params = parameters
+            });
+            await process.StandardInput.WriteLineAsync(request);
+            process.StandardInput.Close();
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            timeout.CancelAfter(method == "models.install" ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(15));
+            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
             var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
             if (string.IsNullOrWhiteSpace(line))
             {
-                var error = await process.StandardError.ReadToEndAsync(timeout.Token);
-                throw new InvalidOperationException($"Локальный runtime не вернул health-ответ. {error}".Trim());
+                var error = await stderrTask;
+                throw new InvalidOperationException($"Локальный runtime не вернул ответ. {error}".Trim());
             }
+
+            await process.WaitForExitAsync(timeout.Token);
+            var stderr = await stderrTask;
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"Локальный runtime завершился с кодом {process.ExitCode}. {stderr}".Trim());
 
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
             if (root.TryGetProperty("error", out var errorElement))
                 throw new InvalidOperationException(errorElement.GetString() ?? "Ошибка локального runtime.");
-            var result = root.GetProperty("result");
-            if (result.GetProperty("protocol_version").GetString() != ProtocolVersion)
-                throw new InvalidOperationException("Версия протокола локального runtime несовместима.");
-            return new LocalAudioRuntimeHealth(
-                result.GetProperty("protocol_version").GetString()!,
-                result.GetProperty("runtime_version").GetString()!,
-                result.GetProperty("python_version").GetString()!,
-                result.GetProperty("platform").GetString()!,
-                result.GetProperty("cuda_available").ValueKind switch
-                {
-                    JsonValueKind.True => true,
-                    JsonValueKind.False => false,
-                    _ => null
-                },
-                result.GetProperty("model_directory").GetString()!);
+            if (!root.TryGetProperty("result", out var result))
+                throw new InvalidOperationException("Некорректный ответ локального runtime.");
+            return result.Clone();
         }
         finally
         {

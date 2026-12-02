@@ -114,14 +114,69 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             var settings = await _localAudioSettingsStore.LoadAsync();
             var health = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetHealthAsync();
+            var gpu = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetGpuDiagnosticsAsync();
             LocalAudioRuntimeStatusText.Text =
                 $"Runtime {health.RuntimeVersion}; Python {health.PythonVersion}; протокол {health.ProtocolVersion}. " +
-                $"CUDA: {(health.CudaAvailable is true ? "доступна" : health.CudaAvailable is false ? "не обнаружена" : "ещё не проверялась")}. Каталог моделей: {health.ModelDirectory}. " +
-                "Проверка моделей и GPU backend будет добавлена следующим этапом.";
+                $"GPU: {gpu.GpuName ?? (gpu.NvidiaSmi ? "NVIDIA обнаружена" : "не обнаружена")}; драйвер: {gpu.DriverVersion ?? "нет данных"}; " +
+                $"PyTorch CUDA: {(gpu.TorchCudaAvailable is true ? "доступна" : gpu.TorchCudaAvailable is false ? "недоступна" : "PyTorch не установлен")}. " +
+                $"Каталог моделей: {health.ModelDirectory}.";
+            await RefreshLocalAudioModelStatusAsync(settings.PythonExecutable);
         }
         catch (Exception exception)
         {
             LocalAudioRuntimeStatusText.Text = $"Локальный runtime недоступен: {exception.Message}";
+        }
+    }
+
+    private async Task RefreshLocalAudioModelStatusAsync(string? pythonExecutable = null)
+    {
+        try
+        {
+            var models = await new LocalAudioRuntimeClient(pythonExecutable).ListModelsAsync();
+            var model = models.FirstOrDefault();
+            LocalAudioModelStatusText.Text = model is null
+                ? "Streaming-модель не зарегистрирована."
+                : model.Installed
+                    ? $"T-one Russian streaming установлена ({model.Provider}, {model.SampleRateHz} Hz): {model.Path}"
+                    : "T-one Russian streaming не установлена. Для live-распознавания требуется около 140 MB свободного места.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioModelStatusText.Text = $"Не удалось проверить модель: {exception.Message}";
+        }
+    }
+
+    private async void InstallLocalAudioModel_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            LocalAudioModelStatusText.Text = "Загружаем T-one Russian streaming (около 140 MB)…";
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var model = await new LocalAudioRuntimeClient(settings.PythonExecutable)
+                .InstallRussianStreamingModelAsync();
+            LocalAudioModelStatusText.Text = $"Модель установлена: {model.Path}";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioModelStatusText.Text = $"Не удалось установить модель: {exception.Message}";
+        }
+    }
+
+    private async void RemoveLocalAudioModel_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Удалить только streaming-модель DayBell T-one? Runtime и другие модели не затрагиваются.",
+            "Удаление модели", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveRussianStreamingModelAsync();
+            LocalAudioModelStatusText.Text = "Модель удалена.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioModelStatusText.Text = $"Не удалось удалить модель: {exception.Message}";
         }
     }
 
