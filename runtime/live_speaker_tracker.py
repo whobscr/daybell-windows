@@ -9,7 +9,6 @@ import threading
 import math
 import os
 import queue
-import threading
 from pathlib import Path
 
 SAMPLE_RATE = 16_000
