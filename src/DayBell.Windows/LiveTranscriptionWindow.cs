@@ -168,6 +168,11 @@ public sealed class LiveTranscriptionWindow : Window
             await StopSessionAsync();
             _start.IsEnabled = true;
             _start.Content = "Начать";
+            _microphone.IsEnabled = true;
+            _systemAudio.IsEnabled = true;
+            _meetingPicker.IsEnabled = true;
+            _pause.IsEnabled = false;
+            _stop.IsEnabled = false;
             _status.Text = $"Не удалось начать транскрибацию: {exception.Message}";
         }
     }
