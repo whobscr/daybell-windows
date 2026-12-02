@@ -9,6 +9,7 @@ on:
     branches:
       - "feature/local-audio-gpu-resource-manager"
       - "feature/local-audio-whisper-transcription"
+      - "feature/local-audio-speaker-diarization"
     paths:
       - "runtime/**"
       - ".github/workflows/local-audio-runtime.yml"
@@ -25,6 +26,6 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile sidecar modules
-        run: python -m py_compile runtime/local_audio_worker.py runtime/gpu_resource_manager.py runtime/whisper_transcriber.py
+        run: python -m py_compile runtime/local_audio_worker.py runtime/gpu_resource_manager.py runtime/whisper_transcriber.py runtime/speaker_pipeline.py
       - name: Run sidecar unit tests
         run: python -m unittest discover -s runtime/tests -v
