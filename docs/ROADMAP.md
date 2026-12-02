@@ -105,7 +105,9 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 
 - [x] Select sherpa-onnx T-one CTC as the initial Russian streaming ASR candidate and add its model lifecycle; real-device quality/performance benchmarking remains pending.
 - [x] Add the isolated Python sidecar protocol, health handshake, persisted opt-in setting and DayBell-owned model/cache directory contract.
-- [x] Install the signed private CPython 3.11.9 Windows x64 runtime with Authenticode verification, pip and no PATH/global-launcher changes.\n- [x] Add an isolated ML virtual environment with pinned direct dependencies and CUDA 12.6 PyTorch 2.11.0 installation; real-device compatibility validation remains pending.\n- [ ] Add GPU resource manager and model VRAM arbitration.
+- [x] Install the signed private CPython 3.11.9 Windows x64 runtime with Authenticode verification, pip and no PATH/global-launcher changes.
+- [x] Add an isolated ML virtual environment with pinned direct dependencies and CUDA 12.6 PyTorch 2.11.0 installation; real-device compatibility validation remains pending.
+- [ ] Add GPU resource manager and model VRAM arbitration.
 - [x] Add allowlisted T-one Russian streaming-model install/list/remove operations with safe extraction and NVIDIA/PyTorch CUDA diagnostics.
 - [x] Add SQLite local-audio job persistence, idempotent enqueue and interrupted-job recovery; startup recovery is isolated from alarm startup failures.
 - [ ] Add local final Whisper processing, FFmpeg/FFprobe media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
@@ -120,7 +122,9 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [x] Local runtime protocol foundation, health check and opt-in settings (inference is not yet wired).
 - [x] SQLite job store, idempotent enqueue and startup recovery (pipeline stages/checkpoint artifacts are not yet wired).
 - [x] Streaming T-one model lifecycle and GPU diagnostics (CUDA backend support for this streaming model is not claimed).
-- [x] Install a private pip-capable CPython runtime with Authenticode verification and without changing PATH.\n- [x] Add isolated ML environment bootstrap with pinned CUDA-enabled PyTorch 2.11.0, faster-whisper, sherpa-onnx, pyannote.audio and SpeechBrain; real-device validation remains pending.\n- [ ] Add CUDA-enabled faster-whisper/CTranslate2 backend after cuDNN compatibility validation.
+- [x] Install a private pip-capable CPython runtime with Authenticode verification and without changing PATH.
+- [x] Add isolated ML environment bootstrap with pinned CUDA-enabled PyTorch 2.11.0, faster-whisper, sherpa-onnx, pyannote.audio and SpeechBrain; real-device validation remains pending.
+- [ ] Add CUDA-enabled faster-whisper/CTranslate2 backend after cuDNN compatibility validation.
 - [ ] Live capture, streaming ASR and tray-launched transcription window.
 - [ ] Local final Whisper, pyannote diarization and ECAPA embedding pipeline.
 - [ ] End-to-end local result retry/outbox and model/GPU resource management.
