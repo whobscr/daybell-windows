@@ -183,6 +183,9 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubIntelligenceDto[]> GetMeetingIntelligenceAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubIntelligenceDto[]>($"/v1/media/meetings/{occurrenceId}/intelligence", cancellationToken);
 
+    public Task<PersonalHubMediaJobDto[]> GetMeetingIntelligenceJobsAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubMediaJobDto[]>($"/v1/media/meetings/{occurrenceId}/intelligence/jobs", cancellationToken);
+
     public Task<JsonElement> EnqueueMeetingIntelligenceAsync(Guid transcriptId, Guid idempotencyKey, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(HttpMethod.Post, $"/v1/media/transcripts/{transcriptId}/intelligence",
             new { idempotency_key = idempotencyKey }, cancellationToken);
@@ -261,6 +264,62 @@ public sealed class PersonalHubClient : IDisposable
 
     public Task<JsonElement> CancelAiJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(HttpMethod.Post, $"/v1/ai/jobs/{jobId}/cancel", new { }, cancellationToken);
+
+    public async Task<long> StreamMediaJobAsync(
+        Guid jobId, long after, Func<long, string, JsonElement, Task> onEvent,
+        CancellationToken cancellationToken = default)
+    {
+        if (_credentialStore is not null)
+            _credentials = await _credentialStore.LoadAsync(cancellationToken) ?? _credentials;
+
+        DiagnosticLog.Write("Media/SSE", $"Starting job stream; jobId={jobId}; cursor={after}.");
+        using var streamingClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            _baseUrl + $"/v1/media/jobs/{jobId}/stream?after={after}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.Token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        using var response = await streamingClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream);
+        var cursor = after;
+        string? eventType = null;
+        long? eventId = null;
+        var data = new System.Text.StringBuilder();
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var line = await reader.ReadLineAsync(cancellationToken);
+            if (line is null) break;
+            if (line.Length == 0)
+            {
+                if (eventType == "close") break;
+                if (data.Length > 0)
+                {
+                    using var document = JsonDocument.Parse(data.ToString());
+                    var sequence = eventId ?? cursor;
+                    await onEvent(sequence, eventType ?? "message", document.RootElement.Clone());
+                    cursor = Math.Max(cursor, sequence);
+                }
+                eventType = null;
+                eventId = null;
+                data.Clear();
+            }
+            else if (line.StartsWith("id:", StringComparison.Ordinal))
+            {
+                if (long.TryParse(line[3..].Trim(), out var parsed)) eventId = parsed;
+            }
+            else if (line.StartsWith("event:", StringComparison.Ordinal))
+                eventType = line[6..].Trim();
+            else if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (data.Length > 0) data.Append('\\n');
+                data.Append(line[5..].TrimStart());
+            }
+        }
+        DiagnosticLog.Write("Media/SSE", $"Job stream ended; last cursor={cursor}.");
+        return cursor;
+    }
 
     public async Task<long> StreamAiJobAsync(
         Guid jobId, long after, Func<long, string, JsonElement, Task> onEvent,
@@ -451,7 +510,12 @@ public sealed record PersonalHubIntelligenceDto(
 
 public sealed record PersonalHubMediaJobDto(
     Guid Id, string Status, int Progress,
-    [property: JsonPropertyName("error_message")] string? ErrorMessage);
+    [property: JsonPropertyName("stage")] string? Stage,
+    [property: JsonPropertyName("stage_message")] string? StageMessage,
+    [property: JsonPropertyName("waiting_reason")] string? WaitingReason,
+    [property: JsonPropertyName("error_code")] string? ErrorCode,
+    [property: JsonPropertyName("error_message")] string? ErrorMessage,
+    [property: JsonPropertyName("transcript_id")] Guid? TranscriptId);
 
 public sealed record PersonalHubTranscriptSpeakerDto(
     Guid Id,
