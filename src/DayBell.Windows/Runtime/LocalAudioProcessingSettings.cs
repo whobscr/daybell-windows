@@ -1,7 +1,5 @@
 using System.Text.Json;
 
-using System.Text.Json;
-
 namespace DayBell.Windows.Runtime;
 
 public sealed record LocalAudioProcessingSettings(
