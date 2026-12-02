@@ -162,13 +162,10 @@ Implemented in the Windows client: persisted opt-in preference (disabled by defa
 
 ## 13. Remaining implementation order
 
-1. Define the local processing service boundary, local SQLite job model, and model manager.
-2. Benchmark Russian streaming ASR candidates (starting with sherpa-onnx/T-one) on real meeting audio.
-3. Add final faster-whisper processing and OBS/FFmpeg preparation.
-4. Integrate pyannote diarization and SpeechBrain ECAPA with the same model/preprocessing contract as PersonalHub.
-5. Define and implement secure profile-cache synchronization and atomic transcript + new-profile result submission with PersonalHub.
-6. Complete live diarization, speaker correction, timestamped transcript persistence and optional meeting attachment.
-7. Validate capture synchronization, resampling quality, long-running memory behavior and end-to-end latency on the target Windows machine.
+1. Add live diarization, speaker correction and stable speaker labels without blocking the streaming ASR loop.
+2. Persist timestamped live segments locally and support attaching a completed live transcript to a DayBell meeting.
+3. Add explicit microphone/output device selection and improve synchronization/drift correction for independent WASAPI clocks.
+4. Validate capture resampling quality, long-running memory behavior, latency and recognition quality on the target Windows machine.
 
 Do not mark any capability implemented until its code, tests, Windows packaging and real-device behavior have been verified.
 
