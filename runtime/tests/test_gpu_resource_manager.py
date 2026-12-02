@@ -1,6 +1,7 @@
 import importlib.util
 import tempfile
 import unittest
+import sys
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
@@ -9,6 +10,7 @@ MODULE = Path(__file__).resolve().parents[1] / "gpu_resource_manager.py"
 SPEC = importlib.util.spec_from_file_location("daybell_gpu_resource_manager", MODULE)
 gpu = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
+sys.modules[SPEC.name] = gpu
 SPEC.loader.exec_module(gpu)
 
 
