@@ -238,17 +238,25 @@ public sealed class LiveTranscriptionWindow : Window
             await StopCaptureAsync();
             if (_session is not null)
             {
-                var final = await _session.StopAsync();
-                if (!string.IsNullOrWhiteSpace(final))
-                {
-                    _finalized.AppendLine(final);
-                    _partial = "";
-                    _transcript.Text = _finalized.ToString();
-                    _transcript.CaretIndex = _transcript.Text.Length;
-                    _transcript.ScrollToEnd();
-                }
-                await _session.DisposeAsync();
+                var session = _session;
                 _session = null;
+                try
+                {
+                    var final = await session.StopAsync();
+                    if (!string.IsNullOrWhiteSpace(final))
+                    {
+                        _finalized.AppendLine(final);
+                        _partial = "";
+                        _transcript.Text = _finalized.ToString();
+                        _transcript.CaretIndex = _transcript.Text.Length;
+                        _transcript.ScrollToEnd();
+                    }
+                }
+                catch (Exception exception)
+                {
+                    _status.Text = $"Не удалось завершить live-сессию: {exception.Message}";
+                }
+                finally { await session.DisposeAsync(); }
             }
         }
         finally { _stopping = false; }
