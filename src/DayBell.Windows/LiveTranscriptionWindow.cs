@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DayBell.Windows.Runtime;
+using DayBell.Windows.Sync;
+using System.IO;
 using WpfCheckBox = System.Windows.Controls.CheckBox;
 using WpfTextBox = System.Windows.Controls.TextBox;
 using WpfButton = System.Windows.Controls.Button;
@@ -15,6 +17,7 @@ namespace DayBell.Windows;
 
 public sealed class LiveTranscriptionWindow : Window
 {
+    private readonly ComboBox _meetingPicker = new() { MinWidth = 360, Margin = new WpfThickness(0, 0, 0, 10), DisplayMemberPath = "Display" };
     private readonly WpfCheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
     private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 12) };
@@ -38,6 +41,10 @@ public sealed class LiveTranscriptionWindow : Window
     private Task? _captureTask;
     private CancellationTokenSource? _captureCancellation;
     private string _partial = "";
+    private LiveAudioWavRecorder? _recorder;
+    private string? _recordingPath;
+    private Guid? _occurrenceId;
+    private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private DateTimeOffset _sessionStartedAt;
     private bool _closing;
     private bool _stopping;
@@ -69,6 +76,8 @@ public sealed class LiveTranscriptionWindow : Window
             Margin = new WpfThickness(0, 5, 0, 12),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
         });
+        controls.Children.Add(new TextBlock { Text = "Встреча PersonalHub", Margin = new WpfThickness(0, 0, 0, 4), FontWeight = FontWeights.SemiBold });
+        controls.Children.Add(_meetingPicker);
         controls.Children.Add(_microphone);
         controls.Children.Add(_systemAudio);
         var buttons = new StackPanel { Orientation = WpfOrientation.Horizontal, Margin = new WpfThickness(0, 4, 0, 0) };
@@ -103,7 +112,8 @@ public sealed class LiveTranscriptionWindow : Window
         _start.Click += Start_Click;
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
-        _status.Text = "Готово. Для запуска нужен включённый локальный режим, установленное ML-окружение и модель T-one.";
+        _status.Text = "Выберите встречу. Для запуска нужен включённый локальный режим, ML-окружение и модель T-one.";
+        Loaded += async (_, _) => await LoadMeetingsAsync();
         Closing += Window_Closing;
     }
 
@@ -112,6 +122,9 @@ public sealed class LiveTranscriptionWindow : Window
         _start.IsEnabled = false;
         try
         {
+            if (_meetingPicker.SelectedItem is not LiveMeetingOption meeting)
+                throw new InvalidOperationException("Выберите встречу PersonalHub, к которой будет прикреплён транскрипт.");
+            _occurrenceId = meeting.Id;
             if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
                 throw new InvalidOperationException("Выберите хотя бы один источник аудио.");
 
@@ -129,9 +142,14 @@ public sealed class LiveTranscriptionWindow : Window
             _status.Text = "Загружаем потоковую модель…";
             _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
             _sessionStartedAt = DateTimeOffset.UtcNow;
+            var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
+            Directory.CreateDirectory(recordingDirectory);
+            _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
+            _recorder = new LiveAudioWavRecorder(_recordingPath);
             await StartCaptureAsync();
             _microphone.IsEnabled = false;
             _systemAudio.IsEnabled = false;
+            _meetingPicker.IsEnabled = false;
             _start.Content = "Запущено";
             _pause.IsEnabled = true;
             _stop.IsEnabled = true;
@@ -160,6 +178,7 @@ public sealed class LiveTranscriptionWindow : Window
         {
             await foreach (var frame in capture.Frames.ReadAllAsync(cancellation))
             {
+                _recorder?.Write(frame);
                 var update = await session.SendAudioAsync(frame, cancellationToken: cancellation);
                 await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
             }
@@ -224,6 +243,7 @@ public sealed class LiveTranscriptionWindow : Window
         _pause.Content = "Пауза";
         _microphone.IsEnabled = true;
         _systemAudio.IsEnabled = true;
+        _meetingPicker.IsEnabled = true;
         _stop.IsEnabled = false;
         _status.Text = "Транскрибация завершена. Текст остался в этом окне.";
     }
@@ -256,6 +276,11 @@ public sealed class LiveTranscriptionWindow : Window
         try
         {
             await StopCaptureAsync();
+            if (_recorder is not null)
+            {
+                await _recorder.DisposeAsync();
+                _recorder = null;
+            }
             if (_session is not null)
             {
                 var session = _session;
@@ -278,10 +303,56 @@ public sealed class LiveTranscriptionWindow : Window
                 }
                 finally { await session.DisposeAsync(); }
             }
+            if (_recordingPath is not null && File.Exists(_recordingPath) && _occurrenceId is Guid occurrenceId)
+                await FinalizeAndSubmitAsync(occurrenceId, _recordingPath);
         }
         finally { _stopping = false; }
     }
 
+    private async Task LoadMeetingsAsync()
+    {
+        try
+        {
+            var credentials = await _credentialStore.LoadAsync()
+                ?? throw new InvalidOperationException("Сначала подключите PersonalHub в настройках DayBell.");
+            using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            var meetings = await client.GetMeetingsAsync();
+            var options = meetings.Where(x => x.DeletedAt is null && !x.Cancelled)
+                .OrderByDescending(x => x.StartsAt).Take(100)
+                .Select(x => new LiveMeetingOption(x.Id, $"{x.StartsAt.ToLocalTime():dd.MM.yyyy HH:mm} · {x.Title}"))
+                .ToArray();
+            _meetingPicker.ItemsSource = options;
+            if (options.Length > 0) _meetingPicker.SelectedIndex = 0;
+            _status.Text = options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.";
+        }
+        catch (Exception exception) { _status.Text = $"Не удалось загрузить встречи из PersonalHub: {exception.Message}"; _start.IsEnabled = false; }
+    }
+
+    private async Task FinalizeAndSubmitAsync(Guid occurrenceId, string audioPath)
+    {
+        try
+        {
+            _status.Text = "Финальная обработка: faster-whisper, pyannote Community-1 и ECAPA…";
+            var credentials = await _credentialStore.LoadAsync() ?? throw new InvalidOperationException("PersonalHub credentials are unavailable.");
+            using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            var processor = new LocalAudioRecordingProcessor();
+            var outcome = await processor.ProcessAsync(occurrenceId, audioPath, client);
+            File.Delete(audioPath);
+            _recordingPath = null;
+            _status.Text = outcome.TranscriptId is Guid id ? $"Транскрипт сохранён в PersonalHub ({id}). Сервер запустил асинхронный AI-анализ." : "Результат уже обработан ранее. Временное аудио удалено.";
+        }
+        catch (LocalAudioSubmissionPendingException exception)
+        {
+            try { File.Delete(audioPath); _recordingPath = null; } catch { }
+            _status.Text = exception.Message + " Зашифрованный результат сохранён для повторной отправки.";
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Не удалось прикрепить транскрипт: {exception.Message} Исходный live WAV сохранён локально: {audioPath}";
+        }
+    }
+
+    private sealed record LiveMeetingOption(Guid Id, string Display);
     private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_closing) return;
