@@ -45,8 +45,8 @@ public sealed class LiveTranscriptionWindow : Window
         MinWidth = 620;
         MinHeight = 440;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Application.Current.TryFindResource("DayBellBackground") as Brush ?? Brushes.White;
-        Foreground = Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black;
+        Background = System.Windows.Application.Current.TryFindResource("DayBellBackground") as Brush ?? Brushes.White;
+        Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black;
 
         var root = new DockPanel { Margin = new Thickness(22) };
         var controls = new StackPanel();
@@ -55,14 +55,14 @@ public sealed class LiveTranscriptionWindow : Window
             Text = "Потоковое распознавание речи",
             FontSize = 21,
             FontWeight = FontWeights.SemiBold,
-            Foreground = Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black
         });
         controls.Children.Add(new TextBlock
         {
             Text = "Выберите источники. Системный звук захватывается целиком с устройства вывода Windows, а не из отдельного приложения.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 5, 0, 12),
-            Foreground = Application.Current.TryFindResource("DayBellMuted") as Brush ?? Brushes.Gray
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as Brush ?? Brushes.Gray
         });
         controls.Children.Add(_microphone);
         controls.Children.Add(_systemAudio);
@@ -81,7 +81,7 @@ public sealed class LiveTranscriptionWindow : Window
         copyButton.Click += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
-                Clipboard.SetText(_finalized.ToString() + _partial);
+                System.Windows.Clipboard.SetText(_finalized.ToString() + _partial);
         };
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
@@ -90,7 +90,7 @@ public sealed class LiveTranscriptionWindow : Window
         root.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(8),
-            Background = Application.Current.TryFindResource("DayBellCard") as Brush ?? Brushes.WhiteSmoke,
+            Background = System.Windows.Application.Current.TryFindResource("DayBellCard") as Brush ?? Brushes.WhiteSmoke,
             Child = _transcript
         });
         Content = root;
