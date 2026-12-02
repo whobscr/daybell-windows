@@ -16,7 +16,7 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
     private readonly StreamReader _reader;
     private readonly Task<string> _stderrTask;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly string _sessionId;
+    private string _sessionId;
     private bool _stopped;
 
     private LocalAudioStreamingSession(Process process, string sessionId)
@@ -64,7 +64,8 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
             var sessionId = response.GetProperty("session_id").GetString();
             if (string.IsNullOrWhiteSpace(sessionId))
                 throw new InvalidDataException("Runtime не вернул идентификатор live-сессии.");
-            return new LocalAudioStreamingSession(process, sessionId);
+            temporary._sessionId = sessionId;
+            return temporary;
         }
         catch
         {
