@@ -112,16 +112,18 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [x] Add SQLite local-audio job persistence, idempotent enqueue and interrupted-job recovery; startup recovery is isolated from alarm startup failures.
 - [x] Add allowlisted faster-whisper small model lifecycle and local final Russian transcription with timestamped segments/word timestamps (CPU int8; GPU remains gated on CTranslate2/cuDNN validation).
 - [ ] Add OBS multi-track selection/extraction and full media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
-- [ ] Add secure speaker-profile cache synchronization and idempotent transcript + new-profile submission to PersonalHub.
+- [x] Add durable local ASR result submission to PersonalHub without uploading the original recording; DPAPI-protect pending transcript payloads and retry with a stable idempotency key.
+- [ ] Add secure speaker-profile cache synchronization, pyannote diarization, ECAPA embeddings and confirmed new-profile submission to PersonalHub.
 - [ ] Add WASAPI microphone/system-audio capture and the separate tray-launched live transcription window.
-- [ ] Add server-route fallback, local result retry/recovery and end-to-end tests on constrained GPUs.
+- [x] Add explicit server-route fallback only before a local result is durably committed, plus local result retry using the same recording fingerprint/idempotency key.
+- [ ] Add end-to-end tests on constrained GPUs and verify local transcript upload against a live PersonalHub instance.
 
 
 ## Optional local GPU audio processing — implementation status
 
 - [x] PersonalHub client DTOs and REST methods for speaker-profile cache retrieval and local transcript/result submission.
-- [x] Local runtime protocol foundation, health check and opt-in settings (inference is not yet wired).
-- [x] SQLite job store, idempotent enqueue and startup recovery (pipeline stages/checkpoint artifacts are not yet wired).
+- [x] Local runtime protocol foundation, health check and opt-in settings; local faster-whisper ASR is wired to the meeting recording UI.
+- [x] SQLite job store, idempotent enqueue and startup recovery; local recording jobs persist ASR/submission stages and DPAPI-protected result artifacts.
 - [x] Streaming T-one model lifecycle and GPU diagnostics (CUDA backend support for this streaming model is not claimed).
 - [x] Install a private pip-capable CPython runtime with Authenticode verification and without changing PATH.
 - [x] Add isolated ML environment bootstrap with pinned CUDA-enabled PyTorch 2.11.0, faster-whisper, sherpa-onnx, pyannote.audio and SpeechBrain; real-device validation remains pending.
