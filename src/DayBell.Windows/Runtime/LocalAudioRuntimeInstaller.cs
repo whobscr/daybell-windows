@@ -71,36 +71,60 @@ public sealed class LocalAudioRuntimeInstaller
             await VerifyAuthenticodeAsync(installerPath, cancellationToken);
             Directory.CreateDirectory(stagingDirectory);
 
-            var arguments = new[]
-            {
-                "/quiet",
-                "InstallAllUsers=0",
-                $"TargetDir=\"{stagingDirectory}\"",
-                "Include_pip=1",
-                "Include_launcher=0",
-                "Include_test=0",
-                "Include_doc=0",
-                "Include_tcltk=0",
-                "PrependPath=0",
-                "AppendPath=0",
-                "Shortcuts=0"
-            };
-            using (var process = Process.Start(new ProcessStartInfo
+            var installerLogPath = Path.Combine(parent, $"python-installer-{suffix}.log");
+            var startInfo = new ProcessStartInfo
             {
                 FileName = installerPath,
-                Arguments = string.Join(" ", arguments),
                 UseShellExecute = false,
                 CreateNoWindow = true
-            }) ?? throw new InvalidOperationException("Не удалось запустить установщик Python."))
+            };
+            // ArgumentList performs Windows command-line escaping. Building a single
+            // Arguments string with nested quotes can make the Python installer ignore
+            // TargetDir when the user's profile path contains spaces.
+            startInfo.ArgumentList.Add("/quiet");
+            startInfo.ArgumentList.Add("/log");
+            startInfo.ArgumentList.Add(installerLogPath);
+            startInfo.ArgumentList.Add("InstallAllUsers=0");
+            startInfo.ArgumentList.Add($"TargetDir={stagingDirectory}");
+            startInfo.ArgumentList.Add("Include_pip=1");
+            startInfo.ArgumentList.Add("Include_launcher=0");
+            startInfo.ArgumentList.Add("Include_test=0");
+            startInfo.ArgumentList.Add("Include_doc=0");
+            startInfo.ArgumentList.Add("Include_tcltk=0");
+            startInfo.ArgumentList.Add("PrependPath=0");
+            startInfo.ArgumentList.Add("AppendPath=0");
+            startInfo.ArgumentList.Add("Shortcuts=0");
+
+            using (var process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("Не удалось запустить установщик Python."))
             {
                 await process.WaitForExitAsync(cancellationToken);
                 if (process.ExitCode != 0)
-                    throw new InvalidOperationException($"Установщик Python завершился с кодом {process.ExitCode}.");
+                {
+                    var log = File.Exists(installerLogPath)
+                        ? await File.ReadAllTextAsync(installerLogPath, cancellationToken)
+                        : "Лог установщика не создан.";
+                    throw new InvalidOperationException(
+                        $"Установщик Python завершился с кодом {process.ExitCode}. Лог: {Tail(log, 4000)}");
+                }
             }
+
+            if (File.Exists(installerLogPath))
+                File.Delete(installerLogPath);
 
             var stagedExecutable = Path.Combine(stagingDirectory, "python.exe");
             if (!File.Exists(stagedExecutable))
-                throw new InvalidDataException("Установщик не создал python.exe во временном каталоге DayBell.");
+            {
+                var log = File.Exists(installerLogPath)
+                    ? await File.ReadAllTextAsync(installerLogPath, cancellationToken)
+                    : "Лог установщика не создан.";
+                throw new InvalidDataException(
+                    $"Установщик завершился без ошибки, но не создал python.exe в целевом каталоге. " +
+                    $"Путь: {stagingDirectory}. Лог: {Tail(log, 4000)}");
+            }
+
+            if (File.Exists(installerLogPath))
+                File.Delete(installerLogPath);
 
             var version = await ReadPythonVersionAsync(stagedExecutable, cancellationToken);
             if (!version.StartsWith($"Python {PythonVersion}", StringComparison.Ordinal))
@@ -173,6 +197,9 @@ public sealed class LocalAudioRuntimeInstaller
             return false;
         }
     }
+
+    private static string Tail(string value, int maxLength) =>
+        value.Length <= maxLength ? value : value[^maxLength..];
 
     private static void TryDeleteDirectory(string path)
     {
