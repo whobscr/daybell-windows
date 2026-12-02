@@ -13,10 +13,22 @@
       <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
       <Border Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16">
         <DockPanel>
-          <Button DockPanel.Dock="Top" Content="＋ Новая заметка" HorizontalAlignment="Left" Padding="12,7" Click="NewNote_Click"/>
-          <ListBox x:Name="NotesList" Margin="0,14,0,0" BorderThickness="0" Background="Transparent" SelectionChanged="NotesList_SelectionChanged">
+          <StackPanel DockPanel.Dock="Top">
+            <Button Content="＋ Новая заметка" HorizontalAlignment="Left" Padding="12,7" Click="NewNote_Click"/>
+            <TextBox x:Name="SearchBox" Margin="0,10,0,0" Padding="9,7"
+                     ToolTip="Поиск по названию и содержимому" TextChanged="SearchBox_TextChanged"/>
+            <TextBlock x:Name="NotesCountText" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="2,7,0,0"/>
+          </StackPanel>
+          <ListBox x:Name="NotesList" Margin="0,10,0,0" BorderThickness="0" Background="Transparent"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
+                   SelectionChanged="NotesList_SelectionChanged">
             <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="5,8"><TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/><TextBlock Text="{Binding UpdatedLabel}" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="0,3,0,0"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
           </ListBox>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+            <Button x:Name="PreviousPageButton" Content="‹" Padding="10,5" Click="PreviousPage_Click"/>
+            <TextBlock x:Name="PageText" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource DayBellMuted}"/>
+            <Button x:Name="NextPageButton" Content="›" Padding="10,5" Click="NextPage_Click"/>
+          </StackPanel>
         </DockPanel>
       </Border>
       <Border Grid.Column="2" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="18">
