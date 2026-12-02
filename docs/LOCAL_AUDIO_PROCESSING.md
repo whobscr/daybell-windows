@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** future architecture and implementation contract; not an implemented feature.
+**Status:** architecture and implementation contract. The Windows client now has an opt-in preference, a versioned out-of-process Python sidecar health protocol, and a dedicated DayBell model-directory contract. Actual model execution, GPU detection, recording routing, and live capture are not implemented yet.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -145,7 +145,7 @@ Live diarization may lag behind live ASR. Speaker labels are provisional until r
 - Test Russian speech, overlapping speakers, short/noisy samples, multiple OBS tracks, long recordings, low VRAM, GPU contention, model download interruption, process crash/restart, and network loss.
 - Benchmark live latency, word error rate, diarization quality, speaker-match false acceptance/rejection, CPU/RAM/VRAM, and final processing time.
 
-## 11. Suggested implementation order
+## 11. Implementation status\n\nImplemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1 health handshake, worker packaging into app output, and a settings health-check surface. The worker currently uses only the Python standard library and reports CUDA as unavailable; it does not load models or process audio. The private Python interpreter bootstrap and ML/model lifecycle remain pending.\n\n## 12. Suggested implementation order
 
 1. Define the local processing service boundary, local SQLite job model, and model manager.
 2. Benchmark Russian streaming ASR candidates (starting with sherpa-onnx/T-one) on real meeting audio.
