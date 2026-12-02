@@ -8,6 +8,8 @@ namespace DayBell.Windows.Runtime;
 /// <summary>
 /// Installs a private, pip-capable CPython runtime for DayBell's ML environment.
 /// The official Python installer is signature-checked before execution.
+/// Installation is staged so an obsolete or partially installed runtime cannot
+/// be mistaken for the newly installed one.
 /// </summary>
 public sealed class LocalAudioRuntimeInstaller
 {
@@ -37,17 +39,16 @@ public sealed class LocalAudioRuntimeInstaller
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitOperatingSystem)
             throw new PlatformNotSupportedException("Локальный runtime поддерживается только на Windows x64.");
 
-        if (File.Exists(PythonExecutablePath))
-        {
-            var existing = await ReadPythonVersionAsync(PythonExecutablePath, cancellationToken);
-            if (existing.StartsWith(PythonVersion, StringComparison.Ordinal) &&
-                await HasPipAsync(PythonExecutablePath, cancellationToken))
-                return new(PythonExecutablePath, existing, AlreadyInstalled: true);
-        }
+        if (await IsCurrentRuntimeUsableAsync(cancellationToken))
+            return new(PythonExecutablePath, $"Python {PythonVersion}", AlreadyInstalled: true);
 
         var parent = Path.GetDirectoryName(_runtimeDirectory)!;
         Directory.CreateDirectory(parent);
-        var installerPath = Path.Combine(parent, "python-installer-" + Guid.NewGuid().ToString("N") + ".exe");
+        var suffix = Guid.NewGuid().ToString("N");
+        var stagingDirectory = Path.Combine(parent, $"python311.installing-{suffix}");
+        var backupDirectory = Path.Combine(parent, $"python311.backup-{suffix}");
+        var installerPath = Path.Combine(parent, $"python-installer-{suffix}.exe");
+
         try
         {
             await using (var response = await _httpClient.GetStreamAsync(InstallerUrl, cancellationToken))
@@ -68,12 +69,13 @@ public sealed class LocalAudioRuntimeInstaller
             }
 
             await VerifyAuthenticodeAsync(installerPath, cancellationToken);
-            Directory.CreateDirectory(_runtimeDirectory);
+            Directory.CreateDirectory(stagingDirectory);
+
             var arguments = new[]
             {
                 "/quiet",
                 "InstallAllUsers=0",
-                $"TargetDir=\"{_runtimeDirectory}\"",
+                $"TargetDir="{stagingDirectory}"",
                 "Include_pip=1",
                 "Include_launcher=0",
                 "Include_test=0",
@@ -96,15 +98,18 @@ public sealed class LocalAudioRuntimeInstaller
                     throw new InvalidOperationException($"Установщик Python завершился с кодом {process.ExitCode}.");
             }
 
-            if (!File.Exists(PythonExecutablePath))
-                throw new InvalidDataException("Установщик не создал python.exe в каталоге DayBell.");
-            var version = await ReadPythonVersionAsync(PythonExecutablePath, cancellationToken);
-            if (!version.StartsWith(PythonVersion, StringComparison.Ordinal))
-                throw new InvalidDataException($"Установлен неожиданный Python: {version}");
-            if (!await HasPipAsync(PythonExecutablePath, cancellationToken))
+            var stagedExecutable = Path.Combine(stagingDirectory, "python.exe");
+            if (!File.Exists(stagedExecutable))
+                throw new InvalidDataException("Установщик не создал python.exe во временном каталоге DayBell.");
+
+            var version = await ReadPythonVersionAsync(stagedExecutable, cancellationToken);
+            if (!version.StartsWith($"Python {PythonVersion}", StringComparison.Ordinal))
+                throw new InvalidDataException(
+                    $"Установлен неожиданный Python: {version}. Ожидалась версия {PythonVersion}.");
+            if (!await HasPipAsync(stagedExecutable, cancellationToken))
                 throw new InvalidDataException("Python установлен, но pip недоступен.");
 
-            await File.WriteAllTextAsync(Path.Combine(_runtimeDirectory, "daybell-runtime.json"),
+            await File.WriteAllTextAsync(Path.Combine(stagingDirectory, "daybell-runtime.json"),
                 System.Text.Json.JsonSerializer.Serialize(new
                 {
                     python_version = PythonVersion,
@@ -115,11 +120,76 @@ public sealed class LocalAudioRuntimeInstaller
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }),
                 cancellationToken);
 
+            // Swap only after the staged runtime has passed both version and pip checks.
+            // Keep the old folder until the new one is in place so a failed move is recoverable.
+            var hadPreviousRuntime = Directory.Exists(_runtimeDirectory);
+            if (hadPreviousRuntime)
+                Directory.Move(_runtimeDirectory, backupDirectory);
+
+            try
+            {
+                Directory.Move(stagingDirectory, _runtimeDirectory);
+            }
+            catch
+            {
+                if (hadPreviousRuntime && !Directory.Exists(_runtimeDirectory) &&
+                    Directory.Exists(backupDirectory))
+                    Directory.Move(backupDirectory, _runtimeDirectory);
+                throw;
+            }
+
+            if (hadPreviousRuntime)
+                TryDeleteDirectory(backupDirectory);
+
             return new(PythonExecutablePath, version, AlreadyInstalled: false);
         }
         finally
         {
-            if (File.Exists(installerPath)) File.Delete(installerPath);
+            if (File.Exists(installerPath))
+                File.Delete(installerPath);
+            TryDeleteDirectory(stagingDirectory);
+        }
+    }
+
+    private async Task<bool> IsCurrentRuntimeUsableAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(PythonExecutablePath))
+            return false;
+
+        try
+        {
+            var version = await ReadPythonVersionAsync(PythonExecutablePath, cancellationToken);
+            return version.StartsWith($"Python {PythonVersion}", StringComparison.Ordinal) &&
+                   await HasPipAsync(PythonExecutablePath, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // A broken or stale executable is treated as an invalid runtime and replaced.
+            return false;
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        if (!Directory.Exists(path))
+            return;
+
+        try
+        {
+            Directory.Delete(path, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A leftover backup is harmless; do not report a successful install as failed.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A leftover backup is harmless; do not report a successful install as failed.
         }
     }
 
