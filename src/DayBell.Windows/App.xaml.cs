@@ -29,6 +29,7 @@ public partial class App : WpfApplication
         }
 
         base.OnStartup(e);
+        ScrollChainingBehavior.Register();
         ThemeManager.Apply(ThemeManager.LoadMode());
         if (!WindowsStartupRegistration.HasSetting())
             WindowsStartupRegistration.SetEnabled(true);
