@@ -127,7 +127,19 @@
             <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
               <StackPanel>
                 <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellMuted}" FontSize="11" />
-                <Button Content="Открыть диагностические логи" HorizontalAlignment="Right" Margin="0,10,0,0" Click="OpenDiagnosticLogs_Click" />
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <CheckBox x:Name="DiagnosticLogsEnabledCheckBox"
+                            Content="Вести диагностические логи"
+                            VerticalAlignment="Center"
+                            ToolTip="Если отключить, текущие диагностические логи и архив будут удалены, а новые записи перестанут сохраняться."
+                            Click="DiagnosticLogsEnabled_Click" />
+                  <Button Grid.Column="1" Content="Открыть диагностические логи"
+                          HorizontalAlignment="Right" Click="OpenDiagnosticLogs_Click" />
+                </Grid>
               </StackPanel>
             </Border>
             <WrapPanel HorizontalAlignment="Right">
