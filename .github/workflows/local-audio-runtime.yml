@@ -13,6 +13,7 @@ on:
       - "feature/local-audio-multitrack-recordings"
       - "feature/live-audio-transcription"
       - "feature/live-speaker-labeling"
+      - "feature/live-speaker-transcript-attribution"
     paths:
       - "runtime/**"
       - ".github/workflows/local-audio-runtime.yml"
@@ -31,6 +32,6 @@ jobs:
       - name: Install pinned media decode test dependencies
         run: python -m pip install av==18.1.1 numpy==2.2.6
       - name: Compile sidecar modules
-        run: python -m py_compile runtime/local_audio_worker.py runtime/gpu_resource_manager.py runtime/whisper_transcriber.py runtime/speaker_pipeline.py runtime/multitrack_audio.py runtime/live_transcriber.py runtime/live_speaker_tracker.py
+        run: python -m py_compile runtime/local_audio_worker.py runtime/gpu_resource_manager.py runtime/whisper_transcriber.py runtime/speaker_pipeline.py runtime/multitrack_audio.py runtime/live_transcriber.py runtime/live_speaker_tracker.py runtime/live_speaker_tracker.py
       - name: Run sidecar unit tests
         run: python -m unittest discover -s runtime/tests -v
