@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, GPU diagnostics and a cross-process VRAM lease manager. Actual local model inference, recording routing and live capture are not implemented yet.
+**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, GPU diagnostics, a cross-process VRAM lease manager and a local faster-whisper final-transcription endpoint. Recording routing, multi-track OBS extraction, diarization, speaker embeddings and live capture are not implemented yet.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -98,7 +98,7 @@ For a successful local run, submit only structured results and speaker-profile d
 - newly confirmed profile embeddings and their metadata;
 - ASR, diarization and embedding model identifiers/versions, preprocessing configuration, and processing provenance.
 
-The exact endpoint and schema must be agreed with PersonalHub before implementation. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
+The structured result endpoint and schema are implemented in PersonalHub and exposed by the Windows API client. The local Whisper result is not yet mapped into that submission contract or wired to the recording UI/job pipeline. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
 
 ## 7. GPU and model resource management
 
