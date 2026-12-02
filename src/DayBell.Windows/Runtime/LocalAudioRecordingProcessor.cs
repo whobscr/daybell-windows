@@ -82,6 +82,7 @@ public sealed class LocalAudioRecordingProcessor
         }
         else
         {
+            var durableResultSaved = false;
             try
             {
                 await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
@@ -90,12 +91,18 @@ public sealed class LocalAudioRecordingProcessor
                 request = BuildSubmission(result, idempotencyKey, job.Id);
                 resultPath = GetResultPath(job.Id);
                 await WriteProtectedResultAsync(resultPath, request, cancellationToken);
+                durableResultSaved = true;
                 await _jobStore.UpdateAsync(job.Id, "submission", LocalAudioJobStatus.Running,
                     resultPath: resultPath, modelFingerprint: "faster-whisper-small@1.2.1",
                     cancellationToken: cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                if (durableResultSaved)
+                {
+                    throw new LocalAudioSubmissionPendingException(
+                        "Локальный результат уже сохранён. Не загружайте оригинал на сервер; повторите локальную отправку этой же записи.", exception);
+                }
                 await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Failed,
                     errorCode: "local_transcription_failed", errorMessage: exception.Message,
                     cancellationToken: CancellationToken.None);
