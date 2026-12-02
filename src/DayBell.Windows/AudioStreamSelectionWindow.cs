@@ -20,7 +20,9 @@ public sealed class AudioStreamSelectionWindow : Window
         MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.CanResize;
-        Background = Brushes.White;
+        var textBrush = Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black;
+        var mutedBrush = Application.Current.TryFindResource("DayBellMuted") as Brush ?? Brushes.Gray;
+        Background = Application.Current.TryFindResource("DayBellSurface") as Brush ?? Brushes.White;
 
         var root = new DockPanel { Margin = new Thickness(22) };
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
@@ -29,14 +31,14 @@ public sealed class AudioStreamSelectionWindow : Window
             Text = "Выберите дорожки для распознавания",
             FontSize = 19,
             FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Color.FromRgb(35, 38, 50))
+            Foreground = textBrush
         });
         heading.Children.Add(new TextBlock
         {
             Text = "Можно выбрать одну дорожку или объединить несколько. Исходный файл не изменяется.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0),
-            Foreground = new SolidColorBrush(Color.FromRgb(105, 108, 120))
+            Foreground = mutedBrush
         });
         DockPanel.SetDock(heading, Dock.Top);
         root.Children.Add(heading);
@@ -80,8 +82,8 @@ public sealed class AudioStreamSelectionWindow : Window
                 {
                     Children =
                     {
-                        new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(40, 43, 55)) },
-                        new TextBlock { Text = metadata, FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(112, 115, 126)), Margin = new Thickness(0, 3, 0, 0) }
+                        new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Foreground = textBrush },
+                        new TextBlock { Text = metadata, FontSize = 11, Foreground = mutedBrush, Margin = new Thickness(0, 3, 0, 0) }
                     }
                 },
                 Margin = new Thickness(2, 8, 2, 8),
