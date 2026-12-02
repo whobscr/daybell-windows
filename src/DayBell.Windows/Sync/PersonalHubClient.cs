@@ -167,6 +167,19 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubTranscriptSegmentDto[]> GetTranscriptSegmentsAsync(Guid transcriptId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubTranscriptSegmentDto[]>($"/v1/media/transcripts/{transcriptId}/segments", cancellationToken);
 
+    public Task<PersonalHubTranscriptSpeakerDto[]> GetTranscriptSpeakersAsync(Guid transcriptId, CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubTranscriptSpeakerDto[]>($"/v1/media/transcripts/{transcriptId}/speakers", cancellationToken);
+
+    public Task<PersonalHubSpeakerProfileDto[]> GetSpeakerProfilesAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubSpeakerProfileDto[]>("/v1/media/speaker-profiles", cancellationToken);
+
+    public Task<JsonElement> AssignTranscriptSpeakerAsync(
+        Guid transcriptId, Guid speakerId, string? name = null, Guid? profileId = null,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Put,
+            $"/v1/media/transcripts/{transcriptId}/speakers/{speakerId}/identity",
+            new { name, profile_id = profileId }, cancellationToken);
+
     public Task<PersonalHubIntelligenceDto[]> GetMeetingIntelligenceAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubIntelligenceDto[]>($"/v1/media/meetings/{occurrenceId}/intelligence", cancellationToken);
 
@@ -440,13 +453,27 @@ public sealed record PersonalHubMediaJobDto(
     Guid Id, string Status, int Progress,
     [property: JsonPropertyName("error_message")] string? ErrorMessage);
 
+public sealed record PersonalHubTranscriptSpeakerDto(
+    Guid Id,
+    [property: JsonPropertyName("speaker_key")] string SpeakerKey,
+    [property: JsonPropertyName("display_name")] string DisplayName,
+    [property: JsonPropertyName("profile_id")] Guid? ProfileId,
+    [property: JsonPropertyName("turn_count")] int TurnCount);
+
+public sealed record PersonalHubSpeakerProfileDto(
+    Guid Id, string Name,
+    [property: JsonPropertyName("sample_count")] int SampleCount);
+
 public sealed record PersonalHubTranscriptSegmentDto(
     int Sequence,
     [property: JsonPropertyName("start_seconds")] double StartSeconds,
     [property: JsonPropertyName("end_seconds")] double EndSeconds,
-    string Text)
+    string Text,
+    [property: JsonPropertyName("speaker_id")] Guid? SpeakerId,
+    [property: JsonPropertyName("speaker_name")] string? SpeakerName)
 {
-    public string DisplayText => $"[{(int)StartSeconds / 60:00}:{(int)StartSeconds % 60:00}] {Text}";
+    public string DisplayText => $"[{(int)StartSeconds / 60:00}:{(int)StartSeconds % 60:00}] " +
+        (string.IsNullOrWhiteSpace(SpeakerName) ? "" : $"[{SpeakerName}] ") + Text;
 }
 
 public sealed record PersonalHubConversationDto(
