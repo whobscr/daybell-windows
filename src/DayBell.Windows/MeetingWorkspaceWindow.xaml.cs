@@ -19,14 +19,11 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private const int NotesPageSize = 10;
-    private const int TranscriptPageSize = 30;
     private readonly ObservableCollection<WorkspaceNoteItem> _notes = [];
     private readonly List<WorkspaceNoteItem> _allNotes = [];
     private readonly ObservableCollection<PersonalHubTranscriptSegmentDto> _transcriptSegments = [];
     private readonly List<PersonalHubTranscriptSegmentDto> _allTranscriptSegments = [];
     private int _notesPage = 1;
-    private int _transcriptPage = 1;
-    private bool _updatingTranscriptList;
     private PersonalHubClient? _client;
     private PersonalHubNoteDto? _selected;
     private string? _shortenedTranscript;
@@ -51,7 +48,12 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         MeetingDetails.Text = $"{meeting.MeetingAt.ToLocalTime():dddd, d MMMM yyyy · HH:mm}" +
             (meetingTypeName is null ? "" : $" · {meetingTypeName}");
         MeetingDescription.Text = meeting.Description;
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            UpdateTranscriptCardHeight();
+            await LoadAsync();
+        };
+        SizeChanged += (_, _) => UpdateTranscriptCardHeight();
         Unloaded += (_, _) => { _client?.Dispose(); _client = null; };
     }
 
@@ -277,9 +279,10 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 ? Array.Empty<PersonalHubTranscriptSegmentDto>()
                 : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
             _allTranscriptSegments.Clear();
-            _allTranscriptSegments.AddRange(segments);
-            _transcriptPage = 1;
-            RefreshTranscriptPage();
+            _allTranscriptSegments.AddRange(segments.OrderBy(x => x.Sequence));
+            _transcriptSegments.Clear();
+            foreach (var segment in _allTranscriptSegments)
+                _transcriptSegments.Add(segment);
             TranscriptSegmentsList.SelectedItem = null;
             TranscriptSegmentsList.Visibility = Visibility.Visible;
             ShortTranscriptText.Text = _shortenedTranscript ?? "";
@@ -323,33 +326,10 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
 
 
-    private void RefreshTranscriptPage()
+    private void UpdateTranscriptCardHeight()
     {
-        var pageCount = Math.Max(1, (int)Math.Ceiling(_allTranscriptSegments.Count / (double)TranscriptPageSize));
-        _transcriptPage = Math.Clamp(_transcriptPage, 1, pageCount);
-        _updatingTranscriptList = true;
-        _transcriptSegments.Clear();
-        foreach (var segment in _allTranscriptSegments
-                     .Skip((_transcriptPage - 1) * TranscriptPageSize)
-                     .Take(TranscriptPageSize))
-            _transcriptSegments.Add(segment);
-        TranscriptPageText.Text = $"{_transcriptPage} / {pageCount}";
-        PreviousTranscriptPageButton.IsEnabled = _transcriptPage > 1;
-        NextTranscriptPageButton.IsEnabled = _transcriptPage < pageCount;
-        _updatingTranscriptList = false;
-    }
-
-    private void PreviousTranscriptPage_Click(object sender, RoutedEventArgs e)
-    {
-        if (_transcriptPage <= 1) return;
-        _transcriptPage--;
-        RefreshTranscriptPage();
-    }
-
-    private void NextTranscriptPage_Click(object sender, RoutedEventArgs e)
-    {
-        _transcriptPage++;
-        RefreshTranscriptPage();
+        if (TranscriptCard is null || ActualHeight <= 0) return;
+        TranscriptCard.Height = Math.Max(240, ActualHeight * 0.75);
     }
 
     private void ShowAiSummary_Changed(object sender, RoutedEventArgs e)
@@ -398,12 +378,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 button.Click += (_, _) =>
                 {
                     FullTranscript_Click(this, new RoutedEventArgs());
-                    var segmentIndex = _allTranscriptSegments.FindIndex(x => x.Sequence == sequence);
-                    if (segmentIndex >= 0)
-                    {
-                        _transcriptPage = segmentIndex / TranscriptPageSize + 1;
-                        RefreshTranscriptPage();
-                    }
                     TranscriptSegmentsList.SelectedItem = segment;
                     TranscriptSegmentsList.ScrollIntoView(segment);
                     TranscriptSegmentsList.Focus();
@@ -415,7 +389,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
     private void TranscriptSegmentsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updatingTranscriptList && TranscriptSegmentsList.SelectedItem is PersonalHubTranscriptSegmentDto segment)
+        if (TranscriptSegmentsList.SelectedItem is PersonalHubTranscriptSegmentDto segment)
             MediaStatusText.Text = $"Фрагмент {segment.Sequence + 1} · {segment.StartSeconds:0.0}–{segment.EndSeconds:0.0} сек.";
     }
 
