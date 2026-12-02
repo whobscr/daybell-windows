@@ -1,4 +1,5 @@
 using DayBell.Windows.Runtime;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace DayBell.Core.Tests;
@@ -22,6 +23,7 @@ public sealed class LocalAudioJobStoreTests
         }
         finally
         {
+            ClearDatabasePool(directory);
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
     }
