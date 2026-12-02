@@ -21,14 +21,14 @@
              Padding="3,5" MinWidth="58" Margin="0,0,2,0" Click="YearButton_Click"/>
      <TextBox x:Name="YearInput" Width="76" FontSize="18" Padding="4,3" Margin="0,0,4,0"
               Visibility="Collapsed" VerticalContentAlignment="Center"
-              KeyDown="YearInput_KeyDown" LostFocus="YearInput_LostFocus"/>
+              KeyDown="YearInput_KeyDown" LostFocus="YearInput_LostFocus" Tag="Год"/>
      <Button x:Name="MonthButton" Content="декабрь" FontSize="19" FontWeight="SemiBold"
              Foreground="{DynamicResource DayBellText}" Background="Transparent" BorderThickness="0"
              Padding="3,5" Click="MonthButton_Click"/>
      <ComboBox x:Name="MonthSelector" Width="142" FontSize="14" Padding="4,3"
                Visibility="Collapsed" VerticalContentAlignment="Center"
                SelectionChanged="MonthSelector_SelectionChanged"
-               DropDownClosed="MonthSelector_DropDownClosed"/>
+               DropDownClosed="MonthSelector_DropDownClosed" Tag="Выберите месяц"/>
     </StackPanel>
     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Content="Сегодня" Padding="10,6" Margin="0,0,8,0" Click="Today_Click"/>
@@ -53,7 +53,7 @@
     <TextBox x:Name="DateInputBox" Width="116" Height="36" FontSize="13" Padding="8,4"
              VerticalContentAlignment="Center"
              ToolTip="Введите дату в формате дд.мм.гггг и нажмите Enter"
-             KeyDown="DateInputBox_KeyDown"/>
+             KeyDown="DateInputBox_KeyDown" Tag="Дата встречи"/>
    </StackPanel>
   </Grid>
   <Grid Grid.Row="2">

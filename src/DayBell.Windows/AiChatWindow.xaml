@@ -154,7 +154,7 @@
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBox x:Name="MessageInput" MinHeight="44" MaxHeight="130" AcceptsReturn="True" TextWrapping="Wrap"
                        VerticalScrollBarVisibility="Auto" Padding="10" VerticalContentAlignment="Center"
-                       KeyDown="MessageInput_KeyDown"/>
+                       KeyDown="MessageInput_KeyDown" Tag="Введите сообщение для AI-ассистента…"/>
               <Button Grid.Column="1" Content="Отправить" Click="Send_Click" Margin="10,0,0,0" Padding="16,8" VerticalAlignment="Bottom"/>
             </Grid>
           </Grid>

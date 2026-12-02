@@ -17,9 +17,9 @@
             <Button Content="＋ Новая заметка" HorizontalAlignment="Left" Padding="12,7" Click="NewNote_Click"/>
             <TextBlock Text="Поиск" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="2,10,0,0"/>
             <TextBox x:Name="SearchBox" Margin="0,4,0,0" Padding="9,7"
-                     ToolTip="Поиск по названию и содержимому" TextChanged="SearchBox_TextChanged"/>
+                     ToolTip="Поиск по названию и содержимому" TextChanged="SearchBox_TextChanged" Tag="Поиск по названию и тексту заметок"/>
             <ComboBox x:Name="SearchScopeBox" Margin="0,7,0,0" Padding="7,5"
-                      SelectedIndex="0" SelectionChanged="SearchScope_SelectionChanged">
+                      SelectedIndex="0" SelectionChanged="SearchScope_SelectionChanged" Tag="Где искать заметки">
               <ComboBoxItem Content="Все заметки"/>
               <ComboBoxItem Content="Только заметки встреч"/>
               <ComboBoxItem Content="Только без встречи"/>
@@ -56,9 +56,9 @@
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
           <TextBlock x:Name="EditorHeading" Text="Выберите заметку" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
-          <TextBox x:Name="NoteTitleBox" Grid.Row="1" Margin="0,12,0,10" Padding="9" FontSize="14" IsEnabled="False" TextChanged="Editor_TextChanged"/>
+          <TextBox x:Name="NoteTitleBox" Grid.Row="1" Margin="0,12,0,10" Padding="9" FontSize="14" IsEnabled="False" TextChanged="Editor_TextChanged" Tag="Название заметки"/>
           <WrapPanel x:Name="MeetingLinksPanel" Grid.Row="2" Margin="0,0,0,10"/>
-          <TextBox x:Name="NoteContentBox" Grid.Row="3" Padding="12" FontSize="13" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" IsEnabled="False" TextChanged="Editor_TextChanged"/>
+          <TextBox x:Name="NoteContentBox" Grid.Row="3" Padding="12" FontSize="13" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" IsEnabled="False" TextChanged="Editor_TextChanged" Tag="Текст заметки"/>
           <DockPanel Grid.Row="4" Margin="0,12,0,0">
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource DayBellMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

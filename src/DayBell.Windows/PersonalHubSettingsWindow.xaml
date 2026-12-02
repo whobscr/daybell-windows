@@ -1,6 +1,7 @@
 <UserControl x:Class="DayBell.Windows.PersonalHubSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:DayBell.Windows"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes" Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Grid Margin="20">
@@ -30,7 +31,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="52" /></Grid.ColumnDefinitions>
                 <ComboBox x:Name="AlarmSoundBox" DisplayMemberPath="FileName"
                           MinWidth="180" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          SelectionChanged="AlarmSound_SelectionChanged" VerticalContentAlignment="Center" />
+                          SelectionChanged="AlarmSound_SelectionChanged" VerticalContentAlignment="Center"  Tag="Выберите звук сигнала"/>
                 <Button Grid.Column="1" Width="44" MinWidth="44" Height="36" Margin="8,0,0,0"
                         ToolTip="Прослушать выбранный звук" Click="PreviewAlarmSound_Click"
                         AutomationProperties.Name="Прослушать выбранный звук">
@@ -51,7 +52,7 @@
                 <TextBlock Text="Сервер" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                 <TextBlock Text="Укажите адрес PersonalHub, к которому будет подключён этот компьютер." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,10" />
                 <TextBlock Text="Адрес сервера" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,0,0,5" />
-                <TextBox x:Name="BaseUrlBox" />
+                <TextBox x:Name="BaseUrlBox"  Tag="Адрес PersonalHub"/>
               </StackPanel>
             </Border>
             <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
@@ -59,7 +60,7 @@
                 <TextBlock Text="Токен Personal Hub" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                 <TextBlock Text="Создайте токен в Personal Hub → Приложения → Токены DayBell и вставьте его сюда. Токен не привязан к типу устройства и не требует обновления." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,10" />
                 <TextBlock Text="Долгоживущий токен" FontSize="12" FontWeight="SemiBold" Margin="0,10,0,5" />
-                <PasswordBox x:Name="TokenBox" />
+                <PasswordBox x:Name="TokenBox" Tag="Токен доступа PersonalHub" local:PasswordBoxPlaceholder.Placeholder="Токен доступа PersonalHub" />
                 <Button Content="Сохранить и проверить" HorizontalAlignment="Right" Margin="0,10,0,0" Click="Save_Click" />
               </StackPanel>
             </Border>
@@ -86,7 +87,7 @@
               <TextBlock Text="Тема" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,0,0,5" />
               <ComboBox x:Name="AppearanceModeBox" SelectionChanged="AppearanceMode_SelectionChanged"
                         Width="540" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
-                        MinWidth="540" Height="40" FontSize="13">
+                        MinWidth="540" Height="40" FontSize="13" Tag="Выберите режим оформления">
                 <ComboBoxItem Content="Светлая" Tag="Light" Foreground="{DynamicResource DayBellText}" Padding="10,7" FontSize="13" />
                 <ComboBoxItem Content="Тёмная" Tag="Dark" Foreground="{DynamicResource DayBellText}" Padding="10,7" FontSize="13" />
               </ComboBox>
@@ -105,7 +106,7 @@
                 <TextBlock Text="OAuth client secrets JSON" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,5" />
                 <DockPanel LastChildFill="True">
                   <Button DockPanel.Dock="Right" Content="Обзор…" Margin="8,0,0,0" Click="BrowseGoogleClientSecrets_Click" />
-                  <TextBox x:Name="GoogleClientSecretsPathBox" />
+                  <TextBox x:Name="GoogleClientSecretsPathBox"  Tag="Путь к файлу Google credentials"/>
                 </DockPanel>
                 <WrapPanel HorizontalAlignment="Right" Margin="0,10,0,0">
                   <Button Content="Подключить и проверить" Margin="0,0,8,8" Click="ConnectGoogleCalendar_Click" />
@@ -114,7 +115,7 @@
                 <TextBlock Text="Календарь для DayBell" FontWeight="SemiBold" FontSize="12" Margin="0,8,0,5" />
                 <ComboBox x:Name="GoogleCalendarBox" DisplayMemberPath="DisplayName"
                           Width="540" MinWidth="540" HorizontalAlignment="Left"
-                          HorizontalContentAlignment="Stretch" SelectionChanged="GoogleCalendar_SelectionChanged" />
+                          HorizontalContentAlignment="Stretch" SelectionChanged="GoogleCalendar_SelectionChanged"  Tag="Выберите календарь Google"/>
                 <CheckBox x:Name="GoogleCalendarProjectionEnabledCheckBox"
                           Content="Автоматически проецировать подтверждённые события DayBell"
                           Margin="0,12,0,0" IsEnabled="True"

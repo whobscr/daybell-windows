@@ -1,6 +1,7 @@
 <Application x:Class="DayBell.Windows.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:DayBell.Windows">
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -153,11 +154,22 @@
               <Border x:Name="FieldChrome" Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
-                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
-                              VerticalAlignment="Center" />
+                <Grid>
+                  <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                  <TextBlock x:Name="PlaceholderText" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}"
+                             VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}" Opacity="0.62"
+                             IsHitTestVisible="False" Visibility="Collapsed"/>
+                </Grid>
               </Border>
-              <ControlTemplate.Triggers>
+              <ControlTemplate.Triggers><MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" Value="" />
+                    <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="False" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="PlaceholderText" Property="Visibility" Value="Collapsed"/>
                   <Setter TargetName="FieldChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
                   <Setter TargetName="FieldChrome" Property="BorderThickness" Value="1.5" />
                 </Trigger>
@@ -186,11 +198,23 @@
               <Border x:Name="FieldChrome" Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
-                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
-                              VerticalAlignment="Center" />
+                <Grid>
+                  <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                             Foreground="{DynamicResource DayBellMuted}" Opacity="0.62" IsHitTestVisible="False"
+                             Visibility="Collapsed" x:Name="PasswordPlaceholder"/>
+                </Grid>
               </Border>
               <ControlTemplate.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Path=(local:PasswordBoxPlaceholder.HasPassword), RelativeSource={RelativeSource TemplatedParent}}" Value="False"/>
+                    <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="False"/>
+                  </MultiDataTrigger.Conditions>
+                  <Setter TargetName="PasswordPlaceholder" Property="Visibility" Value="Visible"/>
+                </MultiDataTrigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="PasswordPlaceholder" Property="Visibility" Value="Collapsed"/>
                   <Setter TargetName="FieldChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
                   <Setter TargetName="FieldChrome" Property="BorderThickness" Value="1.5" />
                 </Trigger>
@@ -297,6 +321,9 @@
                                       ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                       ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                       RecognizesAccessKey="True" />
+                    <TextBlock Grid.Column="0" Text="{TemplateBinding Tag}" Margin="10,0,4,0"
+                               VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}"
+                               Opacity="0.62" IsHitTestVisible="False" x:Name="ComboPlaceholder" Visibility="Collapsed"/>
                     <ToggleButton Grid.Column="1"
                                   Background="Transparent"
                                   BorderThickness="0"
@@ -345,6 +372,9 @@
                 </Popup>
               </Grid>
               <ControlTemplate.Triggers>
+                <Trigger Property="SelectedIndex" Value="-1">
+                  <Setter TargetName="ComboPlaceholder" Property="Visibility" Value="Visible"/>
+                </Trigger>
                 <Trigger Property="IsMouseOver" Value="True">
                   <Setter TargetName="ComboChrome" Property="BorderBrush" Value="{DynamicResource DayBellHoverBorder}" />
                   <Setter TargetName="ComboChrome" Property="Background" Value="{DynamicResource DayBellHoverBackground}" />
