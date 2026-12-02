@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
-  <Grid Margin="24">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ScrollViewer x:Name="MeetingPageScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24">
     <Grid Margin="0,0,0,18">
       <StackPanel>
         <TextBlock Text="MEETING WORKSPACE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}"/>
@@ -14,8 +14,8 @@
       </StackPanel>
       <Button Content="Назад" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="12,7" Click="Close_Click"/>
     </Grid>
-    <Grid Grid.Row="1">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Height="390" Margin="0,0,0,12">
+      <Grid.RowDefinitions><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
       <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16">
         <DockPanel>
@@ -24,8 +24,14 @@
             <TextBlock Text="Материалы, связанные с этой встречей" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,12"/>
             <Button Content="＋ Новая заметка" HorizontalAlignment="Left" Padding="12,7" Click="NewNote_Click"/>
           </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+            <Button x:Name="PreviousNotesPageButton" Content="‹" Padding="8,4" Click="PreviousNotesPage_Click"/>
+            <TextBlock x:Name="NotesPageText" VerticalAlignment="Center" Margin="8,0" FontSize="10" Foreground="{DynamicResource DayBellMuted}"/>
+            <Button x:Name="NextNotesPageButton" Content="›" Padding="8,4" Click="NextNotesPage_Click"/>
+          </StackPanel>
           <ListBox x:Name="NotesList" Margin="0,14,0,0" BorderThickness="0" Background="Transparent"
-                   SelectionChanged="NotesList_SelectionChanged" DisplayMemberPath="DisplayTitle">
+                   SelectionChanged="NotesList_SelectionChanged" DisplayMemberPath="DisplayTitle"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True">
             <ListBox.ItemContainerStyle>
               <Style TargetType="{x:Type ListBoxItem}">
                 <Setter Property="Foreground" Value="{DynamicResource DayBellText}"/>
@@ -50,9 +56,12 @@
           </DockPanel>
         </Grid>
       </Border>
-      <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" Background="{DynamicResource DayBellCard}"
-              BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16">
-        <StackPanel>
+    </Grid>
+    <Border x:Name="TranscriptCard" Height="560" Background="{DynamicResource DayBellCard}"
+            BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16"
+            Margin="0,0,0,24">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
             <DockPanel>
               <TextBlock Text="Транскрипции и AI-анализ" FontSize="18" FontWeight="SemiBold"
                          Foreground="{DynamicResource DayBellText}" />
@@ -104,7 +113,8 @@
             <TextBlock Text="AI-результат" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
             <TextBlock x:Name="AnalysisText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,4,0,0"/>
           </StackPanel>
-      </Border>
-    </Grid>
-  </Grid>
+      </ScrollViewer>
+    </Border>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>
