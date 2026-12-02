@@ -35,7 +35,7 @@ DayBell never points model cleanup at a shared Hugging Face cache.
 
 The signed, pip-capable private CPython bootstrap is installed under `runtime/python311`. The pinned ML stack is installed into a separate DayBell-owned virtual environment at `runtime/ml-env`; it does not modify PATH or system Python.
 
-The pinned stack includes PyTorch 2.8.0 + CUDA 12.6, torchaudio 2.8.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, torchcodec 0.7.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. Direct dependencies are pinned in `runtime/requirements-ml.txt`; PyTorch wheels are installed from the official CUDA 12.6 index. Installation runs `pip check` and import/version smoke checks before reporting success.
+The pinned stack includes PyTorch 2.11.0 + CUDA 12.6, torchaudio 2.11.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, torchcodec 0.17.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. Direct dependencies are pinned in `runtime/requirements-ml.txt`; PyTorch wheels are installed from the official CUDA 12.6 index. Installation runs `pip check` and import/version smoke checks before reporting success.
 
 CUDA-enabled PyTorch is used for diarization/embedding components when the NVIDIA driver supports it. The streaming T-one model remains CPU-only. faster-whisper currently remains CPU-configured until the CTranslate2/cuDNN runtime combination is separately validated. A 4 GB GPU does not imply that all models can be resident together; sequential model loading and VRAM arbitration remain pending.
 
