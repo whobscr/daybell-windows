@@ -143,7 +143,7 @@ internal static class ScrollChainingBehavior
 
         // No exit from the control is required: any actual pointer movement
         // after the boundary lock unlocks the outer scroll chain.
-        state.BoundaryGate.TryUnlock(point);
+        state.BoundaryGate.TryUnlock(point.X, point.Y);
 
         if (state.BoundaryGate.IsBypassing &&
             state.BoundaryGate.Boundary is ScrollViewer boundaryViewer &&
@@ -219,7 +219,8 @@ internal static class ScrollChainingBehavior
         Window window,
         WindowState state)
     {
-        state.BoundaryGate.Lock(viewer, direction, e.GetPosition(window));
+        var point = e.GetPosition(window);
+        state.BoundaryGate.Lock(viewer, direction, point.X, point.Y);
         state.ResetWheelRemainder();
     }
 
@@ -303,22 +304,24 @@ internal sealed class ScrollBoundaryGate
 {
     public object? Boundary { get; private set; }
     public int LockedDirection { get; private set; }
-    public Point LockPoint { get; private set; }
+    public double LockX { get; private set; }
+    public double LockY { get; private set; }
     public bool IsLocked { get; private set; }
     public bool IsBypassing { get; private set; }
 
-    public void Lock(object boundary, int direction, Point point)
+    public void Lock(object boundary, int direction, double x, double y)
     {
         Boundary = boundary;
         LockedDirection = direction;
-        LockPoint = point;
+        LockX = x;
+        LockY = y;
         IsLocked = true;
         IsBypassing = false;
     }
 
-    public bool TryUnlock(Point currentPoint)
+    public bool TryUnlock(double x, double y)
     {
-        if (!IsLocked || currentPoint == LockPoint)
+        if (!IsLocked || (x == LockX && y == LockY))
             return false;
 
         IsLocked = false;
@@ -346,7 +349,8 @@ internal sealed class ScrollBoundaryGate
     {
         Boundary = null;
         LockedDirection = 0;
-        LockPoint = default;
+        LockX = 0;
+        LockY = 0;
         IsLocked = false;
         IsBypassing = false;
     }
