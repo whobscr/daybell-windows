@@ -132,7 +132,7 @@
                             <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="#FF000000" Offset="1"/></LinearGradientBrush></Border.Background></Border>
                             <Ellipse x:Name="AccentColorSelector" Width="12" Height="12" Stroke="White" StrokeThickness="2" Fill="Transparent" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"/></Grid>
                         </Border>
-                        <Slider x:Name="AccentHueSlider" Minimum="0" Maximum="360" Value="230" Margin="0,8,0,0" ValueChanged="AccentHueSlider_ValueChanged" Height="22">
+                        <Slider x:Name="AccentHueSlider" Minimum="0" Maximum="360" Value="230" Margin="0,8,0,0" ValueChanged="AccentHueSlider_ValueChanged" PreviewMouseLeftButtonUp="AccentHueSlider_MouseUp" KeyUp="AccentHueSlider_KeyUp" Height="22">
                           <Slider.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                             <GradientStop Color="#FFFF0000" Offset="0"/><GradientStop Color="#FFFFFF00" Offset="0.17"/><GradientStop Color="#FF00FF00" Offset="0.33"/><GradientStop Color="#FF00FFFF" Offset="0.5"/><GradientStop Color="#FF0000FF" Offset="0.67"/><GradientStop Color="#FFFF00FF" Offset="0.83"/><GradientStop Color="#FFFF0000" Offset="1"/>
                           </LinearGradientBrush></Slider.Background>

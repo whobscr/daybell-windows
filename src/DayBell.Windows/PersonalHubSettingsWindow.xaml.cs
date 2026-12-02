@@ -251,6 +251,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         if(!AccentColorPopup.IsOpen){SetAccentColor(ThemeManager.LoadAccent(),true);AccentColorPopup.IsOpen=true;}
         else AccentColorPopup.IsOpen=false;
     }
+    private void AccentHueSlider_MouseUp(object sender,MouseButtonEventArgs e)=>PersistAccentColor();
+    private void AccentHueSlider_KeyUp(object sender,KeyEventArgs e)=>PersistAccentColor();
     private void AccentHueSlider_ValueChanged(object sender,RoutedPropertyChangedEventArgs<double> e)
     {
         if(_updatingAccentColor||!IsLoaded)return;
