@@ -15,6 +15,7 @@ on:
       - "feature/live-transcript-meeting-save"
       - "feature/live-speaker-labeling"
       - "feature/live-speaker-transcript-attribution"
+      - "fix/transcript-load-independent-of-speaker-profiles"
     paths:
       - "src/**"
       - "tests/**"
