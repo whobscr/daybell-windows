@@ -51,7 +51,7 @@ The tray menu exposes the Живая транскрибация command. The win
 - WASAPI captures the default communications microphone and/or the default Windows render endpoint in loopback mode. System loopback captures all audio played through that output device; it cannot isolate a particular application.
 - Each selected source is converted to mono float32 at 16 kHz. When both are enabled, frames are mixed locally and sent to a persistent Python sidecar session as bounded 100 ms chunks.
 - The sidecar owns one sherpa-onnx T-one CTC streaming recognizer per live session. It emits provisional text while an utterance is active and finalizes/reset the stream at detected endpoints. Stopping flushes the recognizer tail.
-- The UI supports start, pause/resume, stop, automatic scrolling and copy. Pause stops WASAPI capture but retains the recognizer state; stop closes the recognizer session.
+- The UI supports start, pause/resume, stop, automatic scrolling, elapsed timestamps on finalized utterances and copy. Pause stops WASAPI capture but retains the recognizer state; stop closes the recognizer session.
 - Live ASR currently runs with sherpa-onnx CPU provider. It does not invoke pyannote/ECAPA, does not identify speakers, does not upload audio or transcript to PersonalHub, and does not persist the live transcript. The user can copy the text from the window. Meeting attachment, speaker diarization and durable transcript storage are separate follow-up work.
 - The live session uses a long-lived JSON-lines connection over redirected standard input/output; ordinary one-shot worker operations remain unchanged. The worker protocol version remains 1, and the runtime implementation version is 0.8.0.
 
