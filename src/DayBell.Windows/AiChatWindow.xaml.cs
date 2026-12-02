@@ -14,8 +14,11 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "DayBell", "personalhub.credentials"));
+    private const int ConversationPageSize = 8;
     private readonly ObservableCollection<PersonalHubConversationDto> _conversations = [];
+    private readonly List<PersonalHubConversationDto> _allConversations = [];
     private readonly ObservableCollection<ChatBubble> _messages = [];
+    private int _conversationPage = 1;
     private PersonalHubClient? _client;
     private Guid? _selectedConversationId;
     private CancellationTokenSource? _generationCancellation;
@@ -78,15 +81,50 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         {
             var selected = _selectedConversationId;
             var rows = await _client.GetAiConversationsAsync();
-            _conversations.Clear();
-            foreach (var row in rows) _conversations.Add(row);
-            var index = selected is null ? -1 : _conversations.ToList().FindIndex(x => x.Id == selected);
-            if (index < 0 && _conversations.Count > 0) index = 0;
-            ConversationsList.SelectedIndex = index;
+            _allConversations.Clear();
+            _allConversations.AddRange(rows);
+            var index = selected is null ? -1 : _allConversations.FindIndex(x => x.Id == selected);
+            if (index < 0 && _allConversations.Count > 0) index = 0;
+            _conversationPage = index < 0 ? 1 : index / ConversationPageSize + 1;
+            RefreshConversationPage();
+            if (index >= 0)
+                ConversationsList.SelectedItem = _conversations[index % ConversationPageSize];
         }
         finally { _loadingConversations = false; }
         if (ConversationsList.SelectedItem is PersonalHubConversationDto conversation)
             await SelectConversationAsync(conversation);
+    }
+
+    private void RefreshConversationPage()
+    {
+        var pageCount = Math.Max(1, (int)Math.Ceiling(_allConversations.Count / (double)ConversationPageSize));
+        _conversationPage = Math.Clamp(_conversationPage, 1, pageCount);
+        _loadingConversations = true;
+        _conversations.Clear();
+        foreach (var conversation in _allConversations
+                     .Skip((_conversationPage - 1) * ConversationPageSize)
+                     .Take(ConversationPageSize))
+            _conversations.Add(conversation);
+        ConversationsList.SelectedItem = _conversations.FirstOrDefault(x => x.Id == _selectedConversationId);
+        ConversationPageText.Text = $"{_conversationPage} / {pageCount}";
+        PreviousConversationPageButton.IsEnabled = _conversationPage > 1;
+        NextConversationPageButton.IsEnabled = _conversationPage < pageCount;
+        _loadingConversations = false;
+    }
+
+    private void PreviousConversationPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_conversationPage <= 1) return;
+        _conversationPage--;
+        RefreshConversationPage();
+    }
+
+    private void NextConversationPage_Click(object sender, RoutedEventArgs e)
+    {
+        var pageCount = Math.Max(1, (int)Math.Ceiling(_allConversations.Count / (double)ConversationPageSize));
+        if (_conversationPage >= pageCount) return;
+        _conversationPage++;
+        RefreshConversationPage();
     }
 
     private async Task CreateConversationAsync()
@@ -95,7 +133,9 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         try
         {
             var created = await _client.CreateAiConversationAsync();
-            _conversations.Insert(0, created);
+            _allConversations.Insert(0, created);
+            _conversationPage = 1;
+            RefreshConversationPage();
             _loadingConversations = true;
             ConversationsList.SelectedItem = created;
             _loadingConversations = false;
