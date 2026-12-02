@@ -166,9 +166,12 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 var mic = _captureMicrophone ? TakeResampledFrame(_microphoneBuffer, _microphoneClock) : null;
                 var system = _captureSystemAudio ? TakeResampledFrame(_systemBuffer, _systemClock) : null;
                 var frame = new float[FrameSamples];
-                var sources = (_captureMicrophone ? 1 : 0) + (_captureSystemAudio ? 1 : 0);
                 for (var i = 0; i < FrameSamples; i++)
-                    frame[i] = Math.Clamp(((mic?[i] ?? 0f) + (system?[i] ?? 0f)) / sources, -1f, 1f);
+                {
+                    var activeSources = (mic is null ? 0 : 1) + (system is null ? 0 : 1);
+                    var sum = (mic?[i] ?? 0f) + (system?[i] ?? 0f);
+                    frame[i] = activeSources == 0 ? 0f : Math.Clamp(sum / activeSources, -1f, 1f);
+                }
                 await _frames.Writer.WriteAsync(frame, cancellationToken);
                 await Task.Delay(100, cancellationToken);
             }
@@ -177,12 +180,13 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
         catch (Exception exception) { CaptureError?.Invoke(exception); }
     }
 
-    private static float[] TakeResampledFrame(List<float> buffer, AudioClockDriftCorrector clock)
+    private static float[]? TakeResampledFrame(List<float> buffer, AudioClockDriftCorrector clock)
     {
+        if (buffer.Count == 0) return null;
         var inputCount = clock.GetInputSampleCount(FrameSamples, buffer.Count, TargetBufferSamples);
         var output = new float[FrameSamples];
         var available = Math.Min(inputCount, buffer.Count);
-        if (available == 0) return output;
+        if (available == 0) return null;
         var step = inputCount / (double)FrameSamples;
         for (var i = 0; i < FrameSamples; i++)
         {
