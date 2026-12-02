@@ -147,7 +147,7 @@ Live diarization may lag behind live ASR. Speaker labels are provisional until r
 
 ## 11. Implementation status
 
-Implemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1 health handshake, worker packaging into app output, and a settings health-check surface. The worker currently uses only the Python standard library and does not probe CUDA yet; it does not load models or process audio. The private Python interpreter bootstrap and ML/model lifecycle remain pending.
+Implemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1 health handshake, worker packaging into app output, and a settings health-check surface. The worker currently uses only the Python standard library and does not probe CUDA yet; it does not load models or process audio. Windows also has a SQLite job index with idempotent enqueue and startup recovery of interrupted jobs. Pipeline stage execution and artifact checkpoints are not yet connected. The private Python interpreter bootstrap and ML/model lifecycle remain pending.
 
 ## 12. Suggested implementation order
 
