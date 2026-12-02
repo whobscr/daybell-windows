@@ -232,7 +232,10 @@ public sealed class LiveTranscriptionWindow : Window
     {
         var capture = _capture;
         _capture = null;
-        _captureCancellation?.Cancel();
+        // Complete the capture channel first and let every already-written audio frame
+        // receive its matching sidecar response before sending live.stop. Cancelling an
+        // in-flight JSON-lines request could leave an unread response and desynchronize
+        // the request/response stream.
         if (capture is not null) await capture.DisposeAsync();
         if (_captureTask is not null)
         {
@@ -241,6 +244,7 @@ public sealed class LiveTranscriptionWindow : Window
             catch (Exception exception) { _status.Text = $"Ошибка обработки аудиопотока: {exception.Message}"; }
         }
         _captureTask = null;
+        _captureCancellation?.Cancel();
         _captureCancellation?.Dispose();
         _captureCancellation = null;
     }
