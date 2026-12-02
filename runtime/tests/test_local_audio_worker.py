@@ -34,6 +34,25 @@ class LocalAudioWorkerTests(unittest.TestCase):
                                     "method": "models.remove", "params": {"model_id": "../outside"}})
         self.assertIn("error", response)
 
+    def test_ml_environment_path_is_confined_to_daybell_runtime(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(
+            os.environ, {"LOCALAPPDATA": temporary}
+        ):
+            target = worker.safe_ml_environment_path()
+            self.assertEqual(target.parent, (Path(temporary) / "DayBell" / "runtime").resolve())
+            self.assertEqual(target.name, "ml-env")
+
+    def test_ml_requirements_are_pinned(self):
+        requirements = Path(worker.__file__).with_name("requirements-ml.txt")
+        self.assertTrue(requirements.is_file())
+        lines = [line.strip() for line in requirements.read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.startswith("#")]
+        self.assertTrue(lines)
+        self.assertTrue(all("==" in line for line in lines))
+        self.assertIn("pyannote-audio==4.1.1", lines)
+        self.assertIn("speechbrain==1.1.2", lines)
+        self.assertIn("sherpa-onnx==2.0.3", lines)
+
     def test_archive_extraction_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive_path = Path(temporary) / "bad.tar"

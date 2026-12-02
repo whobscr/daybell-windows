@@ -8,7 +8,7 @@ never runs inside the WPF process.
 
 - Worker entry point: `runtime/local_audio_worker.py`
 - Private interpreter (bootstrap is a pending step):
-  `%LOCALAPPDATA%\DayBell\runtime\python.exe`
+  `%LOCALAPPDATA%\DayBell\runtime\python311\python.exe`
 - DayBell-owned model weights:
   `%LOCALAPPDATA%\DayBell\models`
 - Isolated Hugging Face cache:
@@ -33,8 +33,13 @@ expanded archive sizes, rejects traversal paths, links and device entries, verif
 required model files, and stages installation below the DayBell model directory.
 DayBell never points model cleanup at a shared Hugging Face cache.
 
-The worker currently uses the Python standard library only. The signed, pip-capable private CPython bootstrap is implemented. ML inference packages, model execution, recording routing, and live capture are not implemented yet. Until those steps are complete, all recordings continue
-through the existing PersonalHub server processing route.
+The signed, pip-capable private CPython bootstrap is installed under `runtime/python311`. The pinned ML stack is installed into a separate DayBell-owned virtual environment at `runtime/ml-env`; it does not modify PATH or system Python.
+
+The pinned stack includes PyTorch 2.11.0 + CUDA 12.6, torchaudio 2.11.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, torchcodec 0.17.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. Direct dependencies are pinned in `runtime/requirements-ml.txt`; PyTorch wheels are installed from the official CUDA 12.6 index. Installation runs `pip check` and import/version smoke checks before reporting success.
+
+CUDA-enabled PyTorch is used for diarization/embedding components when the NVIDIA driver supports it. The streaming T-one model remains CPU-only. faster-whisper currently remains CPU-configured until the CTranslate2/cuDNN runtime combination is separately validated. A 4 GB GPU does not imply that all models can be resident together; sequential model loading and VRAM arbitration remain pending.
+
+The ML environment installer does not download gated pyannote model weights or accept Hugging Face terms on the user's behalf. Model access/token setup remains a separate explicit step. Local inference, recording routing, and live capture are not implemented yet; all recordings continue through the existing PersonalHub server processing route.
 
 ## Tests
 

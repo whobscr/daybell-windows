@@ -66,6 +66,13 @@ public sealed record LocalAudioGpuDiagnostics(
     bool NvidiaSmi, string? GpuName, string? DriverVersion,
     bool? TorchCudaAvailable, string? TorchVersion, string? CudaRuntimeVersion);
 
+public sealed record LocalAudioMlEnvironmentStatus(
+    [property: JsonPropertyName("installed")] bool Installed,
+    [property: JsonPropertyName("python_executable")] string PythonExecutable,
+    [property: JsonPropertyName("versions")] Dictionary<string, string>? Versions,
+    [property: JsonPropertyName("cuda_available")] bool? CudaAvailable,
+    [property: JsonPropertyName("torch_version")] string? TorchVersion);
+
 public sealed class LocalAudioRuntimeClient
 {
     public const string ProtocolVersion = "1";
@@ -138,18 +145,52 @@ public sealed class LocalAudioRuntimeClient
         await InvokeAsync("models.remove", new { model_id = RussianStreamingModelId }, cancellationToken);
     }
 
-    private async Task<JsonElement> InvokeAsync(
-        string method, object? parameters = null, CancellationToken cancellationToken = default)
+    public async Task<LocalAudioMlEnvironmentStatus> GetMlEnvironmentStatusAsync(CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(_pythonExecutable))
+        var result = await InvokeAsync("environment.status", cancellationToken: cancellationToken,
+            pythonExecutableOverride: GetPreferredPythonExecutable());
+        return JsonSerializer.Deserialize<LocalAudioMlEnvironmentStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой статус ML-окружения.");
+    }
+
+    public async Task<LocalAudioMlEnvironmentStatus> InstallMlEnvironmentAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("environment.install", cancellationToken: cancellationToken,
+            pythonExecutableOverride: _pythonExecutable, operationTimeout: TimeSpan.FromMinutes(90));
+        return JsonSerializer.Deserialize<LocalAudioMlEnvironmentStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой результат установки ML-окружения.");
+    }
+
+    public async Task RemoveMlEnvironmentAsync(CancellationToken cancellationToken = default)
+    {
+        await InvokeAsync("environment.remove", cancellationToken: cancellationToken,
+            pythonExecutableOverride: _pythonExecutable);
+    }
+
+    private string GetPreferredPythonExecutable()
+    {
+        var dataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
+        var environmentPython = Path.Combine(dataRoot, "runtime", "ml-env", "Scripts", "python.exe");
+        return File.Exists(environmentPython) ? environmentPython : _pythonExecutable;
+    }
+
+    private async Task<JsonElement> InvokeAsync(
+        string method, object? parameters = null, CancellationToken cancellationToken = default,
+        string? pythonExecutableOverride = null, TimeSpan? operationTimeout = null)
+    {
+        var pythonExecutable = pythonExecutableOverride ?? GetPreferredPythonExecutable();
+        if (!File.Exists(pythonExecutable))
             throw new FileNotFoundException(
-                "Изолированный Python runtime DayBell ещё не установлен.", _pythonExecutable);
+                "Изолированный Python runtime DayBell ещё не установлен.", pythonExecutable);
         if (!File.Exists(_workerPath))
             throw new FileNotFoundException("Файл локального audio worker не найден.", _workerPath);
 
         var startInfo = new System.Diagnostics.ProcessStartInfo
         {
-            FileName = _pythonExecutable,
+            FileName = pythonExecutable,
             UseShellExecute = false,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -176,17 +217,18 @@ public sealed class LocalAudioRuntimeClient
             await process.StandardInput.WriteLineAsync(request);
             process.StandardInput.Close();
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(method == "models.install" ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(15));
-            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
-            var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(operationTimeout ??
+                (method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30)));
+            var stderrTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
+            var line = await process.StandardOutput.ReadLineAsync(timeoutSource.Token);
             if (string.IsNullOrWhiteSpace(line))
             {
                 var error = await stderrTask;
                 throw new InvalidOperationException($"Локальный runtime не вернул ответ. {error}".Trim());
             }
 
-            await process.WaitForExitAsync(timeout.Token);
+            await process.WaitForExitAsync(timeoutSource.Token);
             var stderr = await stderrTask;
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Локальный runtime завершился с кодом {process.ExitCode}. {stderr}".Trim());

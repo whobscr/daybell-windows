@@ -201,6 +201,66 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private async void InstallLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Установить изолированное ML-окружение DayBell? Будут загружены PyTorch с CUDA 12.6, faster-whisper, sherpa-onnx, pyannote.audio и SpeechBrain. Потребуется несколько гигабайт свободного места и время на загрузку.",
+            "Установка локального ML-окружения", MessageBoxButton.YesNo, MessageBoxImage.Information);
+        if (confirmation != MessageBoxResult.Yes) return;
+
+        LocalAudioRuntimeStatusText.Text = "Создаём отдельное виртуальное окружение и устанавливаем закреплённые ML-зависимости. Это может занять продолжительное время…";
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var client = new LocalAudioRuntimeClient(settings.PythonExecutable);
+            var result = await client.InstallMlEnvironmentAsync();
+            LocalAudioRuntimeStatusText.Text =
+                $"ML-окружение установлено: {result.PythonExecutable}. " +
+                $"PyTorch: {result.TorchVersion ?? "не определён"}; CUDA: {(result.CudaAvailable is true ? "доступна" : "не обнаружена")}.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось установить ML-окружение: {exception.Message}";
+        }
+    }
+
+    private async void RemoveLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Удалить только виртуальное ML-окружение DayBell? Это освободит место, но не удалит приватный Python runtime, модели, записи или данные PersonalHub.",
+            "Удаление ML-окружения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveMlEnvironmentAsync();
+            LocalAudioRuntimeStatusText.Text = "ML-окружение удалено. Приватный Python runtime и модели сохранены.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось удалить ML-окружение: {exception.Message}";
+        }
+    }
+
+    private async void CheckLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        LocalAudioRuntimeStatusText.Text = "Проверяем ML-окружение и установленные библиотеки…";
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var result = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetMlEnvironmentStatusAsync();
+            LocalAudioRuntimeStatusText.Text = !result.Installed
+                ? "Изолированное ML-окружение ещё не установлено."
+                : $"ML-окружение готово: {result.PythonExecutable}. " +
+                  $"PyTorch: {result.TorchVersion ?? "не определён"}; CUDA: {(result.CudaAvailable is true ? "доступна" : "не обнаружена")}. " +
+                  $"Пакеты: {string.Join(", ", (result.Versions ?? []).Select(pair => $"{pair.Key} {pair.Value}"))}.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось проверить ML-окружение: {exception.Message}";
+        }
+    }
+
     private void LoadAlarmSounds()
     {
         _loadingAlarmSounds = true;

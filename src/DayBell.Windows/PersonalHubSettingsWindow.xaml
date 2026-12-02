@@ -58,11 +58,16 @@
                   <Button Content="Проверить локальный runtime" Click="CheckLocalAudioRuntime_Click" Margin="0,0,0,8" />
                 </WrapPanel>
                 <WrapPanel HorizontalAlignment="Right" Margin="0,6,0,6">
+                  <Button Content="Установить ML-окружение" Click="InstallLocalAudioMlEnvironment_Click" Margin="0,0,8,8" />
+                  <Button Content="Проверить ML-окружение" Click="CheckLocalAudioMlEnvironment_Click" Margin="0,0,8,8" />
+                  <Button Content="Удалить ML-окружение" Click="RemoveLocalAudioMlEnvironment_Click" Margin="0,0,0,8" />
+                </WrapPanel>
+                <WrapPanel HorizontalAlignment="Right" Margin="0,6,0,6">
                   <Button Content="Установить streaming-модель" Click="InstallLocalAudioModel_Click" Margin="0,0,8,8" />
                   <Button Content="Удалить модель" Click="RemoveLocalAudioModel_Click" Margin="0,0,0,8" />
                 </WrapPanel>
                 <TextBlock x:Name="LocalAudioModelStatusText" Text="Streaming-модель T-one не проверена." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,0,0,8" />
-                <TextBlock x:Name="LocalAudioRuntimeStatusText" Text="Приватный Python runtime ещё не установлен." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource DayBellMuted}" />
+                <TextBlock x:Name="LocalAudioRuntimeStatusText" Text="Приватный Python runtime и ML-окружение ещё не установлены." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource DayBellMuted}" />
                 <TextBlock Text="Модели будут храниться отдельно в %LOCALAPPDATA%\DayBell\models. Отключение режима не затрагивает серверную обработку и не удаляет runtime других приложений." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="0,10,0,0" />
               </StackPanel>
             </Border>

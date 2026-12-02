@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 from pathlib import Path, PurePosixPath
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.2.0"
+RUNTIME_VERSION = "0.3.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
@@ -15,6 +15,53 @@ def data_root():
 
 def model_directory():
     return data_root() / "models"
+
+def ml_environment_directory():
+    return data_root() / "runtime" / "ml-env"
+
+def safe_ml_environment_path():
+    root = (data_root() / "runtime").resolve()
+    target = ml_environment_directory().resolve()
+    if target.parent != root:
+        raise ValueError("Invalid ML environment path")
+    return target
+
+def ml_environment_python():
+    target = safe_ml_environment_path()
+    return target / "Scripts" / "python.exe"
+
+def ml_environment_status():
+    executable = ml_environment_python()
+    expected = {
+        "torch": "2.11.0+cu126", "torchaudio": "2.11.0+cu126",
+        "faster-whisper": "1.2.1", "sherpa-onnx": "2.0.3",
+        "pyannote-audio": "4.1.1", "speechbrain": "1.1.2",
+        "torchcodec": "0.17.0", "ctranslate2": "4.9.1",
+        "numpy": "2.2.6", "soundfile": "0.13.1"
+    }
+    versions = {}
+    missing = []
+    if executable.is_file():
+        try:
+            from importlib.metadata import PackageNotFoundError, version
+            for package, pinned in expected.items():
+                try:
+                    actual = version(package)
+                    versions[package] = actual
+                    if actual != pinned:
+                        missing.append(package + " (expected " + pinned + ", found " + actual + ")")
+                except PackageNotFoundError:
+                    missing.append(package)
+        except Exception as exc:
+            missing.append("metadata check failed: " + type(exc).__name__)
+    else:
+        missing = list(expected)
+    gpu = gpu_diagnostics() if executable.is_file() else {}
+    return {"installed": executable.is_file() and not missing,
+            "python_executable": str(executable), "versions": versions,
+            "missing": missing, "cuda_available": gpu.get("torch_cuda_available"),
+            "torch_version": gpu.get("torch_version"),
+            "requirements_file": str(Path(__file__).with_name("requirements-ml.txt"))}
 
 def safe_model_path(model_id):
     if model_id != MODEL_ID:
@@ -125,6 +172,61 @@ def remove_model(model_id):
     if target.exists(): shutil.rmtree(target)
     return {"id": model_id, "removed": True, "path": str(target)}
 
+
+def install_ml_environment():
+    requirements = Path(__file__).with_name("requirements-ml.txt")
+    if not requirements.is_file():
+        raise FileNotFoundError("Pinned DayBell ML requirements file is missing")
+    target = safe_ml_environment_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    base_python = Path(getattr(sys, "_base_executable", sys.executable)).resolve()
+    if not base_python.is_file():
+        raise FileNotFoundError("Private base Python executable is missing")
+    if not ml_environment_python().is_file():
+        subprocess.run([str(base_python), "-m", "venv", str(target)],
+                       check=True, capture_output=True, text=True, timeout=180)
+    python = ml_environment_python()
+    if not python.is_file():
+        raise RuntimeError("Python venv creation did not produce Scripts/python.exe")
+    def run_pip(arguments, timeout=3600):
+        completed = subprocess.run([str(python), "-m", "pip", *arguments],
+            check=False, capture_output=True, text=True, timeout=timeout,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout)[-6000:]
+            raise RuntimeError("ML dependency installation failed: " + detail)
+    run_pip(["install", "--upgrade", "pip==25.3"], timeout=600)
+    # CUDA 12.6 PyTorch wheels include Windows CPython 3.11 builds and support Turing-class GPUs such as the GTX 1650 (compute capability 7.5).
+    # CPU fallback remains available when the NVIDIA driver/runtime is unavailable.
+    run_pip(["install", "--index-url", "https://download.pytorch.org/whl/cu126",
+             "--extra-index-url", "https://pypi.org/simple",
+             "torch==2.11.0+cu126", "torchaudio==2.11.0+cu126"], timeout=2400)
+    run_pip(["install", "--requirement", str(requirements)], timeout=3600)
+    run_pip(["check"], timeout=300)
+    check = subprocess.run([str(python), "-c",
+        "import torch, torchaudio, ctranslate2, faster_whisper, sherpa_onnx, speechbrain, pyannote.audio; "
+        "print(torch.__version__); print(torch.cuda.is_available())"],
+        check=False, capture_output=True, text=True, timeout=180,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if check.returncode != 0:
+        raise RuntimeError("ML runtime smoke test failed: " + (check.stderr or check.stdout)[-6000:])
+    versions = subprocess.run([str(python), "-c",
+        "import importlib.metadata as m, json; "
+        "names=['torch','torchaudio','faster-whisper','sherpa-onnx','pyannote-audio','speechbrain','torchcodec','ctranslate2']; "
+        "print(json.dumps({n:m.version(n) for n in names}))"],
+        check=True, capture_output=True, text=True, timeout=60,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return {"installed": True, "python_executable": str(python),
+            "versions": json.loads(versions.stdout),
+            "cuda_available": "True" in check.stdout.splitlines()[-1:],
+            "torch_version": check.stdout.splitlines()[0] if check.stdout else None}
+
+def remove_ml_environment():
+    target = safe_ml_environment_path()
+    if target.exists():
+        shutil.rmtree(target)
+    return {"removed": True, "path": str(target)}
+
 def health():
     gpu = gpu_diagnostics()
     return {"protocol_version": PROTOCOL_VERSION, "runtime_version": RUNTIME_VERSION,
@@ -142,6 +244,9 @@ def dispatch(message):
         elif method == "models.list": result = {"models": [model_status()]}
         elif method == "models.install": result = install_model(str(params.get("model_id", "")))
         elif method == "models.remove": result = remove_model(str(params.get("model_id", "")))
+        elif method == "environment.status": result = ml_environment_status()
+        elif method == "environment.install": result = install_ml_environment()
+        elif method == "environment.remove": result = remove_ml_environment()
         else: raise ValueError(f"Unknown method: {method}")
         return {"id": request_id, "result": result}
     except Exception as exc:

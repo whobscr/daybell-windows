@@ -1,0 +1,10 @@
+# DayBell Windows ML stack (Python 3.11 x64). Keep direct dependencies pinned.
+# PyTorch is installed separately from the official CUDA 12.6 wheel index.
+faster-whisper==1.2.1
+sherpa-onnx==2.0.3
+pyannote-audio==4.1.1
+speechbrain==1.1.2
+torchcodec==0.17.0
+numpy==2.2.6
+soundfile==0.13.1
+ctranslate2==4.9.1
