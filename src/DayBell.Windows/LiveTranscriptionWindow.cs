@@ -23,6 +23,7 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 8) };
     private readonly StackPanel _speakerPanel = new() { Orientation = WpfOrientation.Vertical, Margin = new WpfThickness(0, 0, 0, 10) };
     private readonly Dictionary<string, string> _speakerNames = new();
+    private readonly Dictionary<string, List<TextBlock>> _speakerOccurrenceLabels = new();
     private readonly WpfTextBox _transcript = new()
     {
         IsReadOnly = true,
@@ -167,6 +168,7 @@ public sealed class LiveTranscriptionWindow : Window
             _stop.IsEnabled = true;
             _speakerPanel.Children.Clear();
             _speakerNames.Clear();
+            _speakerOccurrenceLabels.Clear();
             _status.Text = "Идёт распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки.";
         }
         catch (Exception exception)
@@ -230,7 +232,11 @@ public sealed class LiveTranscriptionWindow : Window
         }
         if (string.IsNullOrWhiteSpace(speaker.SpeakerId)) return;
         var isNew = !_speakerNames.ContainsKey(speaker.SpeakerId);
-        if (isNew) _speakerNames[speaker.SpeakerId] = string.IsNullOrWhiteSpace(speaker.Label) ? speaker.SpeakerId : speaker.Label;
+        if (isNew)
+        {
+            _speakerNames[speaker.SpeakerId] = string.IsNullOrWhiteSpace(speaker.Label) ? speaker.SpeakerId : speaker.Label;
+            _speakerOccurrenceLabels[speaker.SpeakerId] = new List<TextBlock>();
+        }
         var row = new StackPanel { Orientation = WpfOrientation.Horizontal, Margin = new WpfThickness(0, 2, 0, 2) };
         row.Children.Add(new TextBlock
         {
@@ -250,17 +256,23 @@ public sealed class LiveTranscriptionWindow : Window
             };
             editor.TextChanged += (_, _) =>
             {
-                if (editor.Tag is string id) _speakerNames[id] = editor.Text;
+                if (editor.Tag is string id)
+                {
+                    _speakerNames[id] = editor.Text;
+                    foreach (var label in _speakerOccurrenceLabels[id]) label.Text = editor.Text;
+                }
             };
             row.Children.Add(editor);
         }
         else
         {
-            row.Children.Add(new TextBlock
+            var label = new TextBlock
             {
                 Text = _speakerNames[speaker.SpeakerId],
                 VerticalAlignment = VerticalAlignment.Center
-            });
+            };
+            _speakerOccurrenceLabels[speaker.SpeakerId].Add(label);
+            row.Children.Add(label);
         }
         row.Children.Add(new TextBlock
         {
