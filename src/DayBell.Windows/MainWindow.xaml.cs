@@ -99,6 +99,11 @@ public partial class MainWindow : Window
             WorkspaceHost.Content = _calendarPage;
             WorkspaceHost.Visibility = Visibility.Visible;
         }
+        else if (view == "notes" && _notesPage is not null)
+        {
+            WorkspaceHost.Content = _notesPage;
+            WorkspaceHost.Visibility = Visibility.Visible;
+        }
         else
         {
             WorkspaceHost.Content = null;
