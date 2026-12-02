@@ -240,7 +240,7 @@
             <DockPanel LastChildFill="True" VerticalAlignment="Center">
               <Grid Width="18" Height="18" Margin="1,0,7,0" DockPanel.Dock="Left">
                 <Border x:Name="BoxChrome" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1.5" CornerRadius="4" />
-                <Path x:Name="CheckMark" Data="M 3,9 L 7,13 L 15,4" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                <Path x:Name="CheckMark" Data="M 3,9 L 7,13 L 15,4" Stroke="{DynamicResource DayBellOnAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
               </Grid>
               <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
             </DockPanel>
