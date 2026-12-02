@@ -49,19 +49,21 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
             if (_captureMicrophone)
             {
                 var endpoint = _devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
-                _microphone = new WasapiCapture(endpoint, true, 100);
-                _microphone.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, _microphone!.WaveFormat, _microphoneChunks);
-                _microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
-                _microphone.StartRecording();
+                var microphone = new WasapiCapture(endpoint, true, 100);
+                _microphone = microphone;
+                microphone.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, microphone.WaveFormat, _microphoneChunks);
+                microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
+                microphone.StartRecording();
             }
 
             if (_captureSystemAudio)
             {
                 var endpoint = _devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-                _system = new WasapiLoopbackCapture(endpoint);
-                _system.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, _system!.WaveFormat, _systemChunks);
-                _system.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
-                _system.StartRecording();
+                var system = new WasapiLoopbackCapture(endpoint);
+                _system = system;
+                system.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, system.WaveFormat, _systemChunks);
+                system.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
+                system.StartRecording();
             }
 
             _mixCancellation = new CancellationTokenSource();
