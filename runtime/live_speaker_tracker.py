@@ -91,9 +91,12 @@ class LiveSpeakerTracker:
     def _worker_loop(self) -> None:
         while True:
             task = self._tasks.get()
-            if task is None:
-                return
-            self._embed_and_cluster(*task)
+            try:
+                if task is None:
+                    return
+                self._embed_and_cluster(*task)
+            finally:
+                self._tasks.task_done()
 
     def _load_encoder(self):
         if self._model is not None:
@@ -173,7 +176,12 @@ class LiveSpeakerTracker:
             self._closed = True
             if self._speech_started:
                 self._submit_utterance()
+        # Drain queued ECAPA work before the sidecar exits; otherwise the final
+        # speaker updates can be lost when the daemon worker is terminated.
+        self._tasks.join()
         self._tasks.put(None)
+        self._tasks.join()
+        self._worker.join(timeout=2)
         return self.poll_updates()
 
     def close(self) -> None:
@@ -181,4 +189,7 @@ class LiveSpeakerTracker:
             self._closed = True
             if self._speech_started:
                 self._submit_utterance()
+            self._tasks.join()
             self._tasks.put(None)
+            self._tasks.join()
+            self._worker.join(timeout=2)
