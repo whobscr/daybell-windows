@@ -23,7 +23,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
       - name: Compile sidecar modules
         run: python -m py_compile runtime/local_audio_worker.py runtime/gpu_resource_manager.py
       - name: Run sidecar unit tests
