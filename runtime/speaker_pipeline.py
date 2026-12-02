@@ -190,6 +190,53 @@ def _match_profile(embedding: list[float], profiles: list[dict]) -> str | None:
     return ranked[0][1]
 
 
+def prepare_first_audio_stream(source_path: str, output_path: str) -> str:
+    """Decode the first media audio stream to mono 16 kHz PCM16 WAV.
+
+    PyAV uses the FFmpeg libraries already shipped with faster-whisper. The
+    current local route deliberately selects the first stream; multi-track
+    OBS mixing and explicit track selection remain a separate phase.
+    """
+    import av
+    import numpy as np
+
+    source = Path(source_path).expanduser().resolve()
+    target = Path(output_path).expanduser().resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with av.open(str(source), mode="r") as container:
+        streams = [stream for stream in container.streams if stream.type == "audio"]
+        if not streams:
+            raise ValueError("Recording contains no audio stream")
+        stream = streams[0]
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+        with wave.open(str(target), "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(SAMPLE_RATE)
+            written = 0
+            for frame in container.decode(stream):
+                converted = resampler.resample(frame)
+                if converted is None:
+                    continue
+                frames = converted if isinstance(converted, list) else [converted]
+                for item in frames:
+                    samples = item.to_ndarray().reshape(-1).astype(np.int16, copy=False)
+                    if samples.size:
+                        output.writeframesraw(samples.tobytes())
+                        written += samples.size
+            flushed = resampler.resample(None)
+            if flushed is not None:
+                frames = flushed if isinstance(flushed, list) else [flushed]
+                for item in frames:
+                    samples = item.to_ndarray().reshape(-1).astype(np.int16, copy=False)
+                    if samples.size:
+                        output.writeframesraw(samples.tobytes())
+                        written += samples.size
+            if written <= 0:
+                raise ValueError("The first audio stream decoded to no samples")
+    return str(target)
+
+
 def diarize_and_embed(audio_path: str, hf_token: str, profiles: list[dict],
                       segments: list[dict], prefer_gpu: bool = True) -> dict:
     """Run pyannote and ECAPA serially; never retain raw audio or model objects."""
