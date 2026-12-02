@@ -48,7 +48,7 @@ public sealed record LocalAudioRuntimeHealth(
     string RuntimeVersion,
     string PythonVersion,
     string Platform,
-    bool CudaAvailable,
+    bool? CudaAvailable,
     string ModelDirectory);
 
 public sealed class LocalAudioRuntimeClient
@@ -116,7 +116,7 @@ public sealed class LocalAudioRuntimeClient
                 result.GetProperty("runtime_version").GetString()!,
                 result.GetProperty("python_version").GetString()!,
                 result.GetProperty("platform").GetString()!,
-                result.GetProperty("cuda_available").GetBoolean(),
+                result.GetProperty("cuda_available").ValueKind switch\n                {\n                    JsonValueKind.True => true,\n                    JsonValueKind.False => false,\n                    _ => null\n                },
                 result.GetProperty("model_directory").GetString()!);
         }
         finally
