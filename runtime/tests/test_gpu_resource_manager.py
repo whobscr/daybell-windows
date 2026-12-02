@@ -64,6 +64,19 @@ class GpuPlanningTests(unittest.TestCase):
                 self.assertEqual(lease.device, "cuda:0")
                 self.assertEqual(lease.snapshot.free_vram_mb, 3500)
 
+    def test_gpu_lock_is_daybell_scoped_and_released_after_exception(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(
+            "os.environ", {"LOCALAPPDATA": temporary}
+        ):
+            with self.assertRaisesRegex(RuntimeError, "test failure"):
+                with gpu._cross_process_gpu_lock(1):
+                    lock_file = Path(temporary) / "DayBell" / "runtime" / "gpu-resource.lock"
+                    self.assertTrue(lock_file.is_file())
+                    raise RuntimeError("test failure")
+            # A second acquisition proves the first lease released both locks.
+            with gpu._cross_process_gpu_lock(1):
+                self.assertTrue(lock_file.is_file())
+
     def test_lock_timeout_is_bounded(self):
         with self.assertRaises(ValueError):
             with gpu._cross_process_gpu_lock(-1):
