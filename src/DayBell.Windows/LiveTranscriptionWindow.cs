@@ -3,6 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DayBell.Windows.Runtime;
+using WpfCheckBox = System.Windows.Controls.CheckBox;
+using WpfTextBox = System.Windows.Controls.TextBox;
+using WpfButton = System.Windows.Controls.Button;
 
 namespace DayBell.Windows;
 
@@ -67,7 +70,7 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
         buttons.Children.Add(_stop);
-        buttons.Children.Add(new Button
+        buttons.Children.Add(new WpfButton
         {
             Content = "Копировать",
             MinWidth = 100,
