@@ -120,7 +120,7 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [x] Local runtime protocol foundation, health check and opt-in settings (inference is not yet wired).
 - [x] SQLite job store, idempotent enqueue and startup recovery (pipeline stages/checkpoint artifacts are not yet wired).
 - [x] Streaming T-one model lifecycle and GPU diagnostics (CUDA backend support for this streaming model is not claimed).
-- [ ] Runtime bootstrap and CUDA-enabled final transcription backend.
+- [x] Install a private pip-capable CPython runtime without changing PATH.\n- [ ] Add isolated ML environment and CUDA-enabled final transcription backend.
 - [ ] Live capture, streaming ASR and tray-launched transcription window.
 - [ ] Local final Whisper, pyannote diarization and ECAPA embedding pipeline.
 - [ ] End-to-end local result retry/outbox and model/GPU resource management.
