@@ -293,10 +293,38 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                   (string.IsNullOrWhiteSpace(sourceTranscript.Language) ? "" : $" · {sourceTranscript.Language}") +
                   (sourceTranscript.Id != latestTranscript?.Id ? " · источник текущего AI-анализа" : "");
             _activeTranscript = sourceTranscript;
-            _transcriptSpeakers = sourceTranscript is null
-                ? []
-                : await _client.GetTranscriptSpeakersAsync(sourceTranscript.Id);
-            _speakerProfiles = await _client.GetSpeakerProfilesAsync();
+
+            // Transcript content is the primary workspace data. Optional speaker
+            // metadata must never prevent the transcript or AI analysis from loading.
+            var segments = sourceTranscript is null
+                ? Array.Empty<PersonalHubTranscriptSegmentDto>()
+                : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
+
+            _transcriptSpeakers = [];
+            _speakerProfiles = [];
+            var speakerLoadError = (string?)null;
+            var profileLoadError = (string?)null;
+            if (sourceTranscript is not null)
+            {
+                try
+                {
+                    _transcriptSpeakers = await _client.GetTranscriptSpeakersAsync(sourceTranscript.Id);
+                }
+                catch (Exception exception)
+                {
+                    speakerLoadError = exception.Message;
+                }
+            }
+
+            try
+            {
+                _speakerProfiles = await _client.GetSpeakerProfilesAsync();
+            }
+            catch (Exception exception)
+            {
+                profileLoadError = exception.Message;
+            }
+
             TranscriptSpeakerPicker.ItemsSource = _transcriptSpeakers;
             TranscriptSpeakerPicker.SelectedIndex = _transcriptSpeakers.Length > 0 ? 0 : -1;
             SpeakerProfilePicker.ItemsSource = _speakerProfiles;
@@ -304,12 +332,13 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             SpeakerNameBox.Text = "";
             CreateSpeakerProfileButton.IsEnabled = _transcriptSpeakers.Length > 0;
             AddSpeakerSampleButton.IsEnabled = _transcriptSpeakers.Length > 0 && _speakerProfiles.Length > 0;
-            SpeakerProfileStatus.Text = _transcriptSpeakers.Length == 0
-                ? "Для этой транскрипции нет выделенных говорящих."
-                : "Выбери спикера, затем создай профиль или добавь образец к существующему.";
-            var segments = sourceTranscript is null
-                ? Array.Empty<PersonalHubTranscriptSegmentDto>()
-                : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
+            SpeakerProfileStatus.Text = speakerLoadError is not null
+                ? $"Не удалось загрузить список говорящих: {speakerLoadError}"
+                : profileLoadError is not null
+                    ? "Список сохранённых голосовых профилей временно недоступен. Можно создать новый профиль; добавление образца будет доступно после восстановления соединения."
+                    : _transcriptSpeakers.Length == 0
+                        ? "Для этой транскрипции нет выделенных говорящих."
+                        : "Выбери спикера, затем создай профиль или добавь образец к существующему.";
             _allTranscriptSegments.Clear();
             _allTranscriptSegments.AddRange(segments.OrderBy(x => x.Sequence));
             _transcriptSegments.Clear();
