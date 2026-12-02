@@ -31,7 +31,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private PersonalHubTranscriptSpeakerDto[] _transcriptSpeakers = [];
     private PersonalHubSpeakerProfileDto[] _speakerProfiles = [];
     private PersonalHubNoteDto? _selected;
-    private string? _shortenedTranscript;
+    private PersonalHubIntelligenceDto? _displayedAnalysis;
     private bool _loading;
     private bool _dirty;
     private Guid _saveMutationId = Guid.NewGuid();
@@ -281,11 +281,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             var sourceTranscript = latestAnalysis is null
                 ? latestTranscript
                 : transcripts.FirstOrDefault(x => x.Id == latestAnalysis.TranscriptId) ?? latestTranscript;
-            var sourceAnalysis = sourceTranscript is null
-                ? null
-                : analyses.Where(x => x.TranscriptId == sourceTranscript.Id)
-                    .OrderByDescending(x => x.Version).FirstOrDefault();
-            _shortenedTranscript = sourceAnalysis?.ShortenedText;
             TranscriptInfoText.Text = sourceTranscript is null
                 ? "Транскрипция пока отсутствует."
                 : $"Транскрипция v{sourceTranscript.Version} · {sourceTranscript.Provider} / {sourceTranscript.Model}" +
@@ -316,36 +311,24 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 _transcriptSegments.Add(segment);
             TranscriptSegmentsList.SelectedItem = null;
             TranscriptSegmentsList.Visibility = Visibility.Visible;
-            ShortTranscriptText.Text = _shortenedTranscript ?? "";
-            ShortTranscriptText.Visibility = Visibility.Collapsed;
-            FullTranscriptButton.IsEnabled = sourceTranscript is not null;
-            ShortTranscriptButton.IsEnabled = !string.IsNullOrWhiteSpace(_shortenedTranscript);
             EvidenceButtonsPanel.Children.Clear();
+            _displayedAnalysis = latestAnalysis;
             if (latestAnalysis is null)
             {
-                SummaryText.Text = "Суммаризация появится после AI-анализа записи встречи.";
                 AnalysisText.Text = "AI-анализ ещё не создан.";
+                ExportAnalysisButton.IsEnabled = false;
                 AnalyzeButton.IsEnabled = latestTranscript is not null;
             }
             else
             {
-                SummaryText.Text = string.Join(Environment.NewLine + Environment.NewLine,
-                    new[] { latestAnalysis.SummaryShort, latestAnalysis.SummaryDetailed }
-                        .Where(x => !string.IsNullOrWhiteSpace(x)));
-                var output = new StringBuilder();
-                output.AppendLine($"Анализ v{latestAnalysis.Version}");
-                AppendGroup(output, "Темы", latestAnalysis.Topics);
-                AppendGroup(output, "Решения", latestAnalysis.Decisions);
-                AppendGroup(output, "Открытые вопросы", latestAnalysis.OpenQuestions);
-                AppendGroup(output, "Предложения задач", latestAnalysis.ActionItems);
+                AnalysisText.Text = BuildAnalysisText(latestAnalysis);
+                ExportAnalysisButton.IsEnabled = true;
                 AddEvidenceButtons("Темы", latestAnalysis.Topics);
                 AddEvidenceButtons("Решения", latestAnalysis.Decisions);
                 AddEvidenceButtons("Открытые вопросы", latestAnalysis.OpenQuestions);
                 AddEvidenceButtons("Предложения задач", latestAnalysis.ActionItems);
-                AnalysisText.Text = output.ToString();
                 AnalyzeButton.IsEnabled = latestTranscript is not null;
             }
-            AiSummaryPanel.Visibility = ShowAiSummaryToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             if (activeIntelligenceJob is not null)
             {
                 var stage = activeIntelligenceJob.StageMessage ?? activeIntelligenceJob.Stage ?? activeIntelligenceJob.Status;
@@ -365,6 +348,8 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         }
         catch (Exception exception)
         {
+            _displayedAnalysis = null;
+            ExportAnalysisButton.IsEnabled = false;
             MediaStatusText.Text = $"Не удалось загрузить материалы: {exception.Message}";
             AnalyzeButton.IsEnabled = false;
         }
@@ -494,29 +479,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         TranscriptCard.Height = Math.Max(240, ActualHeight * 0.75);
     }
 
-    private void ShowAiSummary_Changed(object sender, RoutedEventArgs e)
-    {
-        if (AiSummaryPanel is not null)
-            AiSummaryPanel.Visibility = ShowAiSummaryToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void FullTranscript_Click(object sender, RoutedEventArgs e)
-    {
-        TranscriptSegmentsList.Visibility = Visibility.Visible;
-        ShortTranscriptText.Visibility = Visibility.Collapsed;
-        FullTranscriptButton.IsEnabled = false;
-        ShortTranscriptButton.IsEnabled = !string.IsNullOrWhiteSpace(_shortenedTranscript);
-    }
-
-    private void ShortTranscript_Click(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(_shortenedTranscript)) return;
-        TranscriptSegmentsList.Visibility = Visibility.Collapsed;
-        ShortTranscriptText.Visibility = Visibility.Visible;
-        FullTranscriptButton.IsEnabled = true;
-        ShortTranscriptButton.IsEnabled = false;
-    }
-
     private void AddEvidenceButtons(string groupName, JsonElement items)
     {
         if (items.ValueKind != JsonValueKind.Array) return;
@@ -539,7 +501,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 };
                 button.Click += (_, _) =>
                 {
-                    FullTranscript_Click(this, new RoutedEventArgs());
+                    TranscriptSegmentsList.Visibility = Visibility.Visible;
                     TranscriptSegmentsList.SelectedItem = segment;
                     TranscriptSegmentsList.ScrollIntoView(segment);
                     TranscriptSegmentsList.Focus();
@@ -553,6 +515,54 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     {
         if (TranscriptSegmentsList.SelectedItem is PersonalHubTranscriptSegmentDto segment)
             MediaStatusText.Text = $"Фрагмент {segment.Sequence + 1} · {segment.StartSeconds:0.0}–{segment.EndSeconds:0.0} сек.";
+    }
+
+    private static string BuildAnalysisText(PersonalHubIntelligenceDto analysis)
+    {
+        var output = new StringBuilder();
+        output.AppendLine($"Анализ v{analysis.Version}");
+        AppendGroup(output, "Темы", analysis.Topics);
+        AppendGroup(output, "Решения", analysis.Decisions);
+        AppendGroup(output, "Открытые вопросы", analysis.OpenQuestions);
+        AppendGroup(output, "Предложения задач", analysis.ActionItems);
+        return output.ToString().TrimEnd();
+    }
+
+    private async void ExportAnalysis_Click(object sender, RoutedEventArgs e)
+    {
+        if (_displayedAnalysis is null) return;
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Выгрузить AI-анализ встречи",
+            Filter = "Текстовые файлы (*.txt)|*.txt",
+            DefaultExt = ".txt",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = $"{MakeSafeFileName(_meeting.Title)} - AI-анализ.txt"
+        };
+
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
+        try
+        {
+            var content = BuildAnalysisText(_displayedAnalysis);
+            await File.WriteAllTextAsync(dialog.FileName, content, new UTF8Encoding(false));
+            MediaStatusText.Text = $"AI-анализ сохранён: {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception exception)
+        {
+            MediaStatusText.Text = $"Не удалось сохранить AI-анализ: {exception.Message}";
+        }
+    }
+
+    private static string MakeSafeFileName(string title)
+    {
+        var invalid = Path.GetInvalidFileNameChars().ToHashSet();
+        var safe = new string((string.IsNullOrWhiteSpace(title) ? "Встреча" : title)
+            .Select(character => invalid.Contains(character) || char.IsControl(character) ? '_' : character)
+            .ToArray()).Trim().TrimEnd('.');
+        return string.IsNullOrWhiteSpace(safe) ? "Встреча" : safe;
     }
 
     private static void AppendGroup(StringBuilder output, string title, JsonElement items)
