@@ -12,7 +12,7 @@ public sealed class ScrollBoundaryGateTests
         const double originalX = 100;
         const double originalY = 80;
 
-        gate.Lock(boundary, direction: 1, originalX, originalY);
+        gate.Lock(boundary, 1, originalX, originalY);
 
         Assert.True(gate.IsLocked);
         Assert.False(gate.TryUnlock(originalX, originalY));
@@ -29,7 +29,7 @@ public sealed class ScrollBoundaryGateTests
     {
         var boundary = new object();
         var gate = new ScrollBoundaryGate();
-        gate.Lock(boundary, direction: -1, 10, 10);
+        gate.Lock(boundary, -1, 10, 10);
         gate.TryUnlock(11, 10);
 
         Assert.True(gate.ShouldBypass(boundary, direction: -1, pointerInsideBoundary: true));
@@ -59,10 +59,10 @@ public sealed class ScrollBoundaryGateTests
         var firstBoundary = new object();
         var secondBoundary = new object();
         var gate = new ScrollBoundaryGate();
-        gate.Lock(firstBoundary, direction: 1, 0, 0);
+        gate.Lock(firstBoundary, 1, 0, 0);
         gate.TryUnlock(1, 0);
 
-        gate.Lock(secondBoundary, direction: -1, 5, 5);
+        gate.Lock(secondBoundary, -1, 5, 5);
 
         Assert.True(gate.IsLocked);
         Assert.False(gate.IsBypassing);
