@@ -1,21 +1,32 @@
+using System.Buffers.Binary;
 using System.IO;
-using NAudio.Wave;
 
 namespace DayBell.Windows.Runtime;
 
-/// <summary>Persists the exact mono 16 kHz stream used by live ASR as a local PCM16 WAV.</summary>
+/// <summary>
+/// Writes a crash-readable mono 16 kHz PCM16 WAV. RIFF/data lengths are checkpointed
+/// after every capture frame, so abrupt process termination preserves all flushed audio.
+/// </summary>
 public sealed class LiveAudioWavRecorder : IAsyncDisposable
 {
-    private readonly WaveFileWriter _writer;
+    private const int HeaderSize = 44;
+    private const uint MaxRiffPayload = uint.MaxValue - 36;
+    private readonly FileStream _stream;
     private readonly object _gate = new();
+    private uint _dataBytes;
     private bool _disposed;
 
     public LiveAudioWavRecorder(string path)
     {
         var fullPath = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        _writer = new WaveFileWriter(fullPath, new WaveFormat(WasapiLiveAudioCapture.OutputSampleRate, 16, 1));
+        _stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
+            bufferSize: 64 * 1024, FileOptions.SequentialScan);
+        WriteInitialHeader();
+        _stream.Flush(flushToDisk: true);
     }
+
+    public long BytesWritten { get { lock (_gate) return _dataBytes; } }
 
     public void Write(float[] samples)
     {
@@ -25,14 +36,81 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         {
             var sample = float.IsFinite(samples[index]) ? Math.Clamp(samples[index], -1f, 1f) : 0f;
             var pcm = (short)Math.Round(sample * (sample < 0 ? 32768d : 32767d));
-            BitConverter.TryWriteBytes(bytes.AsSpan(index * sizeof(short), sizeof(short)), pcm);
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(index * sizeof(short), sizeof(short)), pcm);
         }
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _writer.Write(bytes, 0, bytes.Length);
-            _writer.Flush();
+            if ((ulong)_dataBytes + (uint)bytes.Length > MaxRiffPayload)
+                throw new IOException("Live recording exceeded the WAV RIFF size limit.");
+            _stream.Position = HeaderSize + _dataBytes;
+            _stream.Write(bytes);
+            _stream.Flush(flushToDisk: true);
+            _dataBytes += (uint)bytes.Length;
+            WriteLengthFields(_stream, _dataBytes);
+            _stream.Flush(flushToDisk: true);
         }
+    }
+
+    /// <summary>Repairs a WAV left behind by a crash and returns its usable PCM payload size.</summary>
+    public static long RecoverInterruptedRecording(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        if (stream.Length < HeaderSize) throw new InvalidDataException("Live recording is shorter than a WAV header.");
+        Span<byte> header = stackalloc byte[HeaderSize];
+        stream.Position = 0;
+        stream.ReadExactly(header);
+        if (!header[..4].SequenceEqual("RIFF"u8) || !header[8..12].SequenceEqual("WAVE"u8) ||
+            !header[12..16].SequenceEqual("fmt "u8) || !header[36..40].SequenceEqual("data"u8) ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[16..20]) != 16 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(header[20..22]) != 1 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) != 1 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[24..28]) != WasapiLiveAudioCapture.OutputSampleRate ||
+            BinaryPrimitives.ReadUInt16LittleEndian(header[34..36]) != 16)
+            throw new InvalidDataException("Live recording has an unsupported or corrupt WAV header.");
+
+        var payloadLength = stream.Length - HeaderSize;
+        if ((payloadLength & 1) != 0)
+        {
+            payloadLength--;
+            stream.SetLength(HeaderSize + payloadLength);
+        }
+        if (payloadLength <= 0 || payloadLength > MaxRiffPayload)
+            throw new InvalidDataException("Live recording contains no recoverable audio or exceeds the WAV size limit.");
+        WriteHeader(stream, checked((uint)payloadLength));
+        stream.Flush(flushToDisk: true);
+        return payloadLength;
+    }
+
+    private void WriteInitialHeader()
+    {
+        Span<byte> header = stackalloc byte[HeaderSize];
+        "RIFF"u8.CopyTo(header);
+        "WAVE"u8.CopyTo(header[8..12]);
+        "fmt "u8.CopyTo(header[12..16]);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[16..20], 16);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[20..22], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[22..24], 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[24..28], WasapiLiveAudioCapture.OutputSampleRate);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[28..32], WasapiLiveAudioCapture.OutputSampleRate * 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[32..34], 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[34..36], 16);
+        "data"u8.CopyTo(header[36..40]);
+        _stream.Position = 0;
+        _stream.Write(header);
+        WriteLengthFields(_stream, 0);
+    }
+
+    private static void WriteLengthFields(Stream stream, uint dataBytes)
+    {
+        Span<byte> size = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(size, checked(dataBytes + 36));
+        stream.Position = 4;
+        stream.Write(size);
+        BinaryPrimitives.WriteUInt32LittleEndian(size, dataBytes);
+        stream.Position = 40;
+        stream.Write(size);
+        stream.Position = HeaderSize + dataBytes;
     }
 
     public ValueTask DisposeAsync()
@@ -41,7 +119,8 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         {
             if (_disposed) return ValueTask.CompletedTask;
             _disposed = true;
-            _writer.Dispose();
+            _stream.Flush(flushToDisk: true);
+            _stream.Dispose();
         }
         return ValueTask.CompletedTask;
     }

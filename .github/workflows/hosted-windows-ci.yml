@@ -16,6 +16,7 @@ on:
       - "feature/live-speaker-labeling"
       - "feature/live-speaker-transcript-attribution"
       - "fix/transcript-load-independent-of-speaker-profiles"
+      - "feature/live-recording-crash-recovery"
     paths:
       - "src/**"
       - "tests/**"
