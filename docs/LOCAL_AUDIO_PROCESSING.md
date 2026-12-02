@@ -1,0 +1,158 @@
+# Optional local GPU audio processing and live transcription
+
+**Status:** future architecture and implementation contract; not an implemented feature.
+**Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
+**Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
+
+## 1. Product boundary: two independent processing modes
+
+### Default route — existing server processing
+
+- This remains the default when the Windows local-GPU option is disabled.
+- DayBell uploads the original recording using the existing PersonalHub media API.
+- PersonalHub performs its existing server-side media preparation, CPU Whisper transcription, diarization/speaker processing, durable scheduling, checkpoints, and subsequent AI analysis.
+- This route must continue to work exactly as it does today.
+
+### Optional route — local Windows processing
+
+- The user explicitly enables local GPU processing in Windows settings.
+- DayBell processes the recording locally. The original audio is not uploaded after a successful local run.
+- The client sends PersonalHub the completed transcript, timed segments, diarization/speaker assignments, and any newly created speaker-profile embeddings/metadata required to update the shared speaker database.
+- PersonalHub remains the source of truth for shared meetings, transcripts, and speaker profiles, and continues to run the existing asynchronous Qwen/meeting-intelligence analysis over the submitted transcript.
+- This is an optional client-side capability, not a replacement for or migration of the server pipeline.
+
+The route is selected per recording and persisted in local job metadata. Never process one recording through both routes automatically after successful completion. Use idempotency keys to protect retries.
+
+## 2. Mode selection, capability detection and fallback
+
+The local-GPU setting is an opt-in preference, not a guarantee that every recording can be processed locally.
+
+Before accepting a local job, check supported Windows architecture/runtime, model files and checksums, disk space, CUDA/GPU and driver compatibility, available VRAM/RAM, selected model compatibility, and required Hugging Face access/consent for pyannote.
+
+If local processing is disabled, unavailable, or fails before a valid final result is committed, the client may use the existing server upload path. Preserve the source recording until the selected route reaches a durable terminal state. The fallback must be explicit in job state and observable to the user. Do not silently upload audio after a successful local result.
+
+A network outage after local processing must not discard local transcript or speaker results. Persist them locally and retry result submission idempotently when connectivity returns. The server must not receive the original audio in this successful local route.
+
+## 3. Shared local audio engine
+
+Both supported client workflows use the same local processing engine:
+
+1. **Live capture:** capture selected microphone input and/or Windows system audio using WASAPI loopback, feed audio to a streaming ASR engine, and progressively update the transcription window.
+2. **Post-recording processing:** open a completed recording (including OBS MKV with multiple audio tracks), inspect/extract/synchronize tracks with FFmpeg/FFprobe, then run final transcription and speaker analysis.
+
+Keep capture, media preparation, ASR, diarization, speaker embedding, profile matching, persistence, and PersonalHub upload independently testable. Do not put Python model execution inside the WPF process.
+
+A separately managed local processing service is the preferred integration boundary: WPF/.NET communicates through a versioned local protocol (for example, named pipes with JSON messages); the Python runtime owns FFmpeg and the Python ML stack. Keep process lifecycle, cancellation, health checks, and protocol versioning explicit.
+
+## 4. ASR: live recognition versus final transcript
+
+Use separate ASR roles where appropriate:
+
+- **Live ASR:** a genuinely streaming or incremental recognizer that accepts short audio frames and emits provisional/final text with low latency. sherpa-onnx with a Russian streaming model such as T-one is an initial candidate to benchmark, not a locked dependency. Verify language coverage, licence, accuracy on Russian meeting speech, latency, CPU/GPU backend, and Windows packaging before adoption.
+- **Final ASR:** retain faster-whisper for high-quality post-recording transcription unless benchmark results justify a change. It can process audio in chunks, but it is not a native token-by-token streaming recognizer. A rolling-window implementation may be used for interim display only if provisional text is reconciled against final segment output.
+
+The live window must distinguish provisional text from finalized segments. Chunk/window overlap, timestamp correction, and deduplication are required to avoid missing or repeating words at boundaries. The final pass may correct live wording and timestamps.
+
+Do not assume the live ASR model and final Whisper model must use the same hardware backend. A small ONNX streaming model can run on CPU while Whisper/pyannote/ECAPA use the GPU in controlled, non-overlapping resource windows.
+
+## 5. Diarization and shared speaker profiles
+
+The local route should use the same model families and compatible preprocessing as the server-side speaker system:
+
+- **pyannote.audio** for recording-local diarization and speaker turns;
+- **SpeechBrain ECAPA-TDNN** for speaker embeddings;
+- the shared PersonalHub speaker-profile database for matching known speakers.
+
+The client must not invent a global identity from a recording-local diarization label. SPEAKER_00 and similar labels are scoped to one recording. A global profile match is allowed only when the similarity threshold and separation margin meet the server-defined policy. Otherwise the speaker remains unknown or awaits manual assignment.
+
+### Local profile cache and matching
+
+- PersonalHub is authoritative for owner-scoped speaker profiles.
+- Windows obtains the profile data required for local matching through an authorized, versioned synchronization contract. Cache only the minimum required data and protect it at rest.
+- Match locally using compatible ECAPA embeddings and preprocessing metadata.
+- Include match confidence, model/version and policy version in the result.
+- Manual corrections must be represented explicitly and must not silently enroll or rewrite a global profile.
+
+### New profiles created by Windows
+
+When local processing produces a genuinely new speaker profile/sample and the user confirms the identity/enrollment:
+
+- create a stable client-generated idempotency identifier;
+- include embedding vector(s), display name/label if provided, enrollment/confirmation state, provenance, and model/preprocessing metadata in the result submission;
+- submit new profile material together with the transcript/result payload (or as an atomic linked upload in the same logical operation);
+- PersonalHub validates owner scope, model compatibility, consent/confirmation, dimensions, and duplicate/idempotency state before updating its canonical speaker database;
+- after server acceptance, reconcile the returned canonical profile identity/status into the local cache.
+
+Embeddings are sensitive biometric data. Use TLS in transit, strict owner authorization, protected storage, no logging of vectors, explicit user confirmation/consent, and deletion semantics. Never upload raw enrollment audio as part of this contract unless a separate explicit product decision authorizes it. Do not transmit embeddings that cannot be interpreted because model or preprocessing metadata is missing.
+
+## 6. Result submission to PersonalHub
+
+For a successful local run, submit only structured results and speaker-profile data, never the source audio:
+
+- meeting/occurrence identity and client-generated idempotency key;
+- transcript language and final text;
+- segments with absolute start/end timestamps and text;
+- recording-local speaker identifiers and diarization turns, including overlap/uncertainty;
+- segment-to-recording-local-speaker links;
+- matched canonical speaker-profile IDs, match method/score and manual overrides;
+- newly confirmed profile embeddings and their metadata;
+- ASR, diarization and embedding model identifiers/versions, preprocessing configuration, and processing provenance.
+
+The exact endpoint and schema must be agreed with PersonalHub before implementation. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
+
+## 7. GPU and model resource management
+
+The reference benchmark device includes a Windows laptop with NVIDIA GTX 1650 4 GB VRAM; this is a benchmark target, not a guarantee that every model combination fits.
+
+- Implement one GPU resource manager for Whisper, pyannote and ECAPA.
+- Avoid loading all large models into VRAM simultaneously.
+- Measure peak VRAM/RAM and latency on representative recordings.
+- Permit CPU execution for compatible components when VRAM is insufficient.
+- Prefer streaming ASR on CPU/ONNX if that leaves VRAM available for final inference.
+- Never assume model download size equals runtime memory usage.
+- Surface a clear reason when local processing is unavailable or falls back to server processing.
+
+## 8. Model lifecycle and settings
+
+Windows settings must expose an opt-in local processing checkbox, selectable live/final ASR models where supported, diarization and speaker-identification options, model download/verification status and disk usage, GPU/runtime status, and model download progress/cancellation/retry.
+
+Store DayBell-owned model weights under a dedicated directory such as %LOCALAPPDATA%\\DayBell\\models, not in a shared Hugging Face cache that could contain files owned by other applications.
+
+Disabling local processing stops accepting new local jobs, allows active work to reach a safe checkpoint or be cancelled cleanly, and removes DayBell-managed model weights. It must not delete user transcripts, speaker-profile data, local job history, or the shared Python/runtime installation. Validate model files before activation; downloading a replacement must not destroy the currently usable model until the new copy passes integrity checks.
+
+Store Hugging Face credentials using Windows-protected secret storage (DPAPI). Model terms and gated access requirements must be accepted by the user where applicable.
+
+## 9. Live transcription window and tray lifecycle
+
+Add a separate WPF transcription window opened by its own item in the existing system-tray menu. It must use the existing single application instance and lifecycle coordinator; it must not start a second DayBell process.
+
+The window should provide live provisional/finalized transcript segments with timestamps, speaker labels that can be updated as diarization catches up, auto-scroll with a user-controlled pause, capture source selection/status (microphone, system audio, or both), start/pause/resume/stop controls, ASR/diarization status and approximate latency, manual speaker naming/correction, and clear local-engine/GPU status.
+
+Opening the window alone must not silently start recording. Capture starts only after an explicit user action. Persist session state/checkpoints so the UI can recover after a client restart without pretending capture continued while the app was closed.
+
+Live diarization may lag behind live ASR. Speaker labels are provisional until reconciled by the final diarization pass. Never promise instantaneous or certain speaker identity.
+
+## 10. Durability, privacy and acceptance criteria
+
+- Local jobs, stage outputs, model/config fingerprints and retry state are persisted in SQLite.
+- A model or preprocessing change invalidates only incompatible checkpoints.
+- A network failure after local processing preserves the final transcript and profile payload for retry.
+- Duplicate submission does not create duplicate transcript/profile records or duplicate AI jobs.
+- A successful local route sends no audio bytes to PersonalHub.
+- The default server route remains unchanged and continues to upload the recording.
+- Local failure can safely route to the existing server pipeline without losing the source.
+- New confirmed speaker profiles created locally become available through the canonical PersonalHub profile database after successful synchronization.
+- Test Russian speech, overlapping speakers, short/noisy samples, multiple OBS tracks, long recordings, low VRAM, GPU contention, model download interruption, process crash/restart, and network loss.
+- Benchmark live latency, word error rate, diarization quality, speaker-match false acceptance/rejection, CPU/RAM/VRAM, and final processing time.
+
+## 11. Suggested implementation order
+
+1. Define the local processing service boundary, local SQLite job model, and model manager.
+2. Benchmark Russian streaming ASR candidates (starting with sherpa-onnx/T-one) on real meeting audio.
+3. Add final faster-whisper processing and OBS/FFmpeg preparation.
+4. Integrate pyannote diarization and SpeechBrain ECAPA with the same model/preprocessing contract as PersonalHub.
+5. Define and implement secure profile-cache synchronization and atomic transcript + new-profile result submission with PersonalHub.
+6. Add the separate tray-launched transcription window and WASAPI live capture.
+7. Add fallback, recovery, resource arbitration, packaging, diagnostics and end-to-end acceptance tests.
+
+Do not mark any capability implemented until its code, tests, Windows packaging and real-device behavior have been verified.
