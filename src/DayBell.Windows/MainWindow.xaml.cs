@@ -149,6 +149,11 @@ public partial class MainWindow : Window
         await OpenMeetingWorkspaceAsync(meeting, "calendar");
     }
 
+    private async void OpenMeetingFromNotes(Meeting meeting)
+    {
+        await OpenMeetingWorkspaceAsync(meeting, "notes");
+    }
+
     private void MeetingTypes_Click(object sender, RoutedEventArgs e)
     {
         _meetingTypesPage ??= new MeetingTypesWindow();
@@ -157,7 +162,9 @@ public partial class MainWindow : Window
 
     private void Notes_Click(object sender, RoutedEventArgs e)
     {
-        _notesPage ??= new NotesWindow(\n            id => _viewModel.GetAllMeetings().FirstOrDefault(meeting => meeting.Id == id),\n            meeting => OpenMeetingFromCalendar(meeting));
+        _notesPage ??= new NotesWindow(
+            id => _viewModel.GetAllMeetings().FirstOrDefault(meeting => meeting.Id == id),
+            meeting => OpenMeetingFromNotes(meeting));
         NavigateToPage(_notesPage, "notes");
     }
 
