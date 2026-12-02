@@ -120,9 +120,6 @@ public sealed class LocalAudioRuntimeInstaller
                     $"Путь: {stagingDirectory}. Лог: {Tail(log, 4000)}");
             }
 
-            if (File.Exists(installerLogPath))
-                File.Delete(installerLogPath);
-
             var version = await ReadPythonVersionAsync(stagedExecutable, cancellationToken);
             if (!version.StartsWith($"Python {PythonVersion}", StringComparison.Ordinal))
                 throw new InvalidDataException(
@@ -140,6 +137,9 @@ public sealed class LocalAudioRuntimeInstaller
                     installed_at_utc = DateTimeOffset.UtcNow
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }),
                 cancellationToken);
+
+            if (File.Exists(installerLogPath))
+                File.Delete(installerLogPath);
 
             // Swap only after the staged runtime has passed both version and pip checks.
             // Keep the old folder until the new one is in place so a failed move is recoverable.
