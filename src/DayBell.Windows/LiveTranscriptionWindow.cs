@@ -38,6 +38,7 @@ public sealed class LiveTranscriptionWindow : Window
     private Task? _captureTask;
     private CancellationTokenSource? _captureCancellation;
     private string _partial = "";
+    private DateTimeOffset _sessionStartedAt;
     private bool _closing;
     private bool _stopping;
 
@@ -127,6 +128,7 @@ public sealed class LiveTranscriptionWindow : Window
 
             _status.Text = "Загружаем потоковую модель…";
             _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+            _sessionStartedAt = DateTimeOffset.UtcNow;
             await StartCaptureAsync();
             _microphone.IsEnabled = false;
             _systemAudio.IsEnabled = false;
@@ -168,7 +170,7 @@ public sealed class LiveTranscriptionWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(update.FinalText))
         {
-            _finalized.AppendLine(update.FinalText);
+            AppendFinalText(update.FinalText);
             _partial = "";
         }
         else
@@ -178,6 +180,13 @@ public sealed class LiveTranscriptionWindow : Window
         _transcript.Text = _finalized.ToString() + _partial;
         _transcript.CaretIndex = _transcript.Text.Length;
         _transcript.ScrollToEnd();
+    }
+
+    private void AppendFinalText(string text)
+    {
+        var elapsed = DateTimeOffset.UtcNow - _sessionStartedAt;
+        var timestamp = $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+        _finalized.Append('[').Append(timestamp).Append("] ").AppendLine(text);
     }
 
     private async void PauseResume_Click(object sender, RoutedEventArgs e)
@@ -252,7 +261,7 @@ public sealed class LiveTranscriptionWindow : Window
                     var final = await session.StopAsync();
                     if (!string.IsNullOrWhiteSpace(final))
                     {
-                        _finalized.AppendLine(final);
+                        AppendFinalText(final);
                         _partial = "";
                         _transcript.Text = _finalized.ToString();
                         _transcript.CaretIndex = _transcript.Text.Length;
