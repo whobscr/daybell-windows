@@ -25,7 +25,7 @@ def health() -> dict:
         "runtime_version": RUNTIME_VERSION,
         "python_version": platform.python_version(),
         "platform": platform.platform(),
-        "cuda_available": False,
+        "cuda_available": None,
         "model_directory": str(model_directory()),
     }
 
