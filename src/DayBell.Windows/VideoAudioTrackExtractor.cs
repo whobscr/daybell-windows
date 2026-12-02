@@ -3,6 +3,11 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using Button = System.Windows.Controls.Button;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using Orientation = System.Windows.Controls.Orientation;
+using SelectionMode = System.Windows.Controls.SelectionMode;
+using Thickness = System.Windows.Thickness;
 
 namespace DayBell.Windows;
 
