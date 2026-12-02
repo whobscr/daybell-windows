@@ -4,10 +4,11 @@ import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, 
 from pathlib import Path, PurePosixPath
 from gpu_resource_manager import GpuResourceManager
 from whisper_transcriber import install_model as install_whisper_model, model_status as whisper_model_status, remove_model as remove_whisper_model, transcribe as transcribe_whisper
+from speaker_pipeline import diarize_and_embed, prepare_first_audio_stream
 
 GPU_MANAGER = GpuResourceManager()
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.5.0"
+RUNTIME_VERSION = "0.6.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
@@ -38,7 +39,7 @@ def ml_environment_status():
     executable = ml_environment_python()
     expected = {
         "torch": "2.11.0+cu126", "torchaudio": "2.11.0+cu126",
-        "faster-whisper": "1.2.1", "sherpa-onnx": "2.0.3",
+        "faster-whisper": "1.2.1", "av": "18.1.1", "sherpa-onnx": "2.0.3",
         "pyannote-audio": "4.1.1", "speechbrain": "1.1.2",
         "torchcodec": "0.17.0", "ctranslate2": "4.9.1",
         "numpy": "2.2.6", "soundfile": "0.13.1"
@@ -208,7 +209,7 @@ def install_ml_environment():
     run_pip(["install", "--requirement", str(requirements)], timeout=3600)
     run_pip(["check"], timeout=300)
     check = subprocess.run([str(python), "-c",
-        "import torch, torchaudio, ctranslate2, faster_whisper, sherpa_onnx, speechbrain, pyannote.audio; "
+        "import torch, torchaudio, av, ctranslate2, faster_whisper, sherpa_onnx, speechbrain, pyannote.audio; "
         "print(torch.__version__); print(torch.cuda.is_available())"],
         check=False, capture_output=True, text=True, timeout=180,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -216,7 +217,7 @@ def install_ml_environment():
         raise RuntimeError("ML runtime smoke test failed: " + (check.stderr or check.stdout)[-6000:])
     versions = subprocess.run([str(python), "-c",
         "import importlib.metadata as m, json; "
-        "names=['torch','torchaudio','faster-whisper','sherpa-onnx','pyannote-audio','speechbrain','torchcodec','ctranslate2']; "
+        "names=['torch','torchaudio','faster-whisper','av','sherpa-onnx','pyannote-audio','speechbrain','torchcodec','ctranslate2']; "
         "print(json.dumps({n:m.version(n) for n in names}))"],
         check=True, capture_output=True, text=True, timeout=60,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -255,12 +256,27 @@ def dispatch(message):
         elif method == "whisper.install": result = install_whisper_model(str(params.get("model_id", "small")))
         elif method == "whisper.remove": result = remove_whisper_model(str(params.get("model_id", "small")))
         elif method == "audio.transcribe":
-            result = transcribe_whisper(
-                str(params.get("source_path", "")),
-                str(params.get("model_id", "small")),
-                str(params.get("language", "ru")),
-                int(params.get("beam_size", 5)),
-                bool(params.get("word_timestamps", True)))
+            source_path = str(params.get("source_path", ""))
+            hf_token = str(params.get("hf_token", "")).strip()
+            if not hf_token:
+                raise ValueError("A Hugging Face token is required for local speaker diarization")
+            work_root = data_root() / "local-audio-work"
+            work_root.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix="recording-", dir=work_root) as temporary:
+                prepared_path = prepare_first_audio_stream(source_path, str(Path(temporary) / "prepared.wav"))
+                result = transcribe_whisper(
+                    prepared_path,
+                    str(params.get("model_id", "small")),
+                    str(params.get("language", "ru")),
+                    int(params.get("beam_size", 5)),
+                    bool(params.get("word_timestamps", True)))
+                result["source_name"] = Path(source_path).name
+                speaker_result = diarize_and_embed(
+                    prepared_path, hf_token,
+                    params.get("profiles") if isinstance(params.get("profiles"), list) else [],
+                    result.get("segments", []),
+                    prefer_gpu=True)
+                result.update(speaker_result)
         elif method == "gpu.status": result = GPU_MANAGER.status()
         elif method == "gpu.plan":
             result = GPU_MANAGER.plan(

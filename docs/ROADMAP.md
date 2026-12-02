@@ -111,9 +111,11 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [x] Add allowlisted T-one Russian streaming-model install/list/remove operations with safe extraction and NVIDIA/PyTorch CUDA diagnostics.
 - [x] Add SQLite local-audio job persistence, idempotent enqueue and interrupted-job recovery; startup recovery is isolated from alarm startup failures.
 - [x] Add allowlisted faster-whisper small model lifecycle and local final Russian transcription with timestamped segments/word timestamps (CPU int8; GPU remains gated on CTranslate2/cuDNN validation).
-- [ ] Add OBS multi-track selection/extraction and full media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
+- [ ] Add OBS multi-track selection/extraction and full media preparation (current local route decodes the first audio stream to mono 16 kHz PCM16 WAV).
+- [x] Add local pyannote Community-1 diarization and SpeechBrain ECAPA-TDNN embeddings with serialized GPU/CPU resource use and PersonalHub-compatible preprocessing.
 - [x] Add durable local ASR result submission to PersonalHub without uploading the original recording; DPAPI-protect pending transcript payloads and retry with a stable idempotency key.
-- [ ] Add secure speaker-profile cache synchronization, pyannote diarization, ECAPA embeddings and confirmed new-profile submission to PersonalHub.
+- [x] Synchronize the owner-scoped PersonalHub speaker-profile cache, validate its model/preprocessing contract, match locally with the server threshold/margin, and submit recording-local speakers, turns and ECAPA embeddings with the transcript.
+- [ ] Add explicit Windows speaker naming/enrollment confirmation before creating new canonical profiles; unconfirmed embeddings are stored only with the transcript speaker until the user assigns an identity.
 - [ ] Add WASAPI microphone/system-audio capture and the separate tray-launched live transcription window.
 - [x] Add explicit server-route fallback only before a local result is durably committed, plus local result retry using the same recording fingerprint/idempotency key.
 - [ ] Add end-to-end tests on constrained GPUs and verify local transcript upload against a live PersonalHub instance.

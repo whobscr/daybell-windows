@@ -52,7 +52,15 @@
                 <TextBlock Text="Локальная обработка записей" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                 <TextBlock Text="Необязательный режим обработки на этом компьютере. По умолчанию записи отправляются в PersonalHub и обрабатываются сервером — этот путь не меняется." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,12" />
                 <CheckBox x:Name="LocalAudioEnabledCheckBox" Content="Предпочитать локальную обработку аудио на этом компьютере" Click="LocalAudioEnabled_Click" />
-                <TextBlock Text="Сейчас этот переключатель сохраняет предпочтение, но ещё не меняет обработку: все записи продолжают отправляться в PersonalHub. После подключения локального конвейера успешный локальный маршрут будет передавать на сервер только текст и структурированные результаты." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,5,0,10" />
+                <TextBlock Text="При включении запись обрабатывается локально: Whisper, диаризация и голосовые эмбеддинги. В PersonalHub отправляются только текст и структурированные результаты, исходное аудио не загружается. При ошибке до сохранения результата приложение предложит стандартную серверную обработку." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,5,0,10" />
+                <TextBlock Text="Hugging Face token для pyannote Community-1" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,8,0,5" />
+                <PasswordBox x:Name="LocalAudioHuggingFaceTokenBox" Tag="hf_..." />
+                <TextBlock Text="Сначала откройте pyannote/speaker-diarization-community-1 на Hugging Face и примите условия доступа. Токен хранится локально в DPAPI CurrentUser и передаётся только локальному runtime; он не отправляется в PersonalHub." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="0,5,0,8" />
+                <WrapPanel HorizontalAlignment="Right">
+                  <Button Content="Сохранить HF token" Click="SaveLocalAudioHuggingFaceToken_Click" Margin="0,0,8,8" />
+                  <Button Content="Удалить token" Click="DeleteLocalAudioHuggingFaceToken_Click" Margin="0,0,0,8" />
+                </WrapPanel>
+                <TextBlock x:Name="LocalAudioHuggingFaceTokenStatusText" Text="Hugging Face token не сохранён." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="0,0,0,8" />
                 <WrapPanel HorizontalAlignment="Right">
                   <Button Content="Установить Python и pip" Click="InstallLocalAudioRuntime_Click" Margin="0,0,8,8" />
                   <Button Content="Проверить локальный runtime" Click="CheckLocalAudioRuntime_Click" Margin="0,0,0,8" />

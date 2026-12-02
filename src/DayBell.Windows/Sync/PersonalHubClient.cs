@@ -571,10 +571,10 @@ public sealed record PersonalHubSpeakerEmbeddingContractDto(
     string Normalization);
 
 public sealed record PersonalHubSpeakerProfileCacheItemDto(
-    Guid Id,
-    string Name,
+    [property: JsonPropertyName("id")] Guid Id,
+    [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("sample_count")] int SampleCount,
-    float[] Embedding,
+    [property: JsonPropertyName("embedding")] float[] Embedding,
     [property: JsonPropertyName("embedding_model")] string EmbeddingModel,
     [property: JsonPropertyName("embedding_model_version")] string EmbeddingModelVersion,
     [property: JsonPropertyName("embedding_preprocessing")] string EmbeddingPreprocessing,
