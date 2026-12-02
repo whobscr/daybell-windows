@@ -50,6 +50,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
                  if line.strip() and not line.startswith("#")]
         self.assertTrue(lines)
         self.assertTrue(all("==" in line for line in lines))
+        self.assertIn("av==18.1.1", lines)
         self.assertIn("pyannote-audio==4.1.1", lines)
         self.assertIn("speechbrain==1.1.2", lines)
         self.assertIn("sherpa-onnx==2.0.3", lines)
