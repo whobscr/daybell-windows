@@ -99,6 +99,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
     {
         var pageCount = Math.Max(1, (int)Math.Ceiling(_allConversations.Count / (double)ConversationPageSize));
         _conversationPage = Math.Clamp(_conversationPage, 1, pageCount);
+        var wasLoading = _loadingConversations;
         _loadingConversations = true;
         _conversations.Clear();
         foreach (var conversation in _allConversations
@@ -109,7 +110,7 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         ConversationPageText.Text = $"{_conversationPage} / {pageCount}";
         PreviousConversationPageButton.IsEnabled = _conversationPage > 1;
         NextConversationPageButton.IsEnabled = _conversationPage < pageCount;
-        _loadingConversations = false;
+        _loadingConversations = wasLoading;
     }
 
     private void PreviousConversationPage_Click(object sender, RoutedEventArgs e)
