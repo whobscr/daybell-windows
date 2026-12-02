@@ -7,9 +7,19 @@ public sealed record ThemePalette(string Accent, string AccentContainer, string 
     {
         var source = ParseHex(accentHex);
         var lch = ToOklch(ToOklab(source));
-        var primary = isDark
-            ? FromOklch(Math.Clamp(0.64 + (lch.L - 0.60) * 0.08, 0.61, 0.68), lch.C * 0.58, lch.H)
-            : FromOklch(Math.Clamp(lch.L, 0.48, 0.68), lch.C, lch.H);
+        var primaryLightness = isDark ? 0.56 : Math.Clamp(lch.L, 0.48, 0.68);
+        var primaryChroma = isDark ? lch.C * 0.50 : lch.C;
+        var primary = FromOklch(primaryLightness, primaryChroma, lch.H);
+        // Keep white foreground in dark mode. If a very bright hue needs it,
+        // lower lightness slightly until the accent itself reaches WCAG AA.
+        if (isDark)
+        {
+            while (Contrast(primary, (255, 255, 255)) < 4.5 && primaryLightness > 0.42)
+            {
+                primaryLightness -= 0.01;
+                primary = FromOklch(primaryLightness, primaryChroma, lch.H);
+            }
+        }
         var p = ToOklch(ToOklab(primary));
         var container = isDark
             ? FromOklch(0.295, Math.Min(p.C * 0.24, 0.055), p.H)
@@ -20,7 +30,7 @@ public sealed record ThemePalette(string Accent, string AccentContainer, string 
         var hover = isDark
             ? FromOklch(Math.Min(0.79, p.L + 0.065), p.C * 0.78, p.H)
             : FromOklch(Math.Max(0.40, p.L - 0.065), p.C, p.H);
-        var onAccent = Contrast(primary, (0, 0, 0)) >= Contrast(primary, (255, 255, 255)) ? "#000000" : "#FFFFFF";
+        var onAccent = isDark || Contrast(primary, (255, 255, 255)) >= Contrast(primary, (0, 0, 0)) ? "#FFFFFF" : "#000000";
         return new(ToHex(primary), ToHex(container), onAccent,
             isDark ? "#171923" : "#F6F5FA", isDark ? "#242735" : "#FFFFFF",
             isDark ? "#F1F2F8" : "#20212A", ToHex(hover), ToHex(selected));
