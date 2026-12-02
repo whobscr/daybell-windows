@@ -32,6 +32,8 @@ class LiveTranscriber:
             np.zeros(int(0.3 * self._sample_rate), dtype=np.float32),
         )
         self._closed = False
+        from live_speaker_tracker import LiveSpeakerTracker
+        self._speaker_tracker = LiveSpeakerTracker()
 
     def accept_base64(self, samples_base64: str, sample_rate_hz: int) -> dict:
         if self._closed:
@@ -52,6 +54,7 @@ class LiveTranscriber:
         if not self._np.isfinite(samples).all():
             raise ValueError("Audio frame contains non-finite samples")
 
+        self._speaker_tracker.accept_samples(samples)
         self._stream.accept_waveform(sample_rate_hz, samples)
         while self._recognizer.is_ready(self._stream):
             self._recognizer.decode_stream(self._stream)
@@ -62,7 +65,7 @@ class LiveTranscriber:
         if endpoint:
             self._recognizer.reset(self._stream)
         return {"partial_text": "" if endpoint else text, "final_text": final_text,
-                "endpoint": endpoint}
+                "endpoint": endpoint, "speaker_updates": self._speaker_tracker.poll_updates()}
 
     def finish(self) -> dict:
         if self._closed:
@@ -76,4 +79,5 @@ class LiveTranscriber:
         while self._recognizer.is_ready(self._stream):
             self._recognizer.decode_stream(self._stream)
         result = self._recognizer.get_result(self._stream)
-        return {"final_text": (result.text or "").strip()}
+        speaker_updates = self._speaker_tracker.finish()
+        return {"final_text": (result.text or "").strip(), "speaker_updates": speaker_updates}
