@@ -109,3 +109,12 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [ ] Add secure speaker-profile cache synchronization and idempotent transcript + new-profile submission to PersonalHub.
 - [ ] Add WASAPI microphone/system-audio capture and the separate tray-launched live transcription window.
 - [ ] Add server-route fallback, local result retry/recovery, model download/removal lifecycle and end-to-end tests on constrained GPUs.
+
+
+## Optional local GPU audio processing — implementation status
+
+- [x] PersonalHub client DTOs and REST methods for speaker-profile cache retrieval and local transcript/result submission.
+- [ ] Local processing runtime and model lifecycle.
+- [ ] Live capture, streaming ASR and tray-launched transcription window.
+- [ ] Local final Whisper, pyannote diarization and ECAPA embedding pipeline.
+- [ ] End-to-end local result retry/outbox and model/GPU resource management.
