@@ -100,6 +100,22 @@ public sealed record LocalAudioMlEnvironmentStatus(
     [property: JsonPropertyName("cuda_available")] bool? CudaAvailable,
     [property: JsonPropertyName("torch_version")] string? TorchVersion);
 
+public sealed record LocalAudioStreamInfo(
+    [property: JsonPropertyName("stream_index")] int StreamIndex,
+    [property: JsonPropertyName("codec")] string Codec,
+    [property: JsonPropertyName("sample_rate_hz")] int SampleRateHz,
+    [property: JsonPropertyName("channels")] int Channels,
+    [property: JsonPropertyName("channel_layout")] string ChannelLayout,
+    [property: JsonPropertyName("duration_seconds")] double? DurationSeconds,
+    [property: JsonPropertyName("start_seconds")] double? StartSeconds,
+    [property: JsonPropertyName("language")] string? Language,
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("default")] bool IsDefault);
+
+public sealed record LocalAudioStreamInspection(
+    [property: JsonPropertyName("streams")] IReadOnlyList<LocalAudioStreamInfo> Streams,
+    [property: JsonPropertyName("default_stream_index")] int DefaultStreamIndex);
+
 public sealed class LocalAudioRuntimeClient
 {
     public const string ProtocolVersion = "1";
@@ -197,11 +213,23 @@ public sealed class LocalAudioRuntimeClient
         await InvokeAsync("whisper.remove", new { model_id = modelId }, cancellationToken);
     }
 
+    public async Task<LocalAudioStreamInspection> InspectAudioStreamsAsync(
+        string sourcePath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
+        var result = await InvokeAsync("audio.inspect", new { source_path = sourcePath }, cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioStreamInspection>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime не вернул список аудиодорожек.");
+    }
+
     public async Task<JsonElement> TranscribeLocalAsync(
         string sourcePath, string hfToken,
         IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> profiles,
         string modelId = "small", string language = "ru",
-        bool wordTimestamps = true, CancellationToken cancellationToken = default)
+        bool wordTimestamps = true, CancellationToken cancellationToken = default,
+        IReadOnlyList<int>? streamIndices = null)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
@@ -210,7 +238,7 @@ public sealed class LocalAudioRuntimeClient
         return await InvokeAsync("audio.transcribe",
             new { source_path = sourcePath, model_id = modelId, language,
                   beam_size = 5, word_timestamps = wordTimestamps,
-                  hf_token = hfToken, profiles },
+                  hf_token = hfToken, profiles, stream_indices = streamIndices },
             cancellationToken, operationTimeout: TimeSpan.FromHours(6));
     }
 
