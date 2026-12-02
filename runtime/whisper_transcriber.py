@@ -88,8 +88,6 @@ def transcribe(
     faster-whisper decodes common audio/video containers through PyAV, which
     bundles FFmpeg libraries. The current version uses the first audio stream.
     """
-    from faster_whisper import WhisperModel
-
     source = Path(source_path).expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError("Recording file does not exist")
@@ -102,6 +100,8 @@ def transcribe(
     target = model_root(model_id)
     if not model_status(model_id)["installed"]:
         raise FileNotFoundError("Whisper model is not installed")
+    from faster_whisper import WhisperModel
+
     model = WhisperModel(str(target), device="cpu", compute_type="int8", cpu_threads=max(1, min(os.cpu_count() or 4, 8)))
     try:
         segments, info = model.transcribe(
