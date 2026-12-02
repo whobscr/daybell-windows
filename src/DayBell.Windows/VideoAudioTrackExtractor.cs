@@ -3,11 +3,6 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using Button = System.Windows.Controls.Button;
-using HorizontalAlignment = System.Windows.HorizontalAlignment;
-using Orientation = System.Windows.Controls.Orientation;
-using SelectionMode = System.Windows.Controls.SelectionMode;
-using Thickness = System.Windows.Thickness;
 
 namespace DayBell.Windows;
 
@@ -229,8 +224,8 @@ internal sealed class VideoAudioTrackSelectorWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 12, 0, 0)
         };
-        var cancel = new Button { Content = "Отмена", MinWidth = 90, Padding = new Thickness(12, 6), Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
-        var accept = new Button { Content = "Использовать аудио", MinWidth = 140, Padding = new Thickness(12, 6), IsDefault = true };
+        var cancel = new Button { Content = "Отмена", MinWidth = 90, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+        var accept = new Button { Content = "Использовать аудио", MinWidth = 140, Padding = new Thickness(12, 6, 12, 6), IsDefault = true };
         accept.Click += (_, _) =>
         {
             var selected = _tracksList.SelectedItems.Cast<VideoAudioTrack>().ToArray();
