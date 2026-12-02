@@ -123,11 +123,31 @@
                       Click="ShortTranscript_Click" IsEnabled="False"/>
             </StackPanel>
             <ListBox x:Name="TranscriptSegmentsList" Margin="0,4,0,10"
-                     DisplayMemberPath="DisplayText" SelectionChanged="TranscriptSegmentsList_SelectionChanged"
+                     SelectionChanged="TranscriptSegmentsList_SelectionChanged"
                      ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.CanContentScroll="False"
                      VirtualizingPanel.IsVirtualizing="False"
-                     Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}"/>
+                     HorizontalContentAlignment="Stretch"
+                     Background="Transparent" Foreground="{DynamicResource DayBellText}"
+                     BorderThickness="0">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="Padding" Value="0,8"/>
+                  <Setter Property="Margin" Value="0"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  <Setter Property="Background" Value="Transparent"/>
+                  <Setter Property="BorderThickness" Value="0"/>
+                  <Setter Property="Focusable" Value="False"/>
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap"
+                             Foreground="{DynamicResource DayBellText}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
             <TextBlock x:Name="ShortTranscriptText" Visibility="Collapsed" TextWrapping="Wrap"
                        Foreground="{DynamicResource DayBellText}" Margin="0,4,0,10"/>
             <TextBlock Text="Переходы к источникам AI-выводов" FontWeight="SemiBold"
