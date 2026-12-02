@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace DayBell.Windows.Runtime;
 
-public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint);
+public sealed record LiveSpeakerUpdate(string SpeakerId, string Label, double StartSeconds, double EndSeconds, double? Similarity, string? Error);\npublic sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates);
 
 /// <summary>Long-lived JSON-lines connection to the DayBell Python sidecar.</summary>
 public sealed class LocalAudioStreamingSession : IAsyncDisposable
@@ -87,10 +87,25 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         var result = await SendRequestAsync("live.audio",
             new { session_id = _sessionId, sample_rate_hz = sampleRateHz, samples_base64 = encoded },
             cancellationToken);
+        var speakerUpdates = new List<LiveSpeakerUpdate>();
+        if (result.TryGetProperty("speaker_updates", out var updates) && updates.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in updates.EnumerateArray())
+            {
+                speakerUpdates.Add(new LiveSpeakerUpdate(
+                    item.TryGetProperty("speaker_id", out var speakerId) ? speakerId.GetString() ?? "" : "",
+                    item.TryGetProperty("label", out var label) ? label.GetString() ?? "" : "",
+                    item.TryGetProperty("start_seconds", out var start) ? start.GetDouble() : 0,
+                    item.TryGetProperty("end_seconds", out var end) ? end.GetDouble() : 0,
+                    item.TryGetProperty("similarity", out var similarity) && similarity.ValueKind == JsonValueKind.Number ? similarity.GetDouble() : null,
+                    item.TryGetProperty("error", out var error) ? error.GetString() : null));
+            }
+        }
         return new LiveTranscriptionUpdate(
             result.TryGetProperty("partial_text", out var partial) ? partial.GetString() ?? "" : "",
             result.TryGetProperty("final_text", out var final) ? final.GetString() ?? "" : "",
-            result.TryGetProperty("endpoint", out var endpoint) && endpoint.GetBoolean());
+            result.TryGetProperty("endpoint", out var endpoint) && endpoint.GetBoolean(),
+            speakerUpdates);
     }
 
     public async Task<string> StopAsync(CancellationToken cancellationToken = default)
