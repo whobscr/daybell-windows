@@ -9,9 +9,38 @@ public static class DiagnosticLog
     private static readonly string DirectoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
     private static readonly string FilePath = Path.Combine(DirectoryPath, "diagnostics.log");
+    private static readonly string EnabledFilePath = Path.Combine(DirectoryPath, "diagnostics.enabled");
     private const long MaxBytes = 2 * 1024 * 1024;
+    private static bool? _enabled;
 
     public static string FileName => FilePath;
+
+    public static bool IsEnabled
+    {
+        get
+        {
+            lock (Gate)
+                return ReadEnabledUnsafe();
+        }
+    }
+
+    public static void SetEnabled(bool enabled)
+    {
+        lock (Gate)
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            File.WriteAllText(EnabledFilePath, enabled ? "true" : "false");
+            _enabled = enabled;
+
+            if (!enabled)
+            {
+                if (File.Exists(FilePath))
+                    File.Delete(FilePath);
+                if (File.Exists(FilePath + ".1"))
+                    File.Delete(FilePath + ".1");
+            }
+        }
+    }
 
     public static void Write(string category, string message, Exception? exception = null)
     {
@@ -19,6 +48,9 @@ public static class DiagnosticLog
         {
             lock (Gate)
             {
+                if (!ReadEnabledUnsafe())
+                    return;
+
                 Directory.CreateDirectory(DirectoryPath);
                 if (File.Exists(FilePath) && new FileInfo(FilePath).Length > MaxBytes)
                 {
@@ -38,16 +70,38 @@ public static class DiagnosticLog
     {
         lock (Gate)
         {
+            if (!ReadEnabledUnsafe())
+                return "";
+
             var previous = File.Exists(FilePath + ".1") ? File.ReadAllText(FilePath + ".1") : "";
             var current = File.Exists(FilePath) ? File.ReadAllText(FilePath) : "";
             return previous + current;
         }
     }
 
+    private static bool ReadEnabledUnsafe()
+    {
+        if (_enabled.HasValue)
+            return _enabled.Value;
+
+        try
+        {
+            _enabled = !File.Exists(EnabledFilePath) ||
+                       !string.Equals(File.ReadAllText(EnabledFilePath).Trim(), "false",
+                           StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            _enabled = true;
+        }
+
+        return _enabled.Value;
+    }
+
     private static string Redact(string value)
     {
-        value = Regex.Replace(value, "(?i)(Bearer\\\\s+)[^\\\\s]+", "$1[REDACTED]");
-        value = Regex.Replace(value, "(?i)(access_token|device_token|refresh_token|token)(\\\\s*[=:]\\\\s*)[^\\\\s,}]+", "$1$2[REDACTED]");
+        value = Regex.Replace(value, "(?i)(Bearer\\s+)[^\\s]+", "$1[REDACTED]");
+        value = Regex.Replace(value, "(?i)(access_token|device_token|refresh_token|token)(\\s*[=:]\\s*)[^\\s,}]+", "$1$2[REDACTED]");
         return value;
     }
 }
