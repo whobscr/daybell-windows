@@ -1,4 +1,3 @@
-using System.Windows;
 using DayBell.Windows;
 
 namespace DayBell.Core.Tests;
@@ -10,15 +9,16 @@ public sealed class ScrollBoundaryGateTests
     {
         var boundary = new object();
         var gate = new ScrollBoundaryGate();
-        var originalPoint = new Point(100, 80);
+        const double originalX = 100;
+        const double originalY = 80;
 
-        gate.Lock(boundary, direction: 1, originalPoint);
+        gate.Lock(boundary, direction: 1, originalX, originalY);
 
         Assert.True(gate.IsLocked);
-        Assert.False(gate.TryUnlock(originalPoint));
+        Assert.False(gate.TryUnlock(originalX, originalY));
         Assert.True(gate.IsLocked);
 
-        Assert.True(gate.TryUnlock(new Point(100.1, 80)));
+        Assert.True(gate.TryUnlock(100.1, 80));
 
         Assert.False(gate.IsLocked);
         Assert.True(gate.IsBypassing);
@@ -29,8 +29,8 @@ public sealed class ScrollBoundaryGateTests
     {
         var boundary = new object();
         var gate = new ScrollBoundaryGate();
-        gate.Lock(boundary, direction: -1, new Point(10, 10));
-        gate.TryUnlock(new Point(11, 10));
+        gate.Lock(boundary, direction: -1, 10, 10);
+        gate.TryUnlock(11, 10);
 
         Assert.True(gate.ShouldBypass(boundary, direction: -1, pointerInsideBoundary: true));
         Assert.True(gate.IsBypassing);
@@ -59,10 +59,10 @@ public sealed class ScrollBoundaryGateTests
         var firstBoundary = new object();
         var secondBoundary = new object();
         var gate = new ScrollBoundaryGate();
-        gate.Lock(firstBoundary, direction: 1, new Point(0, 0));
-        gate.TryUnlock(new Point(1, 0));
+        gate.Lock(firstBoundary, direction: 1, 0, 0);
+        gate.TryUnlock(1, 0);
 
-        gate.Lock(secondBoundary, direction: -1, new Point(5, 5));
+        gate.Lock(secondBoundary, direction: -1, 5, 5);
 
         Assert.True(gate.IsLocked);
         Assert.False(gate.IsBypassing);
