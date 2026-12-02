@@ -103,7 +103,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 
 See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture and acceptance criteria. This is additive and opt-in; the existing server-side audio processing remains the default and unchanged.
 
-- [ ] Define and benchmark a Russian streaming ASR model for live transcription (sherpa-onnx/T-one is an initial candidate, not a final selection).
+- [x] Select sherpa-onnx T-one CTC as the initial Russian streaming ASR candidate and add its model lifecycle; real-device quality/performance benchmarking remains pending.
 - [x] Add the isolated Python sidecar protocol, health handshake, persisted opt-in setting and DayBell-owned model/cache directory contract.
 - [ ] Bootstrap the private Python runtime and GPU resource manager.
 - [x] Add allowlisted T-one Russian streaming-model install/list/remove operations with safe extraction and NVIDIA/PyTorch CUDA diagnostics.
