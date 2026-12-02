@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - "feature/local-audio-gpu-resource-manager"
+      - "feature/local-audio-whisper-transcription"
     paths:
       - "runtime/**"
       - ".github/workflows/local-audio-runtime.yml"
