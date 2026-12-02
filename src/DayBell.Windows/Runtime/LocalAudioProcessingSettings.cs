@@ -116,7 +116,12 @@ public sealed class LocalAudioRuntimeClient
                 result.GetProperty("runtime_version").GetString()!,
                 result.GetProperty("python_version").GetString()!,
                 result.GetProperty("platform").GetString()!,
-                result.GetProperty("cuda_available").ValueKind switch\n                {\n                    JsonValueKind.True => true,\n                    JsonValueKind.False => false,\n                    _ => null\n                },
+                result.GetProperty("cuda_available").ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => null
+                },
                 result.GetProperty("model_directory").GetString()!);
         }
         finally
