@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
-  <Grid Margin="24">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <ScrollViewer x:Name="MeetingPageScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24">
     <Grid Margin="0,0,0,18">
       <StackPanel>
         <TextBlock Text="MEETING WORKSPACE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}"/>
@@ -14,8 +14,8 @@
       </StackPanel>
       <Button Content="Назад" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="12,7" Click="Close_Click"/>
     </Grid>
-    <Grid Grid.Row="1">
-      <Grid.RowDefinitions><RowDefinition Height="2*"/><RowDefinition Height="3*"/></Grid.RowDefinitions>
+    <Grid Height="390" Margin="0,0,0,12">
+      <Grid.RowDefinitions><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
       <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16">
         <DockPanel>
@@ -56,8 +56,10 @@
           </DockPanel>
         </Grid>
       </Border>
-      <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" Background="{DynamicResource DayBellCard}"
-              BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16">
+    </Grid>
+    <Border x:Name="TranscriptCard" Height="560" Background="{DynamicResource DayBellCard}"
+            BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16"
+            Margin="0,0,0,24">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
             <DockPanel>
@@ -97,17 +99,12 @@
               <Button x:Name="ShortTranscriptButton" Content="Сокращённый текст" Padding="10,5"
                       Click="ShortTranscript_Click" IsEnabled="False"/>
             </StackPanel>
-            <ListBox x:Name="TranscriptSegmentsList" Margin="0,4,0,4" Height="250"
+            <ListBox x:Name="TranscriptSegmentsList" Margin="0,4,0,10"
                      DisplayMemberPath="DisplayText" SelectionChanged="TranscriptSegmentsList_SelectionChanged"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     ScrollViewer.CanContentScroll="True"
-                     VirtualizingPanel.IsVirtualizing="True"
+                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     ScrollViewer.CanContentScroll="False"
+                     VirtualizingPanel.IsVirtualizing="False"
                      Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
-              <Button x:Name="PreviousTranscriptPageButton" Content="‹" Padding="8,4" Click="PreviousTranscriptPage_Click"/>
-              <TextBlock x:Name="TranscriptPageText" VerticalAlignment="Center" Margin="8,0" FontSize="10" Foreground="{DynamicResource DayBellMuted}"/>
-              <Button x:Name="NextTranscriptPageButton" Content="›" Padding="8,4" Click="NextTranscriptPage_Click"/>
-            </StackPanel>
             <TextBlock x:Name="ShortTranscriptText" Visibility="Collapsed" TextWrapping="Wrap"
                        Foreground="{DynamicResource DayBellText}" Margin="0,4,0,10"/>
             <TextBlock Text="Переходы к источникам AI-выводов" FontWeight="SemiBold"
@@ -116,8 +113,8 @@
             <TextBlock Text="AI-результат" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
             <TextBlock x:Name="AnalysisText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,4,0,0"/>
           </StackPanel>
-        </ScrollViewer>
-      </Border>
-    </Grid>
-  </Grid>
+      </ScrollViewer>
+    </Border>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>
