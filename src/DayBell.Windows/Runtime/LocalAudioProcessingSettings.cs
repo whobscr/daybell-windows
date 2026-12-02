@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DayBell.Windows.Runtime;
 
@@ -52,9 +53,15 @@ public sealed record LocalAudioRuntimeHealth(
     string ModelDirectory);
 
 public sealed record LocalAudioModelStatus(
-    string Id, bool Installed, string Path, Dictionary<string, LocalAudioModelFile> Files,
-    bool Streaming, string Language, string Provider, int SampleRateHz);
-public sealed record LocalAudioModelFile(long SizeBytes);
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("installed")] bool Installed,
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("files")] Dictionary<string, LocalAudioModelFile> Files,
+    [property: JsonPropertyName("streaming")] bool Streaming,
+    [property: JsonPropertyName("language")] string Language,
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("sample_rate_hz")] int SampleRateHz);
+public sealed record LocalAudioModelFile([property: JsonPropertyName("size_bytes")] long SizeBytes);
 public sealed record LocalAudioGpuDiagnostics(
     bool NvidiaSmi, string? GpuName, string? DriverVersion,
     bool? TorchCudaAvailable, string? TorchVersion, string? CudaRuntimeVersion);
@@ -114,7 +121,7 @@ public sealed class LocalAudioRuntimeClient
     public async Task<IReadOnlyList<LocalAudioModelStatus>> ListModelsAsync(CancellationToken cancellationToken = default)
     {
         var result = await InvokeAsync("models.list", cancellationToken: cancellationToken);
-        return JsonSerializer.Deserialize<List<LocalAudioModelStatus>>(result.GetProperty("models").GetRawText())
+        return JsonSerializer.Deserialize<List<LocalAudioModelStatus>>(result.GetProperty("models").GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? [];
     }
 
@@ -122,7 +129,7 @@ public sealed class LocalAudioRuntimeClient
     {
         var result = await InvokeAsync("models.install",
             new { model_id = RussianStreamingModelId }, cancellationToken);
-        return JsonSerializer.Deserialize<LocalAudioModelStatus>(result.GetRawText())
+        return JsonSerializer.Deserialize<LocalAudioModelStatus>(result.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Runtime вернул пустой статус модели.");
     }
 
