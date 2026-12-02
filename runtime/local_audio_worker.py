@@ -39,7 +39,7 @@ def ml_environment_status():
     executable = ml_environment_python()
     expected = {
         "torch": "2.11.0+cu126", "torchaudio": "2.11.0+cu126",
-        "faster-whisper": "1.2.1", "sherpa-onnx": "2.0.3",
+        "faster-whisper": "1.2.1", "av": "18.1.1", "sherpa-onnx": "2.0.3",
         "pyannote-audio": "4.1.1", "speechbrain": "1.1.2",
         "torchcodec": "0.17.0", "ctranslate2": "4.9.1",
         "numpy": "2.2.6", "soundfile": "0.13.1"
@@ -209,7 +209,7 @@ def install_ml_environment():
     run_pip(["install", "--requirement", str(requirements)], timeout=3600)
     run_pip(["check"], timeout=300)
     check = subprocess.run([str(python), "-c",
-        "import torch, torchaudio, ctranslate2, faster_whisper, sherpa_onnx, speechbrain, pyannote.audio; "
+        "import torch, torchaudio, av, ctranslate2, faster_whisper, sherpa_onnx, speechbrain, pyannote.audio; "
         "print(torch.__version__); print(torch.cuda.is_available())"],
         check=False, capture_output=True, text=True, timeout=180,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -217,7 +217,7 @@ def install_ml_environment():
         raise RuntimeError("ML runtime smoke test failed: " + (check.stderr or check.stdout)[-6000:])
     versions = subprocess.run([str(python), "-c",
         "import importlib.metadata as m, json; "
-        "names=['torch','torchaudio','faster-whisper','sherpa-onnx','pyannote-audio','speechbrain','torchcodec','ctranslate2']; "
+        "names=['torch','torchaudio','faster-whisper','av','sherpa-onnx','pyannote-audio','speechbrain','torchcodec','ctranslate2']; "
         "print(json.dumps({n:m.version(n) for n in names}))"],
         check=True, capture_output=True, text=True, timeout=60,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
