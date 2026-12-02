@@ -1,15 +1,14 @@
-# IMPORTANT: This workflow runs on a slow, self-hosted Windows runner.
-# Keep it restricted to pushes to main (merges) only.
-# NEVER add pull_request, feature/side-branch push, or workflow_dispatch triggers here:
-# they flood the local runner's queue with builds for every commit and PR update.
-# Release builds are handled separately by release.yml on version tags.
+# CI uses GitHub-hosted Windows runners; never route builds to the personal self-hosted PC.
+# Validate pull requests and main merges. Release packaging remains in release.yml.
 name: CI
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
 jobs:
   build-and-test:
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     defaults:
       run:
         shell: cmd
