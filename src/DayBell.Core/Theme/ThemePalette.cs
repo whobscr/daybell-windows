@@ -8,7 +8,7 @@ public sealed record ThemePalette(string Accent, string AccentContainer, string 
         var source = ParseHex(accentHex);
         var lch = ToOklch(ToOklab(source));
         var primary = isDark
-            ? FromOklch(Math.Clamp(0.70 + (lch.L - 0.60) * 0.10, 0.66, 0.75), lch.C * 0.72, lch.H)
+            ? FromOklch(Math.Clamp(0.64 + (lch.L - 0.60) * 0.08, 0.61, 0.68), lch.C * 0.58, lch.H)
             : FromOklch(Math.Clamp(lch.L, 0.48, 0.68), lch.C, lch.H);
         var p = ToOklch(ToOklab(primary));
         var container = isDark
