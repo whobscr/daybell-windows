@@ -240,7 +240,11 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_allowExit) return;
+        if (_allowExit)
+        {
+            _liveTranscriptionWindow?.Close();
+            return;
+        }
         e.Cancel = true;
         Hide();
     }
