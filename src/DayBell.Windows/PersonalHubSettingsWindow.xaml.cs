@@ -258,7 +258,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
     }
     private void AccentSpectrum_MouseDown(object sender,MouseButtonEventArgs e){_selectingAccentSpectrum=true;AccentSaturationValueBorder.CaptureMouse();UpdateAccentSpectrumSelection(e);}
     private void AccentSpectrum_MouseMove(object sender,MouseEventArgs e){if(_selectingAccentSpectrum&&e.LeftButton==MouseButtonState.Pressed)UpdateAccentSpectrumSelection(e);}
-    private void AccentSpectrum_MouseUp(object sender,MouseButtonEventArgs e){UpdateAccentSpectrumSelection(e);_selectingAccentSpectrum=false;AccentSaturationValueBorder.ReleaseMouseCapture();}
+    private void AccentSpectrum_MouseUp(object sender,MouseButtonEventArgs e){UpdateAccentSpectrumSelection(e);_selectingAccentSpectrum=false;AccentSaturationValueBorder.ReleaseMouseCapture();PersistAccentColor();}
     private void UpdateAccentSpectrumSelection(MouseEventArgs e)
     {
         var p=e.GetPosition(AccentSaturationValueBorder);
@@ -271,7 +271,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
     private void AccentHexBox_TextChanged(object sender,TextChangedEventArgs e){if(!_updatingAccentColor&&IsLoaded&&TryParseAccent(AccentHexBox.Text,out var color))SetAccentColor(color,true,false);}
     private void AccentHexBox_LostFocus(object sender,RoutedEventArgs e){if(TryParseAccent(AccentHexBox.Text,out var color))SetAccentColor(color,true);}
     private void SetAccentColor(string hex,bool updateHue){if(TryParseAccent(hex,out var color))SetAccentColor(color,updateHue);}
-    private void SetAccentColor(Color color,bool updateHue,bool updateHex=true)
+    private void SetAccentColor(Color color,bool updateHue,bool updateHex=true,bool persist=true)
     {
         var(h,s,v)=ColorToHsv(color);_accentSaturation=s;_accentBrightness=v;_updatingAccentColor=true;
         if(updateHue)AccentHueSlider.Value=h;
@@ -281,9 +281,10 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         AccentHueSurface.Background=new SolidColorBrush(HsvToColor(AccentHueSlider.Value,1,1));
         AccentColorSelector.Margin=new Thickness(_accentSaturation*Math.Max(1,AccentSaturationValueBorder.ActualWidth)-6,(1-_accentBrightness)*Math.Max(1,AccentSaturationValueBorder.ActualHeight)-6,0,0);
         _updatingAccentColor=false;
-        if(IsLoaded){var mode=ThemeManager.LoadMode();var hex=$"#{color.R:X2}{color.G:X2}{color.B:X2}";ThemeManager.SaveSettings(mode,hex);ThemeManager.Apply(mode,hex);}
+        if(IsLoaded){var mode=ThemeManager.LoadMode();var hex=$"#{color.R:X2}{color.G:X2}{color.B:X2}";ThemeManager.Apply(mode,hex);if(persist)ThemeManager.SaveSettings(mode,hex);}
     }
-    private void UpdateAccentFromSpectrum()=>SetAccentColor(HsvToColor(AccentHueSlider.Value,_accentSaturation,_accentBrightness),false);
+    private void UpdateAccentFromSpectrum()=>SetAccentColor(HsvToColor(AccentHueSlider.Value,_accentSaturation,_accentBrightness),false,persist:false);
+    private void PersistAccentColor(){if(!TryParseAccent(AccentHexBox.Text,out var color))return;ThemeManager.SaveSettings(ThemeManager.LoadMode(),$"#{color.R:X2}{color.G:X2}{color.B:X2}");}
     private static Color HsvToColor(double h,double s,double v)
     {
         var c=v*s;var x=c*(1-Math.Abs((h/60d%2)-1));var m=v-c;

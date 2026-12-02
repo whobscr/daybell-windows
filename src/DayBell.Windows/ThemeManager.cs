@@ -59,7 +59,7 @@ public static class ThemeManager
         Set("DayBellAccentHover",p.AccentHover);
         Set("DayBellAccentSelected",p.AccentSelected);
         Set("DayBellOnAccent",p.OnAccent);
-        Set("DayBellHeroText",p.OnAccent);
+        Set("DayBellHeroText",dark?"#F1F2F8":p.OnAccent);
         Set("DayBellFieldFocus",p.Accent);
         Set("DayBellHoverBorder",dark?p.AccentHover:p.AccentSelected);
         Set("DayBellPrimaryHover",p.AccentHover);
