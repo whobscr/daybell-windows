@@ -7,6 +7,7 @@ using System.Windows.Controls;
 namespace DayBell.Windows;
 
 internal sealed record VideoAudioTrack(
+    int AudioOrdinal,
     int StreamIndex,
     string Codec,
     int Channels,
@@ -18,7 +19,7 @@ internal sealed record VideoAudioTrack(
     {
         get
         {
-            var details = new List<string> { $"дорожка #{StreamIndex + 1}", Codec };
+            var details = new List<string> { $"аудиодорожка #{AudioOrdinal}", Codec };
             if (Channels > 0) details.Add($"{Channels} канал.");
             if (SampleRate > 0) details.Add($"{SampleRate / 1000d:0.#} кГц");
             if (!string.IsNullOrWhiteSpace(Language)) details.Add(Language);
@@ -64,10 +65,13 @@ internal static class VideoAudioTrackExtractor
             return [];
 
         var result = new List<VideoAudioTrack>();
+        var audioOrdinal = 0;
         foreach (var stream in streams.EnumerateArray())
         {
+            audioOrdinal++;
             var tags = stream.TryGetProperty("tags", out var tagsElement) ? tagsElement : default;
             result.Add(new VideoAudioTrack(
+                audioOrdinal,
                 stream.TryGetProperty("index", out var index) ? index.GetInt32() : -1,
                 GetString(stream, "codec_name") ?? "unknown",
                 GetInt(stream, "channels"),
@@ -227,7 +231,7 @@ internal sealed class VideoAudioTrackSelectorWindow : Window
             var selected = _tracksList.SelectedItems.Cast<VideoAudioTrack>().ToArray();
             if (selected.Length == 0)
             {
-                MessageBox.Show(this, "Выберите хотя бы одну аудиодорожку.", "Аудиодорожки", MessageBoxButton.OK, MessageBoxImage.Information);
+                System.Windows.MessageBox.Show(this, "Выберите хотя бы одну аудиодорожку.", "Аудиодорожки", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             SelectedTracks = selected;
