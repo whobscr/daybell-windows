@@ -26,7 +26,7 @@ Close DayBell before installing an update. The installer closes applications tha
 
 ## Versioning
 
-`Directory.Build.props` is the single source of truth for the development/default version and assembly metadata. It currently declares `0.1.19`.
+`Directory.Build.props` is the single source of truth for the development/default version and assembly metadata. It currently declares `0.1.27`.
 
 A release is created by pushing a version tag in the form `vMAJOR.MINOR.PATCH`, for example:
 
