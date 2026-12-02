@@ -66,6 +66,7 @@ class LiveTranscriberTests(unittest.TestCase):
         self.transcriber = LiveTranscriber(str(root))
 
     def tearDown(self):
+        self.transcriber._speaker_tracker.close()
         self.module_patch.stop()
         self.temp.cleanup()
 
