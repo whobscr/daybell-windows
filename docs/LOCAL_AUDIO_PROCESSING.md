@@ -160,3 +160,17 @@ Implemented in the Windows client: persisted opt-in preference (disabled by defa
 7. Add fallback, recovery, resource arbitration, packaging, diagnostics and end-to-end acceptance tests.
 
 Do not mark any capability implemented until its code, tests, Windows packaging and real-device behavior have been verified.
+
+
+## 8.1 Per-stage model and machine settings
+
+The Windows settings page has a separate **Models and performance** tab. It persists a model identifier and execution preference for each stage:
+
+- live ASR: sherpa-onnx T-one (CPU);
+- final ASR: faster-whisper large-v3-turbo, medium, or small;
+- diarization: pyannote Community-1;
+- speaker embeddings: SpeechBrain ECAPA-TDNN.
+
+Each stage has an independent device preference (`auto`, `cpu`, or `cuda`, where supported). Machine-level values include CPU thread count, a target VRAM percentage, Whisper batch size and compute type, maximum concurrently loaded heavy models, and CPU fallback preference. Values are stored in `%LOCALAPPDATA%\\DayBell\\local-audio.settings.json`; changing them does not download model weights.
+
+**Current limitation:** this is the persisted configuration surface, not a claim that every stage is already configurable at runtime. The currently registered sidecar model is T-one and it reports CPU execution. Final ASR, diarization and embedding selections, CUDA routing, VRAM budgeting, batching and concurrency become effective only when their stage adapters consume these settings. Keep the default server-side PersonalHub processing path unchanged until that pipeline is connected and validated.
