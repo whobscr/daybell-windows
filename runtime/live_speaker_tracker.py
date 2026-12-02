@@ -9,6 +9,7 @@ import threading
 import math
 import os
 import queue
+import threading
 from pathlib import Path
 
 SAMPLE_RATE = 16_000
@@ -29,6 +30,8 @@ class LiveSpeakerTracker:
         self._hf_home = Path(hf_home or os.environ.get("HF_HOME") or (Path.home() / ".cache" / "huggingface"))
         self._tasks: queue.Queue = queue.Queue()
         self._completed: queue.SimpleQueue = queue.SimpleQueue()
+        self._idle = threading.Event()
+        self._idle.set()
         self._worker = threading.Thread(target=self._worker_loop, name="daybell-live-ecapa", daemon=True)
         self._worker.start()
         self._utterance: list = []
@@ -86,6 +89,7 @@ class LiveSpeakerTracker:
         if speech_frames < MIN_SPEECH_FRAMES:
             return
         start_seconds = max(0.0, end_seconds - len(samples) / SAMPLE_RATE)
+        self._idle.clear()
         self._tasks.put((samples, start_seconds, end_seconds))
 
     def _worker_loop(self) -> None:
@@ -97,6 +101,8 @@ class LiveSpeakerTracker:
                 self._embed_and_cluster(*task)
             finally:
                 self._tasks.task_done()
+                if self._tasks.empty():
+                    self._idle.set()
 
     def _load_encoder(self):
         if self._model is not None:
@@ -178,10 +184,13 @@ class LiveSpeakerTracker:
                 self._submit_utterance()
         # Drain queued ECAPA work before the sidecar exits; otherwise the final
         # speaker updates can be lost when the daemon worker is terminated.
-        self._tasks.join()
+        # Model loading can require network access. Never let Stop hang forever;
+        # wait briefly for inference, then let the daemon worker exit with the process.
+        drained = self._idle.wait(timeout=15)
         self._tasks.put(None)
-        self._tasks.join()
-        self._worker.join(timeout=2)
+        if drained:
+            self._tasks.join()
+            self._worker.join(timeout=2)
         return self.poll_updates()
 
     def close(self) -> None:
@@ -189,7 +198,8 @@ class LiveSpeakerTracker:
             self._closed = True
             if self._speech_started:
                 self._submit_utterance()
-            self._tasks.join()
+            drained = self._idle.wait(timeout=15)
             self._tasks.put(None)
-            self._tasks.join()
-            self._worker.join(timeout=2)
+            if drained:
+                self._tasks.join()
+                self._worker.join(timeout=2)
