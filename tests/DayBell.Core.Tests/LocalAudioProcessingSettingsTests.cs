@@ -1,3 +1,4 @@
+using Xunit;
 using DayBell.Windows.Runtime;
 
 namespace DayBell.Core.Tests;
