@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** architecture and implementation contract. The Windows client now has an opt-in preference, a versioned out-of-process Python sidecar health protocol, and a dedicated DayBell model-directory contract. Actual model execution, GPU detection, recording routing, and live capture are not implemented yet.
+**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, GPU diagnostics and a cross-process VRAM lease manager. Actual local model inference, recording routing and live capture are not implemented yet.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -157,7 +157,7 @@ Implemented in the Windows client: persisted opt-in preference (disabled by defa
 4. Integrate pyannote diarization and SpeechBrain ECAPA with the same model/preprocessing contract as PersonalHub.
 5. Define and implement secure profile-cache synchronization and atomic transcript + new-profile result submission with PersonalHub.
 6. Add the separate tray-launched transcription window and WASAPI live capture.
-7. Add fallback, recovery, resource arbitration, packaging, diagnostics and end-to-end acceptance tests.
+7. Complete fallback, recovery, measured model lifecycle/VRAM tuning, packaging, diagnostics and end-to-end acceptance tests.
 
 Do not mark any capability implemented until its code, tests, Windows packaging and real-device behavior have been verified.
 
