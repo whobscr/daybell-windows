@@ -5,7 +5,7 @@ session-scoped hints and never replace the authoritative final recording pass.
 """
 from __future__ import annotations
 
-import concurrent.futures
+import threading
 import math
 import os
 import queue
@@ -27,8 +27,10 @@ class LiveSpeakerTracker:
 
     def __init__(self, hf_home: str | None = None):
         self._hf_home = Path(hf_home or os.environ.get("HF_HOME") or (Path.home() / ".cache" / "huggingface"))
-        self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="daybell-live-ecapa")
+        self._tasks: queue.Queue = queue.Queue()
         self._completed: queue.SimpleQueue = queue.SimpleQueue()
+        self._worker = threading.Thread(target=self._worker_loop, name="daybell-live-ecapa", daemon=True)
+        self._worker.start()
         self._utterance: list = []
         self._speech_started = False
         self._silence_frames = 0
@@ -84,7 +86,14 @@ class LiveSpeakerTracker:
         if speech_frames < MIN_SPEECH_FRAMES:
             return
         start_seconds = max(0.0, end_seconds - len(samples) / SAMPLE_RATE)
-        self._executor.submit(self._embed_and_cluster, samples, start_seconds, end_seconds)
+        self._tasks.put((samples, start_seconds, end_seconds))
+
+    def _worker_loop(self) -> None:
+        while True:
+            task = self._tasks.get()
+            if task is None:
+                return
+            self._embed_and_cluster(*task)
 
     def _load_encoder(self):
         if self._model is not None:
@@ -164,8 +173,12 @@ class LiveSpeakerTracker:
             self._closed = True
             if self._speech_started:
                 self._submit_utterance()
+        self._tasks.put(None)
         return self.poll_updates()
 
     def close(self) -> None:
-        self._closed = True
-        self._executor.shutdown(wait=False, cancel_futures=False)
+        if not self._closed:
+            self._closed = True
+            if self._speech_started:
+                self._submit_utterance()
+            self._tasks.put(None)
