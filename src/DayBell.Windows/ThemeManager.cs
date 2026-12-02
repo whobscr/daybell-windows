@@ -66,7 +66,7 @@ public static class ThemeManager
         Set("DayBellFieldFocus",p.Accent);
         Set("DayBellHoverBorder",dark?p.AccentHover:p.AccentSelected);
         Set("DayBellPrimaryHover",p.AccentHover);
-        Set("DayBellHeroAccent",dark?"#252B40":p.Accent);
+        Set("DayBellHeroAccent",p.Accent);
         Set("DayBellDropdownHover",p.AccentSelected);
         Set("DayBellNavSelected",p.AccentSelected);
 
