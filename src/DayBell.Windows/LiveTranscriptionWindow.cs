@@ -79,7 +79,7 @@ public sealed class LiveTranscriptionWindow : Window
         });
         controls.Children.Add(new TextBlock
         {
-            Text = "Выберите источники. Системный звук захватывается целиком с устройства вывода Windows, а не из отдельного приложения.",
+            Text = "Выберите микрофон и устройство вывода. Системный звук захватывается целиком с выбранного устройства, а не из отдельного приложения.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new WpfThickness(0, 5, 0, 12),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
@@ -173,6 +173,8 @@ public sealed class LiveTranscriptionWindow : Window
             await StartCaptureAsync();
             _microphone.IsEnabled = false;
             _systemAudio.IsEnabled = false;
+            _microphoneDevice.IsEnabled = false;
+            _systemDevice.IsEnabled = false;
             _meetingPicker.IsEnabled = false;
             _start.Content = "Запущено";
             _pause.IsEnabled = true;
@@ -193,6 +195,8 @@ public sealed class LiveTranscriptionWindow : Window
             _start.Content = "Начать";
             _microphone.IsEnabled = true;
             _systemAudio.IsEnabled = true;
+            _microphoneDevice.IsEnabled = _microphone.IsChecked == true;
+            _systemDevice.IsEnabled = _systemAudio.IsChecked == true;
             _meetingPicker.IsEnabled = true;
             _pause.IsEnabled = false;
             _stop.IsEnabled = false;
@@ -385,6 +389,8 @@ public sealed class LiveTranscriptionWindow : Window
         _pause.Content = "Пауза";
         _microphone.IsEnabled = true;
         _systemAudio.IsEnabled = true;
+        _microphoneDevice.IsEnabled = _microphone.IsChecked == true;
+        _systemDevice.IsEnabled = _systemAudio.IsChecked == true;
         _meetingPicker.IsEnabled = true;
         _stop.IsEnabled = false;
         _status.Text = "Транскрибация завершена. Текст остался в этом окне.";
