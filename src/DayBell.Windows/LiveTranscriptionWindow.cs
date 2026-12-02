@@ -111,7 +111,7 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
         controls.Children.Add(new TextBlock { Text = "Обнаруженные голоса (предварительно)", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 0, 0, 4) });
-        controls.Children.Add(_speakerPanel);
+        controls.Children.Add(new ScrollViewer { Content = _speakerPanel, MaxHeight = 110, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         DockPanel.SetDock(controls, Dock.Top);
         root.Children.Add(controls);
         root.Children.Add(new Border
