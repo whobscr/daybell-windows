@@ -336,6 +336,26 @@ public sealed class LiveTranscriptionWindow : Window
                 .ToArray();
             _meetingPicker.ItemsSource = options;
             if (options.Length > 0) _meetingPicker.SelectedIndex = 0;
+            var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
+            if (Directory.Exists(recordingDirectory))
+            {
+                var pending = Directory.GetFiles(recordingDirectory, "live-*.wav")
+                    .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                if (pending is not null)
+                {
+                    var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
+                    if (parts.Length >= 3 && Guid.TryParse(parts[1], out var pendingOccurrence))
+                    {
+                        _recordingPath = pending;
+                        _occurrenceId = pendingOccurrence;
+                        var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
+                        if (match is not null) _meetingPicker.SelectedItem = match;
+                        _retry.IsEnabled = true;
+                        _status.Text = "Найдена незавершённая локальная live-запись. Нажмите «Повторить сохранение», чтобы выполнить финальную обработку и отправить результат.";
+                        return;
+                    }
+                }
+            }
             _status.Text = options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.";
         }
         catch (Exception exception) { _status.Text = $"Не удалось загрузить встречи из PersonalHub: {exception.Message}"; _start.IsEnabled = false; }
