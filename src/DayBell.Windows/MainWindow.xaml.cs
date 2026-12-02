@@ -99,6 +99,11 @@ public partial class MainWindow : Window
             WorkspaceHost.Content = _calendarPage;
             WorkspaceHost.Visibility = Visibility.Visible;
         }
+        else if (view == "notes" && _notesPage is not null)
+        {
+            WorkspaceHost.Content = _notesPage;
+            WorkspaceHost.Visibility = Visibility.Visible;
+        }
         else
         {
             WorkspaceHost.Content = null;
@@ -149,6 +154,11 @@ public partial class MainWindow : Window
         await OpenMeetingWorkspaceAsync(meeting, "calendar");
     }
 
+    private async void OpenMeetingFromNotes(Meeting meeting)
+    {
+        await OpenMeetingWorkspaceAsync(meeting, "notes");
+    }
+
     private void MeetingTypes_Click(object sender, RoutedEventArgs e)
     {
         _meetingTypesPage ??= new MeetingTypesWindow();
@@ -157,7 +167,9 @@ public partial class MainWindow : Window
 
     private void Notes_Click(object sender, RoutedEventArgs e)
     {
-        _notesPage ??= new NotesWindow();
+        _notesPage ??= new NotesWindow(
+            id => _viewModel.GetAllMeetings().FirstOrDefault(meeting => meeting.Id == id),
+            meeting => OpenMeetingFromNotes(meeting));
         NavigateToPage(_notesPage, "notes");
     }
 

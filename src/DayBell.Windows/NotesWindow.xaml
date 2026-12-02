@@ -18,6 +18,12 @@
             <TextBlock Text="Поиск" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="2,10,0,0"/>
             <TextBox x:Name="SearchBox" Margin="0,4,0,0" Padding="9,7"
                      ToolTip="Поиск по названию и содержимому" TextChanged="SearchBox_TextChanged"/>
+            <ComboBox x:Name="SearchScopeBox" Margin="0,7,0,0" Padding="7,5"
+                      SelectedIndex="0" SelectionChanged="SearchScope_SelectionChanged">
+              <ComboBoxItem Content="Все заметки"/>
+              <ComboBoxItem Content="Только заметки встреч"/>
+              <ComboBoxItem Content="Только без встречи"/>
+            </ComboBox>
             <TextBlock x:Name="NotesCountText" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="2,7,0,0"/>
           </StackPanel>
           <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
@@ -28,17 +34,32 @@
           <ListBox x:Name="NotesList" Margin="0,10,0,0" BorderThickness="0" Background="Transparent"
                    ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                    SelectionChanged="NotesList_SelectionChanged">
-            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="5,8"><TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/><TextBlock Text="{Binding UpdatedLabel}" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="0,3,0,0"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="5,8">
+                  <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding MeetingLabel}" FontSize="10" Foreground="{DynamicResource DayBellAccent}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding UpdatedLabel}" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="0,3,0,0"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
           </ListBox>
         </DockPanel>
       </Border>
       <Border Grid.Column="2" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="18">
         <Grid>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
           <TextBlock x:Name="EditorHeading" Text="Выберите заметку" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
           <TextBox x:Name="NoteTitleBox" Grid.Row="1" Margin="0,12,0,10" Padding="9" FontSize="14" IsEnabled="False" TextChanged="Editor_TextChanged"/>
-          <TextBox x:Name="NoteContentBox" Grid.Row="2" Padding="12" FontSize="13" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" IsEnabled="False" TextChanged="Editor_TextChanged"/>
-          <DockPanel Grid.Row="3" Margin="0,12,0,0">
+          <WrapPanel x:Name="MeetingLinksPanel" Grid.Row="2" Margin="0,0,0,10"/>
+          <TextBox x:Name="NoteContentBox" Grid.Row="3" Padding="12" FontSize="13" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" IsEnabled="False" TextChanged="Editor_TextChanged"/>
+          <DockPanel Grid.Row="4" Margin="0,12,0,0">
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource DayBellMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
               <Button x:Name="DeleteButton" Content="Удалить" Padding="12,7" Margin="0,0,8,0" IsEnabled="False" Click="DeleteNote_Click"/>
