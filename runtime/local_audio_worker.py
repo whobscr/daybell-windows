@@ -4,7 +4,7 @@ import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, 
 from pathlib import Path, PurePosixPath
 from gpu_resource_manager import GpuResourceManager
 from whisper_transcriber import install_model as install_whisper_model, model_status as whisper_model_status, remove_model as remove_whisper_model, transcribe as transcribe_whisper
-from speaker_pipeline import diarize_and_embed, prepare_first_audio_stream
+from speaker_pipeline import diarize_and_embed
 from multitrack_audio import inspect_audio_streams, prepare_audio_streams
 
 GPU_MANAGER = GpuResourceManager()
