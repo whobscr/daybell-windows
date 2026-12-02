@@ -133,6 +133,13 @@ Disabling local processing stops accepting new local jobs, allows active work to
 
 Store Hugging Face credentials using Windows-protected secret storage (DPAPI). Model terms and gated access requirements must be accepted by the user where applicable.
 
+
+## 9.1 Per-stage model and machine settings
+
+The Windows client exposes a separate **Models and performance** tab. It persists separate model/device preferences for live ASR, final Whisper, pyannote diarization and SpeechBrain ECAPA, plus CPU thread count, VRAM budget target, Whisper batch size/compute type and CPU fallback preference. The settings file remains backward-compatible with older installations.
+
+The live streaming stage now consumes its selected model, device and CPU thread count. T-one is currently the only live ASR model and is CPU-only; unsupported model/device selections are rejected before capture starts. Final Whisper, diarization and ECAPA selections are stored for the next execution-adapter integration step; do not assume they are active until their runtime calls explicitly consume them. Changing settings does not download model weights.
+
 ## 10. Live transcription window — implemented baseline and remaining work
 
 The separate tray window now requires an explicit meeting selection and explicit Start action. It captures the selected microphone/system sources, records the mixed stream locally, displays streaming provisional/final text, and on Stop performs the final local Whisper/pyannote/ECAPA pass before submitting the structured result to PersonalHub. A pending submission can be retried from the window; the original WAV is retained until the result is accepted. No audio is uploaded.
