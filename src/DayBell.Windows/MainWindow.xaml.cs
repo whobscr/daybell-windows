@@ -12,6 +12,7 @@ using DayBell.Windows.Persistence;
 using DayBell.Windows.Runtime;
 using DayBell.Windows.Sync;
 using DayBell.Windows.Diagnostics;
+using DayBell.Windows.Tray;
 
 namespace DayBell.Windows;
 
