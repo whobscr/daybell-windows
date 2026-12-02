@@ -40,12 +40,12 @@ public sealed class LiveAudioWavRecorderTests
     }
 
     [Fact]
-    public void RepairsStaleHeaderAndDropsOnlyIncompleteTrailingSample()
+    public async Task RepairsStaleHeaderAndDropsOnlyIncompleteTrailingSample()
     {
         var path = Path.Combine(Path.GetTempPath(), $"daybell-live-recovery-{Guid.NewGuid():N}.wav");
         try
         {
-            using (var recorder = new LiveAudioWavRecorder(path)) recorder.Write([0.25f, -0.25f]);
+            await using (var recorder = new LiveAudioWavRecorder(path)) recorder.Write([0.25f, -0.25f]);
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 stream.SetLength(stream.Length + 1);
