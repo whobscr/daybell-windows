@@ -16,6 +16,8 @@
     <Content Include="..\..\runtime\whisper_transcriber.py" Link="runtime\whisper_transcriber.py" CopyToOutputDirectory="PreserveNewest" />
     <!-- Imported by local_audio_worker.py; keep this sidecar module beside the worker in published builds. -->
     <Content Include="..\..\runtime\speaker_pipeline.py" Link="runtime\speaker_pipeline.py" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Imported by local_audio_worker.py for OBS/multi-track media preparation. -->
+    <Content Include="..\..\runtime\multitrack_audio.py" Link="runtime\multitrack_audio.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtime\requirements-ml.txt" Link="runtime\requirements-ml.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\DayBell.Core\DayBell.Core.csproj" />
     <PackageReference Include="MaterialDesignThemes" Version="5.2.1" />

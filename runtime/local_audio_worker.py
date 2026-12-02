@@ -4,11 +4,12 @@ import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, 
 from pathlib import Path, PurePosixPath
 from gpu_resource_manager import GpuResourceManager
 from whisper_transcriber import install_model as install_whisper_model, model_status as whisper_model_status, remove_model as remove_whisper_model, transcribe as transcribe_whisper
-from speaker_pipeline import diarize_and_embed, prepare_first_audio_stream
+from speaker_pipeline import diarize_and_embed
+from multitrack_audio import inspect_audio_streams, prepare_audio_streams
 
 GPU_MANAGER = GpuResourceManager()
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.6.0"
+RUNTIME_VERSION = "0.7.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
@@ -255,6 +256,16 @@ def dispatch(message):
         elif method == "whisper.status": result = whisper_model_status(str(params.get("model_id", "small")))
         elif method == "whisper.install": result = install_whisper_model(str(params.get("model_id", "small")))
         elif method == "whisper.remove": result = remove_whisper_model(str(params.get("model_id", "small")))
+        elif method == "audio.inspect":
+            result = inspect_audio_streams(str(params.get("source_path", "")))
+        elif method == "audio.prepare":
+            selected = params.get("stream_indices")
+            if selected is not None and (not isinstance(selected, list) or not selected or any(not isinstance(item, int) or isinstance(item, bool) for item in selected)):
+                raise ValueError("stream_indices must be a non-empty list of integer stream indices")
+            output_path = str(params.get("output_path", ""))
+            if not output_path:
+                raise ValueError("output_path is required")
+            result = prepare_audio_streams(str(params.get("source_path", "")), output_path, selected)
         elif method == "audio.transcribe":
             source_path = str(params.get("source_path", ""))
             hf_token = str(params.get("hf_token", "")).strip()
@@ -263,7 +274,11 @@ def dispatch(message):
             work_root = data_root() / "local-audio-work"
             work_root.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix="recording-", dir=work_root) as temporary:
-                prepared_path = prepare_first_audio_stream(source_path, str(Path(temporary) / "prepared.wav"))
+                selected_streams = params.get("stream_indices")
+                if selected_streams is not None and (not isinstance(selected_streams, list) or not selected_streams or any(not isinstance(item, int) or isinstance(item, bool) for item in selected_streams)):
+                    raise ValueError("stream_indices must be a non-empty list of integer stream indices")
+                prepared_path = str(Path(temporary) / "prepared.wav")
+                prepare_audio_streams(source_path, prepared_path, selected_streams)
                 result = transcribe_whisper(
                     prepared_path,
                     str(params.get("model_id", "small")),
