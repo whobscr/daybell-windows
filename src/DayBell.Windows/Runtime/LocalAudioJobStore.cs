@@ -197,7 +197,8 @@ public sealed class LocalAudioJobStore
         {
             DataSource = _databasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
+            Cache = SqliteCacheMode.Shared,
+            Pooling = false
         }.ToString());
         await connection.OpenAsync(cancellationToken);
         return connection;
