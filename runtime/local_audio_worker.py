@@ -3,10 +3,11 @@ from __future__ import annotations
 import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 from pathlib import Path, PurePosixPath
 from gpu_resource_manager import GpuResourceManager
+from whisper_transcriber import install_model as install_whisper_model, model_status as whisper_model_status, remove_model as remove_whisper_model, transcribe as transcribe_whisper
 
 GPU_MANAGER = GpuResourceManager()
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.4.0"
+RUNTIME_VERSION = "0.5.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
@@ -250,6 +251,16 @@ def dispatch(message):
         elif method == "environment.status": result = ml_environment_status()
         elif method == "environment.install": result = install_ml_environment()
         elif method == "environment.remove": result = remove_ml_environment()
+        elif method == "whisper.status": result = whisper_model_status(str(params.get("model_id", "small")))
+        elif method == "whisper.install": result = install_whisper_model(str(params.get("model_id", "small")))
+        elif method == "whisper.remove": result = remove_whisper_model(str(params.get("model_id", "small")))
+        elif method == "audio.transcribe":
+            result = transcribe_whisper(
+                str(params.get("source_path", "")),
+                str(params.get("model_id", "small")),
+                str(params.get("language", "ru")),
+                int(params.get("beam_size", 5)),
+                bool(params.get("word_timestamps", True)))
         elif method == "gpu.status": result = GPU_MANAGER.status()
         elif method == "gpu.plan":
             result = GPU_MANAGER.plan(

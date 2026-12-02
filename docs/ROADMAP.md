@@ -110,7 +110,8 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 - [x] Add cross-process GPU lease manager, runtime VRAM budgeting and CPU fallback; real-device memory estimates still require benchmarking.
 - [x] Add allowlisted T-one Russian streaming-model install/list/remove operations with safe extraction and NVIDIA/PyTorch CUDA diagnostics.
 - [x] Add SQLite local-audio job persistence, idempotent enqueue and interrupted-job recovery; startup recovery is isolated from alarm startup failures.
-- [ ] Add local final Whisper processing, FFmpeg/FFprobe media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
+- [x] Add allowlisted faster-whisper small model lifecycle and local final Russian transcription with timestamped segments/word timestamps (CPU int8; GPU remains gated on CTranslate2/cuDNN validation).
+- [ ] Add OBS multi-track selection/extraction and full media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
 - [ ] Add secure speaker-profile cache synchronization and idempotent transcript + new-profile submission to PersonalHub.
 - [ ] Add WASAPI microphone/system-audio capture and the separate tray-launched live transcription window.
 - [ ] Add server-route fallback, local result retry/recovery and end-to-end tests on constrained GPUs.

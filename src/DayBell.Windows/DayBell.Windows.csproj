@@ -13,6 +13,7 @@
     <Resource Include="Assets\daybell.ico" />
     <Content Include="..\..\runtime\local_audio_worker.py" Link="runtime\local_audio_worker.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtime\gpu_resource_manager.py" Link="runtime\gpu_resource_manager.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\runtime\whisper_transcriber.py" Link="runtime\whisper_transcriber.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtime\requirements-ml.txt" Link="runtime\requirements-ml.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\DayBell.Core\DayBell.Core.csproj" />
     <PackageReference Include="MaterialDesignThemes" Version="5.2.1" />

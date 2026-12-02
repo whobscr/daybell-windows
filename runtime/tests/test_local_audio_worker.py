@@ -65,6 +65,21 @@ class LocalAudioWorkerTests(unittest.TestCase):
                                     "method": "gpu.plan", "params": {"model_role": "invalid"}})
         self.assertIn("error", response)
 
+    def test_whisper_status_endpoint_is_allowlisted(self):
+        with patch.object(worker, "whisper_model_status", return_value={"id": "small", "installed": False}):
+            response = worker.dispatch({"id": "whisper", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "whisper.status", "params": {"model_id": "small"}})
+        self.assertEqual(response["result"]["id"], "small")
+
+    def test_audio_transcribe_endpoint_passes_source_and_language(self):
+        expected = {"text": "Привет", "segments": []}
+        with patch.object(worker, "transcribe_whisper", return_value=expected) as transcribe:
+            response = worker.dispatch({"id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "audio.transcribe",
+                "params": {"source_path": "meeting.mkv", "model_id": "small", "language": "ru"}})
+        self.assertEqual(response["result"], expected)
+        transcribe.assert_called_once_with("meeting.mkv", "small", "ru", 5, True)
+
     def test_archive_extraction_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive_path = Path(temporary) / "bad.tar"
