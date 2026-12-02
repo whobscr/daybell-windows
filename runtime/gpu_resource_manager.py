@@ -203,6 +203,7 @@ class GpuResourceManager:
             yield GpuLease("cpu", model_role, initial.estimated_vram_mb, snapshot)
             return
 
+        cpu_lease = None
         with _cross_process_gpu_lock(timeout_seconds):
             # Recheck after acquiring the global lock: another process may have
             # allocated VRAM while this process was waiting.
@@ -210,15 +211,17 @@ class GpuResourceManager:
             plan = create_gpu_plan(model_role, snapshot, required_vram_mb,
                                    prefer_gpu=True, allow_cpu_fallback=allow_cpu_fallback)
             if plan.device == "cpu":
-                yield GpuLease("cpu", model_role, plan.estimated_vram_mb, snapshot)
-                return
-            try:
-                yield GpuLease("cuda:0", model_role, plan.estimated_vram_mb, snapshot)
-            finally:
+                cpu_lease = GpuLease("cpu", model_role, plan.estimated_vram_mb, snapshot)
+            else:
                 try:
-                    import torch
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-                except Exception:
-                    pass
-                gc.collect()
+                    yield GpuLease("cuda:0", model_role, plan.estimated_vram_mb, snapshot)
+                finally:
+                    try:
+                        import torch
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                    except Exception:
+                        pass
+                    gc.collect()
+        if cpu_lease is not None:
+            yield cpu_lease
