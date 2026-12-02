@@ -66,6 +66,22 @@ public sealed record LocalAudioGpuDiagnostics(
     bool NvidiaSmi, string? GpuName, string? DriverVersion,
     bool? TorchCudaAvailable, string? TorchVersion, string? CudaRuntimeVersion);
 
+public sealed record LocalAudioGpuResourceStatus(
+    [property: JsonPropertyName("available")] bool Available,
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("total_vram_mb")] int? TotalVramMb,
+    [property: JsonPropertyName("free_vram_mb")] int? FreeVramMb,
+    [property: JsonPropertyName("used_vram_mb")] int? UsedVramMb,
+    [property: JsonPropertyName("cuda_version")] string? CudaVersion,
+    [property: JsonPropertyName("error")] string? Error);
+
+public sealed record LocalAudioGpuPlan(
+    [property: JsonPropertyName("device")] string Device,
+    [property: JsonPropertyName("model_role")] string ModelRole,
+    [property: JsonPropertyName("estimated_vram_mb")] int EstimatedVramMb,
+    [property: JsonPropertyName("available_budget_mb")] int AvailableBudgetMb,
+    [property: JsonPropertyName("reason")] string Reason);
+
 public sealed record LocalAudioMlEnvironmentStatus(
     [property: JsonPropertyName("installed")] bool Installed,
     [property: JsonPropertyName("python_executable")] string PythonExecutable,
@@ -143,6 +159,27 @@ public sealed class LocalAudioRuntimeClient
     public async Task RemoveRussianStreamingModelAsync(CancellationToken cancellationToken = default)
     {
         await InvokeAsync("models.remove", new { model_id = RussianStreamingModelId }, cancellationToken);
+    }
+
+    public async Task<LocalAudioGpuResourceStatus> GetGpuResourceStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("gpu.status", cancellationToken: cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioGpuResourceStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустую диагностику GPU.");
+    }
+
+    public async Task<LocalAudioGpuPlan> GetGpuPlanAsync(string modelRole,
+        int? requiredVramMb = null, bool allowCpuFallback = true,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("gpu.plan",
+            new { model_role = modelRole, required_vram_mb = requiredVramMb,
+                  prefer_gpu = true, allow_cpu_fallback = allowCpuFallback },
+            cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioGpuPlan>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой GPU plan.");
     }
 
     public async Task<LocalAudioMlEnvironmentStatus> GetMlEnvironmentStatusAsync(CancellationToken cancellationToken = default)
