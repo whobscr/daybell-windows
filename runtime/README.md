@@ -8,7 +8,7 @@ never runs inside the WPF process.
 
 - Worker entry point: `runtime/local_audio_worker.py`
 - Private interpreter (bootstrap is a pending step):
-  `%LOCALAPPDATA%\DayBell\runtime\python.exe`
+  `%LOCALAPPDATA%\DayBell\runtime\python311\python.exe`
 - DayBell-owned model weights:
   `%LOCALAPPDATA%\DayBell\models`
 - Isolated Hugging Face cache:
