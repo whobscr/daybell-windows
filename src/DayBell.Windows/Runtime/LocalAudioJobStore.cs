@@ -69,9 +69,20 @@ public sealed class LocalAudioJobStore
             );
             CREATE INDEX IF NOT EXISTS ix_local_audio_jobs_recovery
                 ON local_audio_jobs(status, updated_at);
+            """;
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Call once when the application starts to recover jobs interrupted by a process exit.</summary>
+    public async Task RecoverInterruptedJobsAsync(CancellationToken cancellationToken = default)
+    {
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
             UPDATE local_audio_jobs
-                SET status='retry', updated_at=$now
-                WHERE status='running';
+            SET status='retry', updated_at=$now
+            WHERE status='running';
             """;
         command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
