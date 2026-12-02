@@ -66,7 +66,7 @@ The live window must distinguish provisional text from finalized segments. Chunk
 
 Do not assume the live ASR model and final Whisper model must use the same hardware backend. A small ONNX streaming model can run on CPU while Whisper/pyannote/ECAPA use the GPU in controlled, non-overlapping resource windows.
 
-## 5. Diarization and shared speaker profiles
+## 6. Diarization and shared speaker profiles
 
 The local route should use the same model families and compatible preprocessing as the server-side speaker system:
 
@@ -96,7 +96,7 @@ When local processing produces a new recording-local speaker, its embedding is s
 
 Embeddings are sensitive biometric data. Use TLS in transit, strict owner authorization, protected storage, no logging of vectors, explicit user confirmation/consent, and deletion semantics. Never upload raw enrollment audio as part of this contract unless a separate explicit product decision authorizes it. Do not transmit embeddings that cannot be interpreted because model or preprocessing metadata is missing.
 
-## 6. Result submission to PersonalHub
+## 7. Result submission to PersonalHub
 
 For a successful local run, submit only structured results and speaker-profile data, never the source audio:
 
@@ -111,7 +111,7 @@ For a successful local run, submit only structured results and speaker-profile d
 
 The structured result endpoint and schema are implemented in PersonalHub. The Windows recording UI now routes enabled local jobs through faster-whisper, pyannote and SpeechBrain, persists an encrypted structured payload, and submits transcript segments, recording-local speakers/turns, embeddings and compatible profile matches without uploading audio. The sidecar exposes `audio.inspect` and `audio.prepare` operations and accepts selected stream indices for `audio.transcribe`; WPF selection controls and persistence of a per-recording track choice are not yet wired. PersonalHub revalidates every profile match and remains authoritative. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
 
-## 7. GPU and model resource management
+## 8. GPU and model resource management
 
 The reference benchmark device includes a Windows laptop with NVIDIA GTX 1650 4 GB VRAM; this is a benchmark target, not a guarantee that every model combination fits.
 
@@ -123,7 +123,7 @@ The reference benchmark device includes a Windows laptop with NVIDIA GTX 1650 4 
 - Never assume model download size equals runtime memory usage.
 - Surface a clear reason when local processing is unavailable or falls back to server processing.
 
-## 8. Model lifecycle and settings
+## 9. Model lifecycle and settings
 
 Windows settings expose the opt-in local processing checkbox, isolated runtime/model lifecycle controls, GPU diagnostics, and a DPAPI-protected Hugging Face token field for gated pyannote Community-1 access. The user must accept the model terms on Hugging Face before the first local diarization run. Explicit speaker naming/enrollment controls, detailed model download progress/cancellation, and multi-track selection remain pending.
 
@@ -133,7 +133,7 @@ Disabling local processing stops accepting new local jobs, allows active work to
 
 Store Hugging Face credentials using Windows-protected secret storage (DPAPI). Model terms and gated access requirements must be accepted by the user where applicable.
 
-## 9. Live transcription window and tray lifecycle
+## 10. Live transcription window — remaining work
 
 Add a separate WPF transcription window opened by its own item in the existing system-tray menu. It must use the existing single application instance and lifecycle coordinator; it must not start a second DayBell process.
 
@@ -143,7 +143,7 @@ Opening the window alone must not silently start recording. Capture starts only 
 
 Live diarization may lag behind live ASR. Speaker labels are provisional until reconciled by the final diarization pass. Never promise instantaneous or certain speaker identity.
 
-## 10. Durability, privacy and acceptance criteria
+## 11. Durability, privacy and acceptance criteria
 
 - Local jobs, stage outputs, model/config fingerprints and retry state are persisted in SQLite.
 - A model or preprocessing change invalidates only incompatible checkpoints.
@@ -156,27 +156,27 @@ Live diarization may lag behind live ASR. Speaker labels are provisional until r
 - Test Russian speech, overlapping speakers, short/noisy samples, multiple OBS tracks, long recordings, low VRAM, GPU contention, model download interruption, process crash/restart, and network loss.
 - Benchmark live latency, word error rate, diarization quality, speaker-match false acceptance/rejection, CPU/RAM/VRAM, and final processing time.
 
-## 11. Implementation status
+## 12. Implementation status
 
-Implemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1, private signed pip-capable CPython bootstrap, allowlisted T-one model lifecycle, NVIDIA/PyTorch diagnostics, SQLite job index, and a separately managed pinned ML virtual environment. The ML installer provisions PyTorch 2.11.0 + CUDA 12.6 and torchaudio 2.11.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, TorchCodec 0.17.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. It runs pip consistency checks and import/version smoke tests. This is dependency provisioning only: local inference, recording routing and live capture remain unimplemented. CUDA PyTorch availability and actual model memory/latency must be validated on the target GTX 1650. faster-whisper remains CPU-configured pending CTranslate2/cuDNN compatibility testing; the T-one streaming recognizer remains CPU-only. Gated pyannote model weights/token acceptance and FFmpeg shared-library provisioning are separate pending steps.
+Implemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1, private signed pip-capable CPython bootstrap, allowlisted T-one model lifecycle, NVIDIA/PyTorch diagnostics, SQLite job index, and a separately managed pinned ML virtual environment. The ML installer provisions PyTorch 2.11.0 + CUDA 12.6 and torchaudio 2.11.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, TorchCodec 0.17.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. It runs pip consistency checks and import/version smoke tests. Post-recording local inference, OBS multi-track selection and live streaming ASR/WASAPI capture are implemented in the Windows client. Live transcription is currently a display-and-copy workflow; persistent transcript storage, meeting attachment and live diarization are not yet implemented. CUDA PyTorch availability and actual model memory/latency must be validated on the target GTX 1650. faster-whisper remains CPU-configured pending CTranslate2/cuDNN compatibility testing; the T-one streaming recognizer remains CPU-only. Gated pyannote model weights/token acceptance and FFmpeg shared-library provisioning are separate pending steps.
 
-## 12. Suggested implementation order
+## 13. Remaining implementation order
 
 1. Define the local processing service boundary, local SQLite job model, and model manager.
 2. Benchmark Russian streaming ASR candidates (starting with sherpa-onnx/T-one) on real meeting audio.
 3. Add final faster-whisper processing and OBS/FFmpeg preparation.
 4. Integrate pyannote diarization and SpeechBrain ECAPA with the same model/preprocessing contract as PersonalHub.
 5. Define and implement secure profile-cache synchronization and atomic transcript + new-profile result submission with PersonalHub.
-6. Add the separate tray-launched transcription window and WASAPI live capture.
-7. Complete fallback, recovery, measured model lifecycle/VRAM tuning, packaging, diagnostics and end-to-end acceptance tests.
+6. Complete live diarization, speaker correction, timestamped transcript persistence and optional meeting attachment.
+7. Validate capture synchronization, resampling quality, long-running memory behavior and end-to-end latency on the target Windows machine.
 
 Do not mark any capability implemented until its code, tests, Windows packaging and real-device behavior have been verified.
 
 
-## GPU resource arbitration
+## 14. GPU resource arbitration
 
 The sidecar exposes a GPU resource manager that queries live PyTorch CUDA availability and `mem_get_info` rather than trusting the GPU's nominal VRAM. It applies a 512 MiB safety reserve and caps DayBell's planned allocation at 75% of total VRAM. Initial model-role estimates are 2048 MiB for final Whisper, 1536 MiB for diarization, 768 MiB for speaker embeddings and 512 MiB for streaming ASR; these are conservative planning defaults, not measured model footprints, and can be overridden by the caller.
 
 CUDA leases are serialized across DayBell worker processes with a DayBell-owned lock file and within a process with a thread lock. The manager rechecks free VRAM after obtaining the lease, falls back to CPU when the budget is insufficient (unless fallback is explicitly disallowed), and calls `torch.cuda.empty_cache()` after a CUDA lease. CPU leases do not reserve the GPU lock. The Windows settings page exposes a diagnostic showing GPU availability, free/total VRAM and a sample diarization execution plan.
 
-This manager is the resource-arbitration primitive for the upcoming inference pipeline; no Whisper/pyannote/ECAPA inference is wired to it yet. Actual model load/unload boundaries, measured peak memory, GPU contention with other applications, and GTX 1650 end-to-end performance remain to be validated on the target machine.
+This manager is the resource-arbitration primitive for the final Whisper/pyannote inference pipeline; live T-one streaming ASR currently uses the sherpa-onnx CPU provider and does not acquire a CUDA lease. Actual model load/unload boundaries, measured peak memory, GPU contention with other applications, and GTX 1650 end-to-end performance remain to be validated on the target machine.
