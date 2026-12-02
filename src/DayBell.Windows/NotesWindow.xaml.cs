@@ -144,7 +144,7 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
         foreach (var meetingId in note.MeetingIds ?? [])
         {
             var meeting = _resolveMeeting(meetingId);
-            var button = new Button
+            var button = new System.Windows.Controls.Button
             {
                 Content = meeting is null ? "Открыть связанную встречу" : $"Открыть встречу: {meeting.Title}",
                 Tag = meetingId,
