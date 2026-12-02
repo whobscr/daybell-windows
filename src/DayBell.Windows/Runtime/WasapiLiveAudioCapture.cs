@@ -1,0 +1,216 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace DayBell.Windows.Runtime;
+
+/// <summary>
+/// Captures the default microphone and/or default render endpoint loopback,
+/// converts each source to mono float32/16 kHz, and emits mixed 100 ms frames.
+/// </summary>
+public sealed class WasapiLiveAudioCapture : IAsyncDisposable
+{
+    public const int OutputSampleRate = 16000;
+    private const int FrameSamples = OutputSampleRate / 10;
+    private readonly bool _captureMicrophone;
+    private readonly bool _captureSystemAudio;
+    private readonly ConcurrentQueue<float[]> _microphoneChunks = new();
+    private readonly ConcurrentQueue<float[]> _systemChunks = new();
+    private readonly Channel<float[]> _frames = Channel.CreateBounded<float[]>(
+        new BoundedChannelOptions(30) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true });
+    private readonly List<float> _microphoneBuffer = [];
+    private readonly List<float> _systemBuffer = [];
+    private MMDeviceEnumerator? _devices;
+    private WasapiCapture? _microphone;
+    private WasapiLoopbackCapture? _system;
+    private CancellationTokenSource? _mixCancellation;
+    private Task? _mixTask;
+    private bool _started;
+
+    public WasapiLiveAudioCapture(bool captureMicrophone, bool captureSystemAudio)
+    {
+        if (!captureMicrophone && !captureSystemAudio)
+            throw new ArgumentException("Выберите микрофон и/или системный звук.");
+        _captureMicrophone = captureMicrophone;
+        _captureSystemAudio = captureSystemAudio;
+    }
+
+    public ChannelReader<float[]> Frames => _frames.Reader;
+    public event Action<Exception>? CaptureError;
+
+    public Task StartAsync()
+    {
+        if (_started) throw new InvalidOperationException("Захват уже запущен.");
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("WASAPI доступен только в Windows.");
+        _devices = new MMDeviceEnumerator();
+        try
+        {
+            if (_captureMicrophone)
+            {
+                var endpoint = _devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
+                _microphone = new WasapiCapture(endpoint, useEventSync: true, audioBufferMilliseconds: 100);
+                _microphone.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, _microphone!.WaveFormat, _microphoneChunks);
+                _microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
+                _microphone.StartRecording();
+            }
+
+            if (_captureSystemAudio)
+            {
+                var endpoint = _devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                _system = new WasapiLoopbackCapture(endpoint);
+                _system.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, _system!.WaveFormat, _systemChunks);
+                _system.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
+                _system.StartRecording();
+            }
+
+            _mixCancellation = new CancellationTokenSource();
+            _mixTask = MixLoopAsync(_mixCancellation.Token);
+            _started = true;
+            return Task.CompletedTask;
+        }
+        catch
+        {
+            StopDevices();
+            _devices?.Dispose();
+            _devices = null;
+            throw;
+        }
+    }
+
+    private static void EnqueueConverted(byte[] bytes, int length, WaveFormat format, ConcurrentQueue<float[]> queue)
+    {
+        try
+        {
+            var samples = ConvertToMono16K(bytes, length, format);
+            if (samples.Length > 0) queue.Enqueue(samples);
+        }
+        catch
+        {
+            // Device callback threads must not be torn down by malformed/unsupported device formats.
+        }
+    }
+
+    private static float[] ConvertToMono16K(byte[] bytes, int length, WaveFormat format)
+    {
+        var bytesPerSample = format.BitsPerSample / 8;
+        if (bytesPerSample is not (2 or 3 or 4) || format.Channels < 1 || format.SampleRate < 8000)
+            throw new NotSupportedException($"Неподдерживаемый WASAPI формат: {format}");
+        var frameSize = bytesPerSample * format.Channels;
+        var frames = length / frameSize;
+        if (frames == 0) return [];
+        var mono = new float[frames];
+        var isFloat = format.Encoding == WaveFormatEncoding.IeeeFloat ||
+            (format.Encoding == WaveFormatEncoding.Extensible &&
+             format is WaveFormatExtensible extensible &&
+             extensible.SubFormat == Guid.Parse("00000003-0000-0010-8000-00aa00389b71"));
+
+        for (var frame = 0; frame < frames; frame++)
+        {
+            double sum = 0;
+            for (var channel = 0; channel < format.Channels; channel++)
+            {
+                var offset = frame * frameSize + channel * bytesPerSample;
+                float value;
+                if (isFloat && bytesPerSample == 4)
+                    value = BitConverter.ToSingle(bytes, offset);
+                else if (bytesPerSample == 2)
+                    value = BitConverter.ToInt16(bytes, offset) / 32768f;
+                else if (bytesPerSample == 3)
+                {
+                    var sample = bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
+                    if ((sample & 0x800000) != 0) sample |= unchecked((int)0xff000000);
+                    value = sample / 8388608f;
+                }
+                else
+                    value = BitConverter.ToInt32(bytes, offset) / 2147483648f;
+                sum += float.IsFinite(value) ? value : 0f;
+            }
+            mono[frame] = (float)(sum / format.Channels);
+        }
+
+        var outputCount = Math.Max(1, (int)Math.Round(frames * (double)OutputSampleRate / format.SampleRate));
+        var output = new float[outputCount];
+        for (var i = 0; i < outputCount; i++)
+        {
+            var position = i * (double)format.SampleRate / OutputSampleRate;
+            var left = Math.Min((int)position, frames - 1);
+            var right = Math.Min(left + 1, frames - 1);
+            var fraction = (float)(position - left);
+            output[i] = Math.Clamp(mono[left] + (mono[right] - mono[left]) * fraction, -1f, 1f);
+        }
+        return output;
+    }
+
+    private async Task MixLoopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                Drain(_microphoneChunks, _microphoneBuffer);
+                Drain(_systemChunks, _systemBuffer);
+                var hasMicrophone = _microphoneBuffer.Count >= FrameSamples;
+                var hasSystem = _systemBuffer.Count >= FrameSamples;
+                if (hasMicrophone || hasSystem)
+                {
+                    var frame = new float[FrameSamples];
+                    for (var i = 0; i < FrameSamples; i++)
+                    {
+                        var mic = hasMicrophone ? _microphoneBuffer[i] : 0f;
+                        var system = hasSystem ? _systemBuffer[i] : 0f;
+                        var activeSources = (_captureMicrophone ? 1 : 0) + (_captureSystemAudio ? 1 : 0);
+                        frame[i] = Math.Clamp((mic + system) / activeSources, -1f, 1f);
+                    }
+                    if (hasMicrophone) _microphoneBuffer.RemoveRange(0, FrameSamples);
+                    if (hasSystem) _systemBuffer.RemoveRange(0, FrameSamples);
+                    await _frames.Writer.WriteAsync(frame, cancellationToken);
+                }
+                await Task.Delay(20, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception exception) { CaptureError?.Invoke(exception); }
+    }
+
+    private static void Drain(ConcurrentQueue<float[]> queue, List<float> target)
+    {
+        while (queue.TryDequeue(out var chunk)) target.AddRange(chunk);
+        // Bound memory if a device runs faster than the consumer.
+        if (target.Count > OutputSampleRate * 3)
+            target.RemoveRange(0, target.Count - OutputSampleRate * 2);
+    }
+
+    public async Task StopAsync()
+    {
+        if (!_started) return;
+        _mixCancellation?.Cancel();
+        StopDevices();
+        if (_mixTask is not null)
+        {
+            try { await _mixTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        }
+        _mixCancellation?.Dispose();
+        _mixCancellation = null;
+        _mixTask = null;
+        _devices?.Dispose();
+        _devices = null;
+        _started = false;
+    }
+
+    private void StopDevices()
+    {
+        try { _microphone?.StopRecording(); } catch { }
+        try { _system?.StopRecording(); } catch { }
+        _microphone?.Dispose();
+        _system?.Dispose();
+        _microphone = null;
+        _system = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync().ConfigureAwait(false);
+        _frames.Writer.TryComplete();
+    }
+}
