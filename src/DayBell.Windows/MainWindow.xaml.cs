@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     private ConflictResolutionWindow? _conflictsPage;
     private PersonalHubSettingsWindow? _settingsPage;
     private CalendarWindow? _calendarPage;
+    private LiveTranscriptionWindow? _liveTranscriptionWindow;
 
     public MainWindow()
     {
@@ -53,6 +54,19 @@ public partial class MainWindow : Window
         };
         var trayMenu = new Forms.ContextMenuStrip();
         trayMenu.Items.Add("Открыть DayBell", null, (_, _) => RestoreFromTray());
+        trayMenu.Items.Add("Живая транскрибация", null, (_, _) => Dispatcher.Invoke(() =>
+        {
+            if (_liveTranscriptionWindow is null)
+            {
+                _liveTranscriptionWindow = new LiveTranscriptionWindow();
+                _liveTranscriptionWindow.Closed += (_, _) => _liveTranscriptionWindow = null;
+            }
+            if (!_liveTranscriptionWindow.IsVisible) _liveTranscriptionWindow.Show();
+            if (_liveTranscriptionWindow.WindowState == WindowState.Minimized)
+                _liveTranscriptionWindow.WindowState = WindowState.Normal;
+            _liveTranscriptionWindow.Activate();
+        }));
+        trayMenu.Items.Add(new Forms.ToolStripSeparator());
         trayMenu.Items.Add("Выйти", null, (_, _) => { _allowExit = true; Close(); });
         _trayIcon.ContextMenuStrip = trayMenu;
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
@@ -226,7 +240,11 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_allowExit) return;
+        if (_allowExit)
+        {
+            _liveTranscriptionWindow?.Close();
+            return;
+        }
         e.Cancel = true;
         Hide();
     }

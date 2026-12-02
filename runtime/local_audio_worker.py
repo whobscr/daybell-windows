@@ -6,10 +6,12 @@ from gpu_resource_manager import GpuResourceManager
 from whisper_transcriber import install_model as install_whisper_model, model_status as whisper_model_status, remove_model as remove_whisper_model, transcribe as transcribe_whisper
 from speaker_pipeline import diarize_and_embed
 from multitrack_audio import inspect_audio_streams, prepare_audio_streams
+from live_transcriber import LiveTranscriber
 
 GPU_MANAGER = GpuResourceManager()
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.7.0"
+RUNTIME_VERSION = "0.8.0"
+LIVE_SESSIONS = {}
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
@@ -266,6 +268,25 @@ def dispatch(message):
             if not output_path:
                 raise ValueError("output_path is required")
             result = prepare_audio_streams(str(params.get("source_path", "")), output_path, selected)
+        elif method == "live.start":
+            if not model_status()["installed"]:
+                raise RuntimeError("Russian streaming model is not installed")
+            from uuid import uuid4
+            session_id = uuid4().hex
+            LIVE_SESSIONS[session_id] = LiveTranscriber(str(safe_model_path(MODEL_ID)))
+            result = {"session_id": session_id, "sample_rate_hz": 16000, "provider": "CPU"}
+        elif method == "live.audio":
+            session_id = str(params.get("session_id", ""))
+            session = LIVE_SESSIONS.get(session_id)
+            if session is None:
+                raise ValueError("Unknown live transcription session")
+            result = session.accept_base64(
+                str(params.get("samples_base64", "")),
+                int(params.get("sample_rate_hz", 0)))
+        elif method == "live.stop":
+            session_id = str(params.get("session_id", ""))
+            session = LIVE_SESSIONS.pop(session_id, None)
+            result = session.finish() if session is not None else {"final_text": ""}
         elif method == "audio.transcribe":
             source_path = str(params.get("source_path", ""))
             hf_token = str(params.get("hf_token", "")).strip()

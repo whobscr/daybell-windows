@@ -72,6 +72,36 @@ class LocalAudioWorkerTests(unittest.TestCase):
                                         "method": "whisper.status", "params": {"model_id": "small"}})
         self.assertEqual(response["result"]["id"], "small")
 
+    def test_live_session_dispatches_incremental_audio_and_stops(self):
+        class FakeLiveSession:
+            def accept_base64(self, samples, sample_rate):
+                return {"partial_text": "привет", "final_text": "", "endpoint": False}
+            def finish(self):
+                return {"final_text": "готово"}
+
+        worker.LIVE_SESSIONS.clear()
+        with patch.object(worker, "model_status", return_value={"installed": True}), \
+             patch.object(worker, "safe_model_path", return_value=Path("unused")), \
+             patch.object(worker, "LiveTranscriber", return_value=FakeLiveSession()):
+            started = worker.dispatch({"id": "start", "protocol_version": worker.PROTOCOL_VERSION,
+                                       "method": "live.start"})
+            session_id = started["result"]["session_id"]
+            self.assertEqual(started["result"]["sample_rate_hz"], 16000)
+            update = worker.dispatch({"id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "live.audio", "params": {"session_id": session_id,
+                "samples_base64": "AAAAAA==", "sample_rate_hz": 16000}})
+            self.assertEqual(update["result"]["partial_text"], "привет")
+            stopped = worker.dispatch({"id": "stop", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "live.stop", "params": {"session_id": session_id}})
+            self.assertEqual(stopped["result"]["final_text"], "готово")
+            self.assertNotIn(session_id, worker.LIVE_SESSIONS)
+
+    def test_live_audio_rejects_unknown_session(self):
+        response = worker.dispatch({"id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
+            "method": "live.audio", "params": {"session_id": "missing",
+            "samples_base64": "AAAAAA==", "sample_rate_hz": 16000}})
+        self.assertIn("error", response)
+
     def test_audio_transcribe_endpoint_runs_asr_then_local_speaker_pipeline(self):
         expected = {"text": "Привет", "segments": []}
         speakers = {"diarization_model": "pyannote/speaker-diarization-community-1",
