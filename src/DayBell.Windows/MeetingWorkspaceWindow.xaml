@@ -67,6 +67,8 @@
                          Foreground="{DynamicResource DayBellText}" />
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="Обновить" Padding="10,5" Margin="0,0,8,0" Click="RefreshMedia_Click"/>
+                <Button x:Name="ExportAnalysisButton" Content="Выгрузить" Padding="10,5" Margin="0,0,8,0"
+                        IsEnabled="False" Click="ExportAnalysis_Click"/>
                 <Button x:Name="AnalyzeButton" Content="AI-анализ" Padding="10,5" Click="Analyze_Click"/>
               </StackPanel>
             </DockPanel>
@@ -80,17 +82,6 @@
                         Checked="RetainMedia_Changed" Unchecked="RetainMedia_Changed"/>
             </StackPanel>
             <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8" TextWrapping="Wrap"/>
-            <CheckBox x:Name="ShowAiSummaryToggle" Content="Показывать суммаризацию ИИ" IsChecked="True"
-                      Foreground="{DynamicResource DayBellText}" Margin="0,0,0,8"
-                      Checked="ShowAiSummary_Changed" Unchecked="ShowAiSummary_Changed"/>
-            <Border x:Name="AiSummaryPanel" Background="{DynamicResource DayBellStatusSurface}"
-                    BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="10"
-                    Padding="12" Margin="0,0,0,12">
-              <StackPanel>
-                <TextBlock Text="Суммаризация встречи" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
-                <TextBlock x:Name="SummaryText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,6,0,0"/>
-              </StackPanel>
-            </Border>
             <TextBlock Text="Транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
             <TextBlock x:Name="TranscriptInfoText" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
             <Border Background="{DynamicResource DayBellStatusSurface}" BorderBrush="{DynamicResource DayBellLine}"
@@ -122,12 +113,6 @@
                 <TextBlock x:Name="SpeakerProfileStatus" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
               </StackPanel>
             </Border>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-              <Button x:Name="FullTranscriptButton" Content="Полный текст" Padding="10,5" Margin="0,0,6,0"
-                      Click="FullTranscript_Click" IsEnabled="False"/>
-              <Button x:Name="ShortTranscriptButton" Content="Сокращённый текст" Padding="10,5"
-                      Click="ShortTranscript_Click" IsEnabled="False"/>
-            </StackPanel>
             <ListBox x:Name="TranscriptSegmentsList" Margin="0,4,0,10"
                      SelectionChanged="TranscriptSegmentsList_SelectionChanged"
                      ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -154,8 +139,6 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock x:Name="ShortTranscriptText" Visibility="Collapsed" TextWrapping="Wrap"
-                       Foreground="{DynamicResource DayBellText}" Margin="0,4,0,10"/>
             <TextBlock Text="Переходы к источникам AI-выводов" FontWeight="SemiBold"
                        Foreground="{DynamicResource DayBellText}"/>
             <WrapPanel x:Name="EvidenceButtonsPanel" Margin="0,4,0,10"/>

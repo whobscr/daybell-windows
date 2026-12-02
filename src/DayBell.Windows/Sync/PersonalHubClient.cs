@@ -513,9 +513,6 @@ public sealed record PersonalHubTranscriptDto(
 public sealed record PersonalHubIntelligenceDto(
     Guid Id, int Version,
     [property: JsonPropertyName("transcript_id")] Guid TranscriptId,
-    [property: JsonPropertyName("shortened_text")] string ShortenedText,
-    [property: JsonPropertyName("summary_short")] string SummaryShort,
-    [property: JsonPropertyName("summary_detailed")] string SummaryDetailed,
     JsonElement Topics, JsonElement Decisions,
     [property: JsonPropertyName("open_questions")] JsonElement OpenQuestions,
     [property: JsonPropertyName("action_items")] JsonElement ActionItems,
