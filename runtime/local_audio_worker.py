@@ -62,9 +62,15 @@ def model_status():
 
 def safe_extract(archive, destination):
     root = destination.resolve()
-    for member in archive.getmembers():
+    members = archive.getmembers()
+    if len(members) > 2000 or sum(max(0, item.size) for item in members) > MAX_ARCHIVE_BYTES:
+        raise ValueError("Archive contains too many entries or expands beyond the size limit")
+    for member in members:
         name = PurePosixPath(member.name)
-        if name.is_absolute() or ".." in name.parts or member.issym() or member.islnk() or member.isdev():
+        windows_parts = member.name.replace("\\\\", "/").split("/")
+        if (name.is_absolute() or ".." in name.parts or ".." in windows_parts
+                or "\\\\" in member.name or ":" in member.name
+                or not (member.isfile() or member.isdir())):
             raise ValueError("Archive contains an unsafe or unsupported entry")
         resolved = (root / Path(*name.parts)).resolve()
         if resolved != root and root not in resolved.parents:
