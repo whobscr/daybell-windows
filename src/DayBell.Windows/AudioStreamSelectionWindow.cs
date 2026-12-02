@@ -48,7 +48,7 @@ public sealed class AudioStreamSelectionWindow : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         var cancel = new WpfButton { Content = "Отмена", Padding = new Thickness(14, 7), Margin = new Thickness(0, 0, 8, 0), MinWidth = 88 };
         cancel.Click += (_, _) => { DialogResult = false; };
-        var confirm = new Button { Content = "Продолжить", Padding = new Thickness(14, 7), MinWidth = 112, IsDefault = true };
+        var confirm = new WpfButton { Content = "Продолжить", Padding = new Thickness(14, 7), MinWidth = 112, IsDefault = true };
         confirm.Click += (_, _) =>
         {
             var selected = _choices.Where(x => x.IsChecked == true)
