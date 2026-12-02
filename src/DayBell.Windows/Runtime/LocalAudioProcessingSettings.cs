@@ -18,7 +18,7 @@ public sealed record LocalAudioProcessingSettings(
     public string DiarizationDevice { get; init; } = "auto";
     public string SpeakerEmbeddingModel { get; init; } = "speechbrain-spkrec-ecapa-voxceleb";
     public string SpeakerEmbeddingDevice { get; init; } = "auto";
-    public int CpuThreads { get; init; } = Math.Max(1, Environment.ProcessorCount / 2);
+    public int CpuThreads { get; init; } = Math.Min(32, Math.Max(1, Environment.ProcessorCount / 2));
     public int GpuMemoryLimitPercent { get; init; } = 75;
     public int WhisperBatchSize { get; init; } = 4;
     public int MaxConcurrentModels { get; init; } = 1;
