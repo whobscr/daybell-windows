@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - "feature/local-audio-recording-integration"
+      - "feature/live-audio-transcription"
     paths:
       - "src/**"
       - "tests/**"
