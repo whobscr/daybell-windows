@@ -1,0 +1,265 @@
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using DayBell.Windows.Runtime;
+
+namespace DayBell.Windows;
+
+public sealed class LiveTranscriptionWindow : Window
+{
+    private readonly CheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly CheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) };
+    private readonly TextBox _transcript = new()
+    {
+        IsReadOnly = true,
+        AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        FontSize = 15,
+        Padding = new Thickness(14),
+        BorderThickness = new Thickness(0)
+    };
+    private readonly Button _start = new() { Content = "Начать", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly Button _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new Thickness(14, 8), IsEnabled = false };
+    private readonly StringBuilder _finalized = new();
+    private LocalAudioStreamingSession? _session;
+    private WasapiLiveAudioCapture? _capture;
+    private Task? _captureTask;
+    private CancellationTokenSource? _captureCancellation;
+    private string _partial = "";
+    private bool _closing;
+    private bool _stopping;
+
+    public LiveTranscriptionWindow()
+    {
+        Title = "DayBell — живая транскрибация";
+        Width = 900;
+        Height = 680;
+        MinWidth = 620;
+        MinHeight = 440;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Application.Current.TryFindResource("DayBellBackground") as Brush ?? Brushes.White;
+        Foreground = Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black;
+
+        var root = new DockPanel { Margin = new Thickness(22) };
+        var controls = new StackPanel();
+        controls.Children.Add(new TextBlock
+        {
+            Text = "Потоковое распознавание речи",
+            FontSize = 21,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black
+        });
+        controls.Children.Add(new TextBlock
+        {
+            Text = "Выберите источники. Системный звук захватывается целиком с устройства вывода Windows, а не из отдельного приложения.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 5, 0, 12),
+            Foreground = Application.Current.TryFindResource("DayBellMuted") as Brush ?? Brushes.Gray
+        });
+        controls.Children.Add(_microphone);
+        controls.Children.Add(_systemAudio);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        buttons.Children.Add(_start);
+        buttons.Children.Add(_pause);
+        buttons.Children.Add(_stop);
+        buttons.Children.Add(new Button
+        {
+            Content = "Копировать",
+            MinWidth = 100,
+            Padding = new Thickness(14, 8),
+            Margin = new Thickness(8, 0, 0, 0)
+        });
+        var copyButton = (Button)buttons.Children[^1];
+        copyButton.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
+                Clipboard.SetText(_finalized.ToString() + _partial);
+        };
+        controls.Children.Add(buttons);
+        controls.Children.Add(_status);
+        DockPanel.SetDock(controls, Dock.Top);
+        root.Children.Add(controls);
+        root.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Background = Application.Current.TryFindResource("DayBellCard") as Brush ?? Brushes.WhiteSmoke,
+            Child = _transcript
+        });
+        Content = root;
+
+        _start.Click += Start_Click;
+        _pause.Click += PauseResume_Click;
+        _stop.Click += Stop_Click;
+        _status.Text = "Готово. Для запуска нужен включённый локальный режим, установленное ML-окружение и модель T-one.";
+        Closing += Window_Closing;
+    }
+
+    private async void Start_Click(object sender, RoutedEventArgs e)
+    {
+        _start.IsEnabled = false;
+        try
+        {
+            if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
+                throw new InvalidOperationException("Выберите хотя бы один источник аудио.");
+
+            var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
+            if (!settings.Enabled)
+                throw new InvalidOperationException("Сначала включите локальную обработку в настройках DayBell.");
+            var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
+            var environment = await runtime.GetMlEnvironmentStatusAsync();
+            if (!environment.Installed)
+                throw new InvalidOperationException("ML-окружение не установлено или повреждено. Проверьте его в настройках локальной обработки.");
+            var models = await runtime.ListModelsAsync();
+            if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
+                throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локальной обработки.");
+
+            _status.Text = "Загружаем потоковую модель…";
+            _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+            await StartCaptureAsync();
+            _microphone.IsEnabled = false;
+            _systemAudio.IsEnabled = false;
+            _start.Content = "Запущено";
+            _pause.IsEnabled = true;
+            _stop.IsEnabled = true;
+            _status.Text = "Идёт распознавание. Результат обрабатывается локально на этом компьютере.";
+        }
+        catch (Exception exception)
+        {
+            await StopSessionAsync();
+            _start.IsEnabled = true;
+            _start.Content = "Начать";
+            _status.Text = $"Не удалось начать транскрибацию: {exception.Message}";
+        }
+    }
+
+    private async Task StartCaptureAsync()
+    {
+        _captureCancellation = new CancellationTokenSource();
+        _capture = new WasapiLiveAudioCapture(_microphone.IsChecked == true, _systemAudio.IsChecked == true);
+        _capture.CaptureError += exception => Dispatcher.InvokeAsync(() =>
+            _status.Text = $"Ошибка захвата аудио: {exception.Message}");
+        await _capture.StartAsync();
+        var capture = _capture;
+        var session = _session!;
+        var cancellation = _captureCancellation.Token;
+        _captureTask = Task.Run(async () =>
+        {
+            await foreach (var frame in capture.Frames.ReadAllAsync(cancellation))
+            {
+                var update = await session.SendAudioAsync(frame, cancellationToken: cancellation);
+                await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
+            }
+        }, cancellation);
+    }
+
+    private void ApplyUpdate(LiveTranscriptionUpdate update)
+    {
+        if (!string.IsNullOrWhiteSpace(update.FinalText))
+        {
+            _finalized.AppendLine(update.FinalText);
+            _partial = "";
+        }
+        else
+        {
+            _partial = update.PartialText;
+        }
+        _transcript.Text = _finalized.ToString() + _partial;
+        _transcript.CaretIndex = _transcript.Text.Length;
+        _transcript.ScrollToEnd();
+    }
+
+    private async void PauseResume_Click(object sender, RoutedEventArgs e)
+    {
+        _pause.IsEnabled = false;
+        try
+        {
+            if (_capture is not null)
+            {
+                await StopCaptureAsync();
+                _pause.Content = "Продолжить";
+                _status.Text = "Пауза. Сессия распознавания сохранена; новые аудиоданные не поступают.";
+            }
+            else
+            {
+                await StartCaptureAsync();
+                _pause.Content = "Пауза";
+                _status.Text = "Распознавание продолжено.";
+            }
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Не удалось изменить состояние захвата: {exception.Message}";
+        }
+        finally { _pause.IsEnabled = _session is not null; }
+    }
+
+    private async void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        _stop.IsEnabled = false;
+        await StopSessionAsync();
+        _start.IsEnabled = true;
+        _start.Content = "Начать";
+        _pause.IsEnabled = false;
+        _pause.Content = "Пауза";
+        _microphone.IsEnabled = true;
+        _systemAudio.IsEnabled = true;
+        _stop.IsEnabled = false;
+        _status.Text = "Транскрибация завершена. Текст остался в этом окне.";
+    }
+
+    private async Task StopCaptureAsync()
+    {
+        var capture = _capture;
+        _capture = null;
+        _captureCancellation?.Cancel();
+        if (capture is not null) await capture.DisposeAsync();
+        if (_captureTask is not null)
+        {
+            try { await _captureTask; }
+            catch (OperationCanceledException) { }
+            catch (Exception exception) { _status.Text = $"Ошибка обработки аудиопотока: {exception.Message}"; }
+        }
+        _captureTask = null;
+        _captureCancellation?.Dispose();
+        _captureCancellation = null;
+    }
+
+    private async Task StopSessionAsync()
+    {
+        if (_stopping) return;
+        _stopping = true;
+        try
+        {
+            await StopCaptureAsync();
+            if (_session is not null)
+            {
+                var final = await _session.StopAsync();
+                if (!string.IsNullOrWhiteSpace(final))
+                {
+                    _finalized.AppendLine(final);
+                    _partial = "";
+                    _transcript.Text = _finalized.ToString();
+                    _transcript.CaretIndex = _transcript.Text.Length;
+                    _transcript.ScrollToEnd();
+                }
+                await _session.DisposeAsync();
+                _session = null;
+            }
+        }
+        finally { _stopping = false; }
+    }
+
+    private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closing) return;
+        e.Cancel = true;
+        _closing = true;
+        await StopSessionAsync();
+        Close();
+    }
+}
