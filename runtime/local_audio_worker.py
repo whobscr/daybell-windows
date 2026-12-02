@@ -32,8 +32,35 @@ def ml_environment_python():
 
 def ml_environment_status():
     executable = ml_environment_python()
-    installed = executable.is_file()
-    return {"installed": installed, "python_executable": str(executable),
+    expected = {
+        "torch": "2.8.0+cu126", "torchaudio": "2.8.0+cu126",
+        "faster-whisper": "1.2.1", "sherpa-onnx": "2.0.3",
+        "pyannote-audio": "4.1.1", "speechbrain": "1.1.2",
+        "torchcodec": "0.7.0", "ctranslate2": "4.9.1",
+        "numpy": "2.2.6", "soundfile": "0.13.1"
+    }
+    versions = {}
+    missing = []
+    if executable.is_file():
+        try:
+            from importlib.metadata import PackageNotFoundError, version
+            for package, pinned in expected.items():
+                try:
+                    actual = version(package)
+                    versions[package] = actual
+                    if actual != pinned:
+                        missing.append(package + " (expected " + pinned + ", found " + actual + ")")
+                except PackageNotFoundError:
+                    missing.append(package)
+        except Exception as exc:
+            missing.append("metadata check failed: " + type(exc).__name__)
+    else:
+        missing = list(expected)
+    gpu = gpu_diagnostics() if executable.is_file() else {}
+    return {"installed": executable.is_file() and not missing,
+            "python_executable": str(executable), "versions": versions,
+            "missing": missing, "cuda_available": gpu.get("torch_cuda_available"),
+            "torch_version": gpu.get("torch_version"),
             "requirements_file": str(Path(__file__).with_name("requirements-ml.txt"))}
 
 def safe_model_path(model_id):
@@ -177,7 +204,7 @@ def install_ml_environment():
     run_pip(["install", "--requirement", str(requirements)], timeout=3600)
     run_pip(["check"], timeout=300)
     check = subprocess.run([str(python), "-c",
-        "import torch, torchaudio, ctranslate2, faster_whisper, sherpa_onnx, speechbrain; "
+        "import torch, torchaudio, ctranslate2, faster_whisper, sherpa_onnx, speechbrain, pyannote.audio; "
         "print(torch.__version__); print(torch.cuda.is_available())"],
         check=False, capture_output=True, text=True, timeout=180,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
