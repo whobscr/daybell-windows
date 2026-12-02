@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace DayBell.Windows.Runtime;
 
 public sealed record LiveSpeakerUpdate(string SpeakerId, string Label, double StartSeconds, double EndSeconds, double? Similarity, string? Error);
-public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates);
+public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, double AudioTimeSeconds, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates);
 
 /// <summary>Long-lived JSON-lines connection to the DayBell Python sidecar.</summary>
 public sealed class LocalAudioStreamingSession : IAsyncDisposable
@@ -82,7 +82,7 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         float[] samples, int sampleRateHz = WasapiLiveAudioCapture.OutputSampleRate,
         CancellationToken cancellationToken = default)
     {
-        if (samples.Length == 0) return new("", "", false, Array.Empty<LiveSpeakerUpdate>());
+        if (samples.Length == 0) return new("", "", false, 0, Array.Empty<LiveSpeakerUpdate>());
         var bytes = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
         var encoded = Convert.ToBase64String(bytes);
         var result = await SendRequestAsync("live.audio",
@@ -106,6 +106,7 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
             result.TryGetProperty("partial_text", out var partial) ? partial.GetString() ?? "" : "",
             result.TryGetProperty("final_text", out var final) ? final.GetString() ?? "" : "",
             result.TryGetProperty("endpoint", out var endpoint) && endpoint.GetBoolean(),
+            result.TryGetProperty("audio_time_seconds", out var audioTime) ? audioTime.GetDouble() : 0,
             speakerUpdates);
     }
 
