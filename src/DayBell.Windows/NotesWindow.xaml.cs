@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using DayBell.Core.Meetings;
 using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
@@ -11,6 +12,8 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
     private const int PageSize = 12;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
+    private readonly Func<Guid, Meeting?> _resolveMeeting;
+    private readonly Action<Meeting> _openMeeting;
     private readonly ObservableCollection<NoteItem> _notes = [];
     private readonly List<NoteItem> _allNotes = [];
     private PersonalHubClient? _client;
@@ -22,8 +25,10 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
     private int _currentPage = 1;
     private Guid _mutationId = Guid.NewGuid();
 
-    public NotesWindow()
+    public NotesWindow(Func<Guid, Meeting?> resolveMeeting, Action<Meeting> openMeeting)
     {
+        _resolveMeeting = resolveMeeting;
+        _openMeeting = openMeeting;
         InitializeComponent();
         NotesList.ItemsSource = _notes;
         Loaded += async (_, _) =>
@@ -51,7 +56,7 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
             await EnsureClientAsync();
             var notes = await _client!.GetNotesAsync();
             _allNotes.Clear();
-            _allNotes.AddRange(notes.Where(x => x.DeletedAt is null).Select(x => new NoteItem(x)));
+            _allNotes.AddRange(notes.Where(x => x.DeletedAt is null).Select(x => new NoteItem(x, _resolveMeeting)));
             _currentPage = 1;
             RefreshNotesList();
             StatusText.Text = $"Заметок: {_allNotes.Count}";
@@ -64,11 +69,16 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
     private void RefreshNotesList()
     {
         var query = SearchBox.Text.Trim();
-        var filtered = string.IsNullOrEmpty(query)
-            ? _allNotes
-            : _allNotes.Where(x =>
-                x.DisplayTitle.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-                x.Note.ContentMarkdown.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var scope = SearchScopeBox.SelectedIndex;
+        var filtered = _allNotes.Where(note =>
+        {
+            var isLinked = note.Note.MeetingIds is { Length: > 0 };
+            if (scope == 1 && !isLinked || scope == 2 && isLinked) return false;
+            if (string.IsNullOrEmpty(query)) return true;
+            return note.DisplayTitle.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                note.Note.ContentMarkdown.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                note.MeetingLabel.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        }).ToList();
 
         var pageCount = Math.Max(1, (int)Math.Ceiling(filtered.Count / (double)PageSize));
         _currentPage = Math.Clamp(_currentPage, 1, pageCount);
@@ -79,7 +89,7 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
         NotesList.SelectedItem = null;
         _updatingList = false;
 
-        NotesCountText.Text = string.IsNullOrEmpty(query)
+        NotesCountText.Text = string.IsNullOrEmpty(query) && scope == 0
             ? $"Всего заметок: {_allNotes.Count}"
             : $"Найдено: {filtered.Count} из {_allNotes.Count}";
         PageText.Text = $"{_currentPage} / {pageCount}";
@@ -89,6 +99,13 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        _currentPage = 1;
+        RefreshNotesList();
+    }
+
+    private void SearchScope_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_initialized || _loading) return;
         _currentPage = 1;
         RefreshNotesList();
     }
@@ -118,6 +135,37 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
         NoteContentBox.Text = item.Note.ContentMarkdown;
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = true;
         SaveButton.IsEnabled = DeleteButton.IsEnabled = true;
+        RenderMeetingLinks(item.Note);
+    }
+
+    private void RenderMeetingLinks(PersonalHubNoteDto note)
+    {
+        MeetingLinksPanel.Children.Clear();
+        foreach (var meetingId in note.MeetingIds ?? [])
+        {
+            var meeting = _resolveMeeting(meetingId);
+            var button = new Button
+            {
+                Content = meeting is null ? "Открыть связанную встречу" : $"Открыть встречу: {meeting.Title}",
+                Tag = meetingId,
+                Padding = new Thickness(9, 5, 9, 5),
+                Margin = new Thickness(0, 0, 8, 6),
+                IsEnabled = meeting is not null
+            };
+            button.Click += (_, _) =>
+            {
+                if (button.Tag is Guid id && _resolveMeeting(id) is { } target)
+                    _openMeeting(target);
+            };
+            MeetingLinksPanel.Children.Add(button);
+        }
+        if (MeetingLinksPanel.Children.Count == 0)
+            MeetingLinksPanel.Children.Add(new TextBlock
+            {
+                Text = "Не привязана к встрече",
+                Foreground = (System.Windows.Media.Brush)FindResource("DayBellMuted"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
     }
 
     private void ClearEditor()
@@ -127,6 +175,7 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
         EditorHeading.Text = "Выберите заметку или создайте новую";
         NoteTitleBox.Clear();
         NoteContentBox.Clear();
+        MeetingLinksPanel.Children.Clear();
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = false;
         SaveButton.IsEnabled = DeleteButton.IsEnabled = false;
     }
@@ -142,6 +191,12 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
         EditorHeading.Text = "Новая заметка · Markdown";
         NoteTitleBox.Clear();
         NoteContentBox.Clear();
+        MeetingLinksPanel.Children.Clear();
+        MeetingLinksPanel.Children.Add(new TextBlock
+        {
+            Text = "Не привязана к встрече",
+            Foreground = (System.Windows.Media.Brush)FindResource("DayBellMuted")
+        });
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = true;
         SaveButton.IsEnabled = true;
         DeleteButton.IsEnabled = false;
@@ -192,10 +247,20 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
         finally { _loading = false; }
     }
 
-    private sealed class NoteItem(PersonalHubNoteDto note)
+    private sealed class NoteItem(PersonalHubNoteDto note, Func<Guid, Meeting?> resolveMeeting)
     {
         public PersonalHubNoteDto Note { get; } = note;
         public string DisplayTitle => string.IsNullOrWhiteSpace(Note.Title) ? "Без названия" : Note.Title;
+        public string MeetingLabel
+        {
+            get
+            {
+                var ids = Note.MeetingIds ?? [];
+                if (ids.Length == 0) return "Без привязки к встрече";
+                var titles = ids.Select(id => resolveMeeting(id)?.Title).Where(title => !string.IsNullOrWhiteSpace(title)).ToArray();
+                return titles.Length == 0 ? "Связанная встреча недоступна" : "Встреча: " + string.Join(", ", titles);
+            }
+        }
         public string UpdatedLabel => Note.UpdatedAt?.ToLocalTime().ToString("g") ?? "Без даты";
     }
 }
