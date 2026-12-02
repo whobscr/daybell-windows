@@ -107,6 +107,27 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private async void InstallLocalAudioRuntime_Click(object sender, RoutedEventArgs e)
+    {
+        LocalAudioRuntimeStatusText.Text = "Загружаем изолированный Python 3.11.9…";
+        try
+        {
+            var progress = new Progress<long>(bytes =>
+                LocalAudioRuntimeStatusText.Text = $"Загружен архив Python: {bytes / 1024 / 1024} MB.");
+            var installed = await new LocalAudioRuntimeInstaller().InstallAsync(progress);
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await _localAudioSettingsStore.SaveAsync(settings with { PythonExecutable = installed.PythonExecutable });
+            LocalAudioRuntimeStatusText.Text = installed.AlreadyInstalled
+                ? $"Python {installed.PythonVersion} уже установлен: {installed.PythonExecutable}"
+                : $"Python {installed.PythonVersion} установлен и проверен: {installed.PythonExecutable}";
+            await RefreshLocalAudioModelStatusAsync(installed.PythonExecutable);
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось установить Python runtime: {exception.Message}";
+        }
+    }
+
     private async void CheckLocalAudioRuntime_Click(object sender, RoutedEventArgs e)
     {
         LocalAudioRuntimeStatusText.Text = "Проверяем изолированный runtime…";
