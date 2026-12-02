@@ -201,6 +201,59 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private async void CheckLocalWhisperModel_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var model = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetWhisperModelStatusAsync();
+            LocalWhisperStatusText.Text = model.Installed
+                ? $"Whisper {model.Id} установлена ({model.Provider}, {model.ComputeType}): {model.Path}"
+                : "Whisper small не установлена. Для загрузки модели потребуется интернет и около 500 MB свободного места.";
+        }
+        catch (Exception exception)
+        {
+            LocalWhisperStatusText.Text = $"Не удалось проверить Whisper: {exception.Message}";
+        }
+    }
+
+    private async void InstallLocalWhisperModel_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Загрузить модель faster-whisper small для локальной русской транскрибации? Модель будет сохранена в каталоге DayBell. Сейчас распознавание выполняется на CPU (int8); серверная обработка записей не меняется.",
+            "Установка Whisper small", MessageBoxButton.YesNo, MessageBoxImage.Information);
+        if (confirmation != MessageBoxResult.Yes) return;
+        try
+        {
+            LocalWhisperStatusText.Text = "Загружаем faster-whisper small из Hugging Face…";
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var model = await new LocalAudioRuntimeClient(settings.PythonExecutable).InstallWhisperModelAsync();
+            LocalWhisperStatusText.Text = $"Whisper {model.Id} установлена: {model.Path}";
+        }
+        catch (Exception exception)
+        {
+            LocalWhisperStatusText.Text = $"Не удалось установить Whisper: {exception.Message}";
+        }
+    }
+
+    private async void RemoveLocalWhisperModel_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Удалить только модель Whisper small, установленную DayBell? Записи, транскрипты, streaming-модель и ML-окружение не затрагиваются.",
+            "Удаление Whisper", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveWhisperModelAsync();
+            LocalWhisperStatusText.Text = "Модель Whisper small удалена.";
+        }
+        catch (Exception exception)
+        {
+            LocalWhisperStatusText.Text = $"Не удалось удалить Whisper: {exception.Message}";
+        }
+    }
+
     private async void InstallLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
     {
         var confirmation = MessageBox.Show(
