@@ -104,7 +104,8 @@ Status reflects this repository only. A feature is not implemented because it ap
 See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture and acceptance criteria. This is additive and opt-in; the existing server-side audio processing remains the default and unchanged.
 
 - [ ] Define and benchmark a Russian streaming ASR model for live transcription (sherpa-onnx/T-one is an initial candidate, not a final selection).
-- [x] Add the isolated Python sidecar protocol, health handshake, persisted opt-in setting and DayBell-owned model/cache directory contract.\n- [ ] Bootstrap the private Python runtime, model manager, SQLite jobs/checkpoints and GPU resource manager.
+- [x] Add the isolated Python sidecar protocol, health handshake, persisted opt-in setting and DayBell-owned model/cache directory contract.
+- [ ] Bootstrap the private Python runtime, model manager, SQLite jobs/checkpoints and GPU resource manager.
 - [ ] Add local final Whisper processing, FFmpeg/FFprobe media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
 - [ ] Add secure speaker-profile cache synchronization and idempotent transcript + new-profile submission to PersonalHub.
 - [ ] Add WASAPI microphone/system-audio capture and the separate tray-launched live transcription window.
@@ -114,7 +115,8 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 ## Optional local GPU audio processing — implementation status
 
 - [x] PersonalHub client DTOs and REST methods for speaker-profile cache retrieval and local transcript/result submission.
-- [x] Local runtime protocol foundation, health check and opt-in settings (model execution and lifecycle are not implemented).\n- [ ] Runtime bootstrap, model lifecycle and GPU capability detection.
+- [x] Local runtime protocol foundation, health check and opt-in settings (model execution and lifecycle are not implemented).
+- [ ] Runtime bootstrap, model lifecycle and GPU capability detection.
 - [ ] Live capture, streaming ASR and tray-launched transcription window.
 - [ ] Local final Whisper, pyannote diarization and ECAPA embedding pipeline.
 - [ ] End-to-end local result retry/outbox and model/GPU resource management.
