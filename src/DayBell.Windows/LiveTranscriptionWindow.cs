@@ -11,10 +11,10 @@ namespace DayBell.Windows;
 
 public sealed class LiveTranscriptionWindow : Window
 {
-    private readonly CheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly CheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly WpfCheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) };
-    private readonly TextBox _transcript = new()
+    private readonly WpfTextBox _transcript = new()
     {
         IsReadOnly = true,
         AcceptsReturn = true,
@@ -25,9 +25,9 @@ public sealed class LiveTranscriptionWindow : Window
         Padding = new Thickness(14),
         BorderThickness = new Thickness(0)
     };
-    private readonly Button _start = new() { Content = "Начать", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0) };
-    private readonly Button _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
-    private readonly Button _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new Thickness(14, 8), IsEnabled = false };
+    private readonly WpfButton _start = new() { Content = "Начать", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly WpfButton _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly WpfButton _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new Thickness(14, 8), IsEnabled = false };
     private readonly StringBuilder _finalized = new();
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
@@ -77,7 +77,7 @@ public sealed class LiveTranscriptionWindow : Window
             Padding = new Thickness(14, 8),
             Margin = new Thickness(8, 0, 0, 0)
         });
-        var copyButton = (Button)buttons.Children[^1];
+        var copyButton = (WpfButton)buttons.Children[^1];
         copyButton.Click += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
