@@ -22,9 +22,9 @@ public sealed class AudioStreamSelectionWindow : Window
         MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.CanResize;
-        var textBrush = Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black;
-        var mutedBrush = Application.Current.TryFindResource("DayBellMuted") as Brush ?? Brushes.Gray;
-        Background = Application.Current.TryFindResource("DayBellSurface") as Brush ?? Brushes.White;
+        var textBrush = System.Windows.Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black;
+        var mutedBrush = System.Windows.Application.Current.TryFindResource("DayBellMuted") as Brush ?? Brushes.Gray;
+        Background = System.Windows.Application.Current.TryFindResource("DayBellSurface") as Brush ?? Brushes.White;
 
         var root = new DockPanel { Margin = new Thickness(22) };
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
