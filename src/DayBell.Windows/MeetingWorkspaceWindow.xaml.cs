@@ -25,6 +25,9 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private readonly List<PersonalHubTranscriptSegmentDto> _allTranscriptSegments = [];
     private int _notesPage = 1;
     private PersonalHubClient? _client;
+    private PersonalHubTranscriptDto? _activeTranscript;
+    private PersonalHubTranscriptSpeakerDto[] _transcriptSpeakers = [];
+    private PersonalHubSpeakerProfileDto[] _speakerProfiles = [];
     private PersonalHubNoteDto? _selected;
     private string? _shortenedTranscript;
     private bool _loading;
@@ -275,6 +278,21 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 : $"Транскрипция v{sourceTranscript.Version} · {sourceTranscript.Provider} / {sourceTranscript.Model}" +
                   (string.IsNullOrWhiteSpace(sourceTranscript.Language) ? "" : $" · {sourceTranscript.Language}") +
                   (sourceTranscript.Id != latestTranscript?.Id ? " · источник текущего AI-анализа" : "");
+            _activeTranscript = sourceTranscript;
+            _transcriptSpeakers = sourceTranscript is null
+                ? []
+                : await _client.GetTranscriptSpeakersAsync(sourceTranscript.Id);
+            _speakerProfiles = await _client.GetSpeakerProfilesAsync();
+            TranscriptSpeakerPicker.ItemsSource = _transcriptSpeakers;
+            TranscriptSpeakerPicker.SelectedIndex = _transcriptSpeakers.Length > 0 ? 0 : -1;
+            SpeakerProfilePicker.ItemsSource = _speakerProfiles;
+            SpeakerProfilePicker.SelectedIndex = -1;
+            SpeakerNameBox.Text = "";
+            CreateSpeakerProfileButton.IsEnabled = _transcriptSpeakers.Length > 0;
+            AddSpeakerSampleButton.IsEnabled = _transcriptSpeakers.Length > 0 && _speakerProfiles.Length > 0;
+            SpeakerProfileStatus.Text = _transcriptSpeakers.Length == 0
+                ? "Для этой транскрипции нет выделенных говорящих."
+                : "Выбери спикера, затем создай профиль или добавь образец к существующему.";
             var segments = sourceTranscript is null
                 ? Array.Empty<PersonalHubTranscriptSegmentDto>()
                 : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
@@ -325,6 +343,57 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     }
 
 
+
+    private void TranscriptSpeakerPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        AddSpeakerSampleButton.IsEnabled = TranscriptSpeakerPicker.SelectedItem is PersonalHubTranscriptSpeakerDto
+            && _speakerProfiles.Length > 0;
+        CreateSpeakerProfileButton.IsEnabled = TranscriptSpeakerPicker.SelectedItem is PersonalHubTranscriptSpeakerDto;
+    }
+
+    private async void CreateSpeakerProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTranscript is null || TranscriptSpeakerPicker.SelectedItem is not PersonalHubTranscriptSpeakerDto speaker)
+            return;
+        var name = SpeakerNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            SpeakerProfileStatus.Text = "Введи имя человека.";
+            return;
+        }
+        try
+        {
+            CreateSpeakerProfileButton.IsEnabled = false;
+            await EnsureClientAsync();
+            await _client!.AssignTranscriptSpeakerAsync(_activeTranscript.Id, speaker.Id, name);
+            SpeakerProfileStatus.Text = $"Голосовой профиль «{name}» создан.";
+            await RefreshMediaAsync();
+        }
+        catch (Exception exception) { SpeakerProfileStatus.Text = $"Не удалось создать профиль: {exception.Message}"; }
+        finally { CreateSpeakerProfileButton.IsEnabled = TranscriptSpeakerPicker.SelectedItem is PersonalHubTranscriptSpeakerDto; }
+    }
+
+    private async void AddSpeakerSample_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTranscript is null
+            || TranscriptSpeakerPicker.SelectedItem is not PersonalHubTranscriptSpeakerDto speaker
+            || SpeakerProfilePicker.SelectedItem is not PersonalHubSpeakerProfileDto profile)
+        {
+            SpeakerProfileStatus.Text = "Выбери спикера и существующий профиль.";
+            return;
+        }
+        try
+        {
+            AddSpeakerSampleButton.IsEnabled = false;
+            await EnsureClientAsync();
+            await _client!.AssignTranscriptSpeakerAsync(_activeTranscript.Id, speaker.Id, profileId: profile.Id);
+            SpeakerProfileStatus.Text = $"Голос добавлен в профиль «{profile.Name}».";
+            await RefreshMediaAsync();
+        }
+        catch (Exception exception) { SpeakerProfileStatus.Text = $"Не удалось добавить образец: {exception.Message}"; }
+        finally { AddSpeakerSampleButton.IsEnabled = TranscriptSpeakerPicker.SelectedItem is PersonalHubTranscriptSpeakerDto
+            && _speakerProfiles.Length > 0; }
+    }
 
     private void UpdateTranscriptCardHeight()
     {
