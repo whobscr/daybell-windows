@@ -30,7 +30,8 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
     }
 
     public static async Task<LocalAudioStreamingSession> StartAsync(
-        string? pythonExecutable = null, CancellationToken cancellationToken = default)
+        string? pythonExecutable = null, LocalAudioProcessingSettings? settings = null,
+        CancellationToken cancellationToken = default)
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
         var mlPython = Path.Combine(root, "runtime", "ml-env", "Scripts", "python.exe");
@@ -63,7 +64,12 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         var temporary = new LocalAudioStreamingSession(process, string.Empty);
         try
         {
-            var response = await temporary.SendRequestAsync("live.start", new { }, cancellationToken);
+            var response = await temporary.SendRequestAsync("live.start", new
+            {
+                model_id = settings?.LiveAsrModel ?? LocalAudioRuntimeClient.RussianStreamingModelId,
+                device = settings?.LiveAsrDevice ?? "cpu",
+                num_threads = settings?.CpuThreads ?? 2
+            }, cancellationToken);
             var sessionId = response.GetProperty("session_id").GetString();
             if (string.IsNullOrWhiteSpace(sessionId))
                 throw new InvalidDataException("Runtime не вернул идентификатор live-сессии.");
