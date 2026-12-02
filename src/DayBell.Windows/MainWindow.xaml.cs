@@ -3,8 +3,6 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using System.Drawing;
-using Forms = System.Windows.Forms;
 using WpfCheckBox = System.Windows.Controls.CheckBox;
 using WpfMessageBox = System.Windows.MessageBox;
 using DayBell.Core.Meetings;
@@ -27,7 +25,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _calendarProjectionTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly GoogleCalendarConnectionSettingsStore _googleCalendarSettingsStore;
     private readonly SemaphoreSlim _calendarProjectionGate = new(1, 1);
-    private readonly Forms.NotifyIcon _trayIcon;
+    private readonly TrayIconService _trayIcon;
     private bool _isFiring;
     private readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _allowExit;
@@ -45,17 +43,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _trayIcon = new Forms.NotifyIcon
-        {
-            Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName!) ?? new System.Drawing.Icon(SystemIcons.Application, SystemIcons.Application.Size),
-            Text = "DayBell",
-            Visible = true
-        };
-        var trayMenu = new Forms.ContextMenuStrip();
-        trayMenu.Items.Add("Открыть DayBell", null, (_, _) => RestoreFromTray());
-        trayMenu.Items.Add("Выйти", null, (_, _) => { _allowExit = true; Close(); });
-        _trayIcon.ContextMenuStrip = trayMenu;
-        _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        _trayIcon = new TrayIconService(
+            onOpen: RestoreFromTray,
+            onExit: () => { _allowExit = true; Close(); });
         Closing += MainWindow_Closing;
         System.Windows.Application.Current.SessionEnding += (_, _) => _allowExit = true;
         StateChanged += (_, _) =>
@@ -85,7 +75,6 @@ public partial class MainWindow : Window
             _reconcileTimer.Stop();
             _calendarProjectionTimer.Stop();
             _realtimeSyncCancellation?.Cancel();
-            _trayIcon.Visible = false;
             _trayIcon.Dispose();
         };
     }
