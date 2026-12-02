@@ -77,7 +77,7 @@ public sealed class LocalAudioRuntimeClient
     {
         var dataRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
-        _pythonExecutable = pythonExecutable ?? Path.Combine(dataRoot, "runtime", "python.exe");
+        _pythonExecutable = pythonExecutable ?? Path.Combine(dataRoot, "runtime", "python311", "python.exe");
         _workerPath = workerPath ?? Path.Combine(AppContext.BaseDirectory, "runtime", "local_audio_worker.py");
     }
 

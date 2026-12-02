@@ -1,30 +1,29 @@
-using System.IO.Compression;
+using System.Diagnostics;
 using System.Security.Cryptography;
 
 namespace DayBell.Windows.Runtime;
 
 /// <summary>
-/// Installs the pinned, Windows x64 embeddable Python runtime into DayBell's
-/// private LocalAppData directory. It never uses or modifies a system Python.
+/// Installs a private, pip-capable CPython runtime for DayBell's ML environment.
+/// The official Python installer is signature-checked before execution.
 /// </summary>
 public sealed class LocalAudioRuntimeInstaller
 {
     public const string PythonVersion = "3.11.9";
-    private const string ArchiveUrl =
-        "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embeddable-amd64.zip";
-    private const string ArchiveSha256 =
-        "33b448f95fecb7c6f802157dbd5e6b40a2ad9bfc8b95ca634a06ba4073ad1ac0";
-    private const long MaximumArchiveBytes = 32 * 1024 * 1024;
+    private const string InstallerUrl =
+        "https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe";
+    private const long MaximumInstallerBytes = 40 * 1024 * 1024;
 
     private readonly string _runtimeDirectory;
     private readonly HttpClient _httpClient;
 
     public LocalAudioRuntimeInstaller(string? runtimeDirectory = null, HttpClient? httpClient = null)
     {
-        _runtimeDirectory = runtimeDirectory ?? Path.Combine(
+        var root = runtimeDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "DayBell", "runtime");
-        _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        _runtimeDirectory = Path.Combine(root, "python311");
+        _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
     }
 
     public string PythonExecutablePath => Path.Combine(_runtimeDirectory, "python.exe");
@@ -39,123 +38,134 @@ public sealed class LocalAudioRuntimeInstaller
         if (File.Exists(PythonExecutablePath))
         {
             var existing = await ReadPythonVersionAsync(PythonExecutablePath, cancellationToken);
-            if (existing.StartsWith(PythonVersion, StringComparison.Ordinal))
+            if (existing.StartsWith(PythonVersion, StringComparison.Ordinal) &&
+                await HasPipAsync(PythonExecutablePath, cancellationToken))
                 return new(PythonExecutablePath, existing, AlreadyInstalled: true);
         }
 
         var parent = Path.GetDirectoryName(_runtimeDirectory)!;
         Directory.CreateDirectory(parent);
-        var staging = Path.Combine(parent, "runtime.installing-" + Guid.NewGuid().ToString("N"));
-        var archivePath = Path.Combine(parent, "python-runtime-" + Guid.NewGuid().ToString("N") + ".zip");
+        var installerPath = Path.Combine(parent, "python-installer-" + Guid.NewGuid().ToString("N") + ".exe");
         try
         {
-            await using (var responseStream = await _httpClient.GetStreamAsync(ArchiveUrl, cancellationToken))
-            await using (var output = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            await using (var response = await _httpClient.GetStreamAsync(InstallerUrl, cancellationToken))
+            await using (var output = new FileStream(installerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 var buffer = new byte[64 * 1024];
                 long total = 0;
                 while (true)
                 {
-                    var read = await responseStream.ReadAsync(buffer, cancellationToken);
+                    var read = await response.ReadAsync(buffer, cancellationToken);
                     if (read == 0) break;
                     total += read;
-                    if (total > MaximumArchiveBytes)
-                        throw new InvalidDataException("Архив Python превышает допустимый размер.");
-                    hash.AppendData(buffer, 0, read);
+                    if (total > MaximumInstallerBytes)
+                        throw new InvalidDataException("Установщик Python превышает допустимый размер.");
                     await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     downloadProgress?.Report(total);
                 }
-
-                var actualHash = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
-                if (!CryptographicOperations.FixedTimeEquals(
-                    Convert.FromHexString(actualHash), Convert.FromHexString(ArchiveSha256)))
-                    throw new InvalidDataException("SHA-256 архива Python не совпадает с закреплённым значением.");
             }
 
-            Directory.CreateDirectory(staging);
-            using (var archive = ZipFile.OpenRead(archivePath))
+            await VerifyAuthenticodeAsync(installerPath, cancellationToken);
+            Directory.CreateDirectory(_runtimeDirectory);
+            var arguments = new[]
             {
-                if (archive.Entries.Count > 500)
-                    throw new InvalidDataException("В архиве Python слишком много файлов.");
-                foreach (var entry in archive.Entries)
-                {
-                    var destination = Path.GetFullPath(Path.Combine(staging, entry.FullName));
-                    var root = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
-                    if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("Архив Python содержит небезопасный путь.");
-
-                    if (string.IsNullOrEmpty(entry.Name))
-                    {
-                        Directory.CreateDirectory(destination);
-                        continue;
-                    }
-
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    await using var source = entry.Open();
-                    await using var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                    await source.CopyToAsync(target, cancellationToken);
-                }
+                "/quiet",
+                "InstallAllUsers=0",
+                $"TargetDir=\"{_runtimeDirectory}\"",
+                "Include_pip=1",
+                "Include_launcher=0",
+                "Include_test=0",
+                "Include_doc=0",
+                "Include_tcltk=0",
+                "PrependPath=0",
+                "AppendPath=0",
+                "Shortcuts=0"
+            };
+            using (var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = installerPath,
+                Arguments = string.Join(" ", arguments),
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }) ?? throw new InvalidOperationException("Не удалось запустить установщик Python."))
+            {
+                await process.WaitForExitAsync(cancellationToken);
+                if (process.ExitCode != 0)
+                    throw new InvalidOperationException($"Установщик Python завершился с кодом {process.ExitCode}.");
             }
 
-            var stagedPython = Path.Combine(staging, "python.exe");
-            if (!File.Exists(stagedPython))
-                throw new InvalidDataException("В архиве Python отсутствует python.exe.");
-
-            var version = await ReadPythonVersionAsync(stagedPython, cancellationToken);
+            if (!File.Exists(PythonExecutablePath))
+                throw new InvalidDataException("Установщик не создал python.exe в каталоге DayBell.");
+            var version = await ReadPythonVersionAsync(PythonExecutablePath, cancellationToken);
             if (!version.StartsWith(PythonVersion, StringComparison.Ordinal))
                 throw new InvalidDataException($"Установлен неожиданный Python: {version}");
+            if (!await HasPipAsync(PythonExecutablePath, cancellationToken))
+                throw new InvalidDataException("Python установлен, но pip недоступен.");
 
-            var marker = Path.Combine(staging, "daybell-runtime.json");
-            await File.WriteAllTextAsync(marker,
+            await File.WriteAllTextAsync(Path.Combine(_runtimeDirectory, "daybell-runtime.json"),
                 System.Text.Json.JsonSerializer.Serialize(new
                 {
                     python_version = PythonVersion,
-                    archive_url = ArchiveUrl,
-                    archive_sha256 = ArchiveSha256,
+                    installer_url = InstallerUrl,
+                    signature_verified = true,
+                    pip_available = true,
                     installed_at_utc = DateTimeOffset.UtcNow
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }),
                 cancellationToken);
-
-            var backup = _runtimeDirectory + ".previous";
-            if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
-            if (Directory.Exists(_runtimeDirectory)) Directory.Move(_runtimeDirectory, backup);
-            try
-            {
-                Directory.Move(staging, _runtimeDirectory);
-                if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
-            }
-            catch
-            {
-                if (!Directory.Exists(_runtimeDirectory) && Directory.Exists(backup))
-                    Directory.Move(backup, _runtimeDirectory);
-                throw;
-            }
 
             return new(PythonExecutablePath, version, AlreadyInstalled: false);
         }
         finally
         {
-            if (File.Exists(archivePath)) File.Delete(archivePath);
-            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+            if (File.Exists(installerPath)) File.Delete(installerPath);
         }
+    }
+
+    private static async Task VerifyAuthenticodeAsync(string path, CancellationToken cancellationToken)
+    {
+        var escaped = path.Replace("'", "''", StringComparison.Ordinal);
+        var script = $"$s=Get-AuthenticodeSignature -LiteralPath '{escaped}'; " +
+                     "if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Python Software Foundation') { exit 17 }";
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+        using var process = Process.Start(new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Не удалось проверить цифровую подпись Python.");
+        await process.WaitForExitAsync(cancellationToken);
+        if (process.ExitCode != 0)
+            throw new CryptographicException("Цифровая подпись установщика Python недействительна или принадлежит другому издателю.");
+    }
+
+    private static async Task<bool> HasPipAsync(string executable, CancellationToken cancellationToken)
+    {
+        using var process = Process.Start(new ProcessStartInfo
+        {
+            FileName = executable,
+            Arguments = "-m pip --version",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        });
+        if (process is null) return false;
+        await process.WaitForExitAsync(cancellationToken);
+        return process.ExitCode == 0;
     }
 
     private static async Task<string> ReadPythonVersionAsync(string executable, CancellationToken cancellationToken)
     {
-        using var process = new System.Diagnostics.Process
+        using var process = Process.Start(new ProcessStartInfo
         {
-            StartInfo = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = executable,
-                ArgumentList = { "--version" },
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            }
-        };
-        if (!process.Start()) throw new InvalidOperationException("Не удалось запустить Python.");
+            FileName = executable,
+            Arguments = "--version",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Не удалось запустить Python.");
         var stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderr = await process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
