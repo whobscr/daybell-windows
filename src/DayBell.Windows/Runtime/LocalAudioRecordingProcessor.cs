@@ -70,6 +70,8 @@ public sealed class LocalAudioRecordingProcessor
             throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
 
         LocalAudioRuntimeClient? runtime = null;
+        string? hfToken = null;
+        IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> speakerProfiles = [];
         if (!hasDurableResult)
         {
             runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
@@ -79,11 +81,27 @@ public sealed class LocalAudioRecordingProcessor
                 var model = await runtime.GetWhisperModelStatusAsync("small", cancellationToken);
                 if (!model.Installed)
                     throw new FileNotFoundException("Модель Whisper small не установлена.");
+
+                hfToken = await new LocalAudioHuggingFaceTokenStore().LoadAsync(cancellationToken);
+                if (string.IsNullOrWhiteSpace(hfToken))
+                    throw new InvalidOperationException("Сначала сохраните Hugging Face token в настройках локального аудио.");
+                var cache = await client.GetSpeakerProfileCacheAsync(cancellationToken);
+                var contract = cache.EmbeddingContract;
+                if (cache.SchemaVersion != 1 ||
+                    contract.Model != "speechbrain/spkrec-ecapa-voxceleb" ||
+                    contract.ModelVersion != "speechbrain/spkrec-ecapa-voxceleb" ||
+                    contract.Preprocessing != "personalhub-ecapa-v1" ||
+                    contract.SampleRate != 16000 || contract.Channels != 1 ||
+                    contract.Dimension != 192 || contract.Normalization != "l2")
+                    throw new InvalidOperationException("PersonalHub вернул несовместимый контракт голосовых профилей.");
+                speakerProfiles = cache.Profiles ?? [];
+                if (speakerProfiles.Count > 1000)
+                    throw new InvalidOperationException("В кеше PersonalHub слишком много голосовых профилей.");
             }
             catch (Exception exception)
             {
                 throw new LocalAudioFallbackAllowedException(
-                    $"Локальный runtime или модель Whisper недоступны: {exception.Message}", exception);
+                    $"Локальный runtime, модели или доступ к голосовым профилям недоступны: {exception.Message}", exception);
             }
         }
 
@@ -119,7 +137,7 @@ public sealed class LocalAudioRecordingProcessor
         {
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
                 modelFingerprint: "faster-whisper-small@1.2.1", cancellationToken: cancellationToken);
-            var result = await runtime!.TranscribeLocalAsync(source, "small", "ru", true, cancellationToken);
+            var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, "small", "ru", true, cancellationToken);
             var request = BuildSubmission(result, idempotencyKey, job.Id);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);
@@ -159,11 +177,46 @@ public sealed class LocalAudioRecordingProcessor
                 Math.Max(0, segment.GetProperty("start").GetDouble()),
                 Math.Max(0, segment.GetProperty("end").GetDouble()),
                 segment.GetProperty("text").GetString() ?? "",
-                null,
-                null))
+                segment.TryGetProperty("speaker_key", out var speakerKey) &&
+                    speakerKey.ValueKind == JsonValueKind.String ? speakerKey.GetString() : null,
+                segment.TryGetProperty("speaker_overlap_ratio", out var overlap) &&
+                    overlap.ValueKind == JsonValueKind.Number ? overlap.GetDouble() : null))
             .Where(segment => !string.IsNullOrWhiteSpace(segment.Text) &&
                               segment.EndSeconds >= segment.StartSeconds)
             .ToArray();
+
+        var speakers = result.TryGetProperty("speakers", out var speakerArray)
+            ? speakerArray.EnumerateArray().Select(speaker =>
+            {
+                Guid? profileId = speaker.TryGetProperty("profile_id", out var profileElement) &&
+                    profileElement.ValueKind == JsonValueKind.String &&
+                    Guid.TryParse(profileElement.GetString(), out var parsedProfile) ? parsedProfile : null;
+                var embedding = speaker.TryGetProperty("embedding", out var embeddingElement) &&
+                    embeddingElement.ValueKind == JsonValueKind.Array
+                    ? embeddingElement.EnumerateArray().Select(value => (float)value.GetDouble()).ToArray()
+                    : null;
+                return new PersonalHubLocalSpeakerResultDto(
+                    speaker.GetProperty("speaker_key").GetString()!,
+                    profileId,
+                    ManualOverride: false,
+                    EnrollmentConfirmed: false,
+                    ProfileName: null,
+                    Embedding: embedding,
+                    EmbeddingModel: speaker.TryGetProperty("embedding_model", out var model) ? model.GetString() : null,
+                    EmbeddingModelVersion: speaker.TryGetProperty("embedding_model_version", out var version) ? version.GetString() : null,
+                    EmbeddingPreprocessing: speaker.TryGetProperty("embedding_preprocessing", out var preprocessing) ? preprocessing.GetString() : null,
+                    FirstSeenSeconds: speaker.GetProperty("first_seen_seconds").GetDouble(),
+                    LastSeenSeconds: speaker.GetProperty("last_seen_seconds").GetDouble(),
+                    TurnCount: speaker.GetProperty("turn_count").GetInt32());
+            }).ToArray()
+            : [];
+
+        var turns = result.TryGetProperty("turns", out var turnArray)
+            ? turnArray.EnumerateArray().Select(turn => new PersonalHubLocalSpeakerTurnDto(
+                turn.GetProperty("speaker").GetString()!,
+                turn.GetProperty("start").GetDouble(),
+                turn.GetProperty("end").GetDouble())).ToArray()
+            : [];
 
         return new PersonalHubLocalProcessingResultRequest(
             SchemaVersion: 1,
@@ -173,9 +226,10 @@ public sealed class LocalAudioRecordingProcessor
             AsrModelVersion: "1.2.1",
             Language: result.TryGetProperty("language", out var language) ? language.GetString() : "ru",
             FullText: result.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
-            DiarizationModel: null,
-            Speakers: [],
-            Turns: [],
+            DiarizationModel: result.TryGetProperty("diarization_model", out var diarization)
+                ? diarization.GetString() : null,
+            Speakers: speakers,
+            Turns: turns,
             Segments: segments);
     }
 
