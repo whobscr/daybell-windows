@@ -31,7 +31,7 @@ Before accepting a local job, check supported Windows architecture/runtime, mode
 
 If local processing is disabled, unavailable, or fails before a DPAPI-protected result is durably saved, the client asks for confirmation before using the existing server upload path. Preserve the source recording until the selected route reaches a durable terminal state. The fallback must be explicit in job state and observable to the user. Do not silently upload audio after a successful local result.
 
-A network outage after local transcription must not discard the transcript. The client stores the structured result under LocalAppData protected with Windows DPAPI and retries with the same idempotency key when the user selects the same unchanged recording again. The server must not receive the original audio in this successful local route.
+A network outage after local transcription must not discard the transcript. The client stores the structured result under LocalAppData protected with Windows DPAPI and retries with the same idempotency key when the user selects the same unchanged recording again. A previously completed or pending local job remains bound to the local route even if the user later disables local processing or removes the Whisper model. The server must not receive the original audio in this successful local route.
 
 ## 3. Shared local audio engine
 
