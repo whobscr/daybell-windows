@@ -11,6 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live_speaker_tracker import LiveSpeakerTracker
 
 
+class FakeTensor:
+    def unsqueeze(self, _dimension):
+        return self
+
+
 class FakeEncoded:
     def detach(self):
         return self
@@ -34,7 +39,8 @@ class LiveSpeakerTrackerTests(unittest.TestCase):
     def test_detects_speech_and_emits_editable_local_speaker_label(self):
         fake_torch = types.SimpleNamespace(
             set_num_threads=lambda _count: None,
-            tensor=lambda *_args, **_kwargs: object(),
+            tensor=lambda *_args, **_kwargs: FakeTensor(),
+            float32=object(),
             inference_mode=lambda: __import__("contextlib").nullcontext(),
         )
         fake_speechbrain = types.ModuleType("speechbrain")
