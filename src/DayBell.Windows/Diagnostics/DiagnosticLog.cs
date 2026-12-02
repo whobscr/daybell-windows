@@ -29,16 +29,18 @@ public static class DiagnosticLog
         lock (Gate)
         {
             Directory.CreateDirectory(DirectoryPath);
-            File.WriteAllText(EnabledFilePath, enabled ? "true" : "false");
-            _enabled = enabled;
-
             if (!enabled)
             {
+                // Delete logs before persisting the disabled state. If deletion fails,
+                // keep logging enabled and let the settings UI report the failure.
                 if (File.Exists(FilePath))
                     File.Delete(FilePath);
                 if (File.Exists(FilePath + ".1"))
                     File.Delete(FilePath + ".1");
             }
+
+            File.WriteAllText(EnabledFilePath, enabled ? "true" : "false");
+            _enabled = enabled;
         }
     }
 
