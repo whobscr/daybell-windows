@@ -42,90 +42,112 @@ public sealed class LocalAudioRecordingProcessor
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException("Файл записи не найден.", sourcePath);
 
-        var settings = await _settingsStore.LoadAsync(cancellationToken);
-        if (!settings.Enabled)
-            throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
-
-        var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
-        LocalAudioWhisperModelStatus model;
-        try
-        {
-            await runtime.GetHealthAsync(cancellationToken);
-            model = await runtime.GetWhisperModelStatusAsync("small", cancellationToken);
-        }
-        catch (Exception exception)
-        {
-            throw new LocalAudioFallbackAllowedException(
-                $"Локальный runtime недоступен: {exception.Message}", exception);
-        }
-
-        if (!model.Installed)
-            throw new LocalAudioFallbackAllowedException(
-                "Модель Whisper small не установлена. Установите её в настройках или используйте серверную обработку.");
-
         var source = Path.GetFullPath(sourcePath);
         var file = new FileInfo(source);
         var fingerprint = $"{occurrenceId:N}|{source.ToUpperInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint))).ToLowerInvariant();
         var idempotencyKey = "windows-run-" + digest;
-        var job = await _jobStore.EnqueueAsync(
+        var settings = await _settingsStore.LoadAsync(cancellationToken);
+
+        // A previously committed or pending local result must remain on the local
+        // route even if the user later disables local processing or removes models.
+        var job = await _jobStore.GetByIdempotencyKeyAsync(idempotencyKey, cancellationToken);
+        if (job?.Status == LocalAudioJobStatus.Completed)
+            return new LocalAudioProcessingOutcome(true, null);
+        if (job is not null && !string.Equals(job.Route, "local", StringComparison.Ordinal))
+            throw new InvalidOperationException("The recording already belongs to a different processing route.");
+
+        string? resultPath = job?.ResultPath;
+        if (string.IsNullOrWhiteSpace(resultPath) || !File.Exists(resultPath))
+        {
+            var recoveredResultPath = job is null ? null : GetResultPath(job.Id);
+            resultPath = recoveredResultPath is not null && File.Exists(recoveredResultPath)
+                ? recoveredResultPath : null;
+        }
+        var hasDurableResult = !string.IsNullOrWhiteSpace(resultPath) && File.Exists(resultPath);
+
+        if (!settings.Enabled && !hasDurableResult)
+            throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
+
+        LocalAudioRuntimeClient? runtime = null;
+        if (!hasDurableResult)
+        {
+            runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
+            try
+            {
+                await runtime.GetHealthAsync(cancellationToken);
+                var model = await runtime.GetWhisperModelStatusAsync("small", cancellationToken);
+                if (!model.Installed)
+                    throw new FileNotFoundException("Модель Whisper small не установлена.");
+            }
+            catch (Exception exception)
+            {
+                throw new LocalAudioFallbackAllowedException(
+                    $"Локальный runtime или модель Whisper недоступны: {exception.Message}", exception);
+            }
+        }
+
+        job ??= await _jobStore.EnqueueAsync(
             occurrenceId, source, "local", idempotencyKey,
             "faster-whisper-small@1.2.1", cancellationToken);
 
-        if (job.Status == LocalAudioJobStatus.Completed)
-            return new LocalAudioProcessingOutcome(true, null);
-
-        string? resultPath = job.ResultPath;
-        PersonalHubLocalProcessingResultRequest request;
-        if (!string.IsNullOrWhiteSpace(resultPath) && File.Exists(resultPath))
+        if (hasDurableResult)
         {
-            request = await ReadProtectedResultAsync(resultPath, cancellationToken);
-        }
-        else
-        {
-            var durableResultSaved = false;
+            var request = await ReadProtectedResultAsync(resultPath!, cancellationToken);
             try
             {
-                await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
-                    modelFingerprint: "faster-whisper-small@1.2.1", cancellationToken: cancellationToken);
-                var result = await runtime.TranscribeLocalAsync(source, "small", "ru", true, cancellationToken);
-                request = BuildSubmission(result, idempotencyKey, job.Id);
-                resultPath = GetResultPath(job.Id);
-                await WriteProtectedResultAsync(resultPath, request, cancellationToken);
-                durableResultSaved = true;
                 await _jobStore.UpdateAsync(job.Id, "submission", LocalAudioJobStatus.Running,
-                    resultPath: resultPath, modelFingerprint: "faster-whisper-small@1.2.1",
-                    cancellationToken: cancellationToken);
+                    resultPath: resultPath, cancellationToken: cancellationToken);
+                var accepted = await client.SubmitLocalProcessingResultAsync(occurrenceId, request, cancellationToken);
+                await _jobStore.UpdateAsync(job.Id, "completed", LocalAudioJobStatus.Completed,
+                    resultPath: resultPath, cancellationToken: cancellationToken);
+                return new LocalAudioProcessingOutcome(false, accepted.TranscriptId);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                if (durableResultSaved)
-                {
-                    throw new LocalAudioSubmissionPendingException(
-                        "Локальный результат уже сохранён. Не загружайте оригинал на сервер; повторите локальную отправку этой же записи.", exception);
-                }
-                await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Failed,
-                    errorCode: "local_transcription_failed", errorMessage: exception.Message,
-                    cancellationToken: CancellationToken.None);
-                throw new LocalAudioFallbackAllowedException(
-                    $"Локальная транскрибация не завершилась: {exception.Message}", exception);
+                await _jobStore.UpdateAsync(job.Id, "submission", LocalAudioJobStatus.Retry,
+                    resultPath: resultPath, errorCode: "local_result_submission_pending",
+                    errorMessage: exception.Message, cancellationToken: CancellationToken.None);
+                throw new LocalAudioSubmissionPendingException(
+                    "Транскрипция готова и сохранена локально, но PersonalHub пока недоступен. Повторите отправку позже; оригинальная запись не загружалась.", exception);
             }
         }
 
+        string? savedResultPath = null;
+        var durableResultSaved = false;
         try
         {
+            await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
+                modelFingerprint: "faster-whisper-small@1.2.1", cancellationToken: cancellationToken);
+            var result = await runtime!.TranscribeLocalAsync(source, "small", "ru", true, cancellationToken);
+            var request = BuildSubmission(result, idempotencyKey, job.Id);
+            savedResultPath = GetResultPath(job.Id);
+            await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);
+            durableResultSaved = true;
+            await _jobStore.UpdateAsync(job.Id, "submission", LocalAudioJobStatus.Running,
+                resultPath: savedResultPath, modelFingerprint: "faster-whisper-small@1.2.1",
+                cancellationToken: cancellationToken);
+
             var accepted = await client.SubmitLocalProcessingResultAsync(occurrenceId, request, cancellationToken);
             await _jobStore.UpdateAsync(job.Id, "completed", LocalAudioJobStatus.Completed,
-                resultPath: resultPath, cancellationToken: cancellationToken);
+                resultPath: savedResultPath, cancellationToken: cancellationToken);
             return new LocalAudioProcessingOutcome(false, accepted.TranscriptId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            await _jobStore.UpdateAsync(job.Id, "submission", LocalAudioJobStatus.Retry,
-                resultPath: resultPath, errorCode: "local_result_submission_pending",
-                errorMessage: exception.Message, cancellationToken: CancellationToken.None);
-            throw new LocalAudioSubmissionPendingException(
-                "Транскрипция готова и сохранена локально, но PersonalHub пока недоступен. Повторите отправку позже; оригинальная запись не загружалась.", exception);
+            if (durableResultSaved)
+            {
+                await _jobStore.UpdateAsync(job.Id, "submission", LocalAudioJobStatus.Retry,
+                    resultPath: savedResultPath, errorCode: "local_result_submission_pending",
+                    errorMessage: exception.Message, cancellationToken: CancellationToken.None);
+                throw new LocalAudioSubmissionPendingException(
+                    "Локальный результат уже сохранён. Не загружайте оригинал на сервер; повторите отправку этой же записи.", exception);
+            }
+            await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Failed,
+                errorCode: "local_transcription_failed", errorMessage: exception.Message,
+                cancellationToken: CancellationToken.None);
+            throw new LocalAudioFallbackAllowedException(
+                $"Локальная транскрибация не завершилась: {exception.Message}", exception);
         }
     }
 
