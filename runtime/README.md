@@ -37,9 +37,9 @@ The signed, pip-capable private CPython bootstrap is installed under `runtime/py
 
 The pinned stack includes PyTorch 2.11.0 + CUDA 12.6, torchaudio 2.11.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, torchcodec 0.17.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. Direct dependencies are pinned in `runtime/requirements-ml.txt`; PyTorch wheels are installed from the official CUDA 12.6 index. Installation runs `pip check` and import/version smoke checks before reporting success.
 
-CUDA-enabled PyTorch is used for diarization/embedding components when the NVIDIA driver supports it. The streaming T-one model remains CPU-only. faster-whisper currently remains CPU-configured until the CTranslate2/cuDNN runtime combination is separately validated. A 4 GB GPU does not imply that all models can be resident together; sequential model loading and VRAM arbitration remain pending.
+CUDA-enabled PyTorch is used for diarization/embedding components when the NVIDIA driver supports it. The streaming T-one model remains CPU-only. faster-whisper currently remains CPU-configured until the CTranslate2/cuDNN runtime combination is separately validated. A 4 GB GPU does not imply that all models can be resident together. The sidecar now provides cross-process CUDA leases, live free-VRAM checks, a 512 MiB safety reserve, a 75% total-VRAM cap and CPU fallback. Model-specific estimates are planning defaults and still need measurement on the target GTX 1650.
 
-The ML environment installer does not download gated pyannote model weights or accept Hugging Face terms on the user's behalf. Model access/token setup remains a separate explicit step. Local inference, recording routing, and live capture are not implemented yet; all recordings continue through the existing PersonalHub server processing route.
+The ML environment installer does not download gated pyannote model weights or accept Hugging Face terms on the user's behalf. Model access/token setup remains a separate explicit step. GPU resource arbitration is implemented as a reusable primitive and a Settings diagnostic, but model inference, recording routing, and live capture are not implemented yet; all recordings continue through the existing PersonalHub server processing route.
 
 ## Tests
 
@@ -51,4 +51,4 @@ python -m unittest discover -s runtime/tests -v
 
 ## Private Python bootstrap
 
-DayBell installs the official Python 3.11.9 x64 per-user installer into its private `runtime/python311` directory. Before execution, the installer verifies the Authenticode signature and requires a valid signature from the Python Software Foundation. Installation enables pip but does not modify PATH or install the global Python launcher. ML packages will be installed into a separate virtual environment in a subsequent step.
+DayBell installs the official Python 3.11.9 x64 per-user installer into its private `runtime/python311` directory. Before execution, the installer verifies the Authenticode signature and requires a valid signature from the Python Software Foundation. Installation enables pip but does not modify PATH or install the global Python launcher. ML packages are installed into a separate virtual environment under `runtime/ml-env`.
