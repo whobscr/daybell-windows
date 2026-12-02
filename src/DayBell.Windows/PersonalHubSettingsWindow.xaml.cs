@@ -80,6 +80,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             var settings = await _localAudioSettingsStore.LoadAsync();
             LocalAudioEnabledCheckBox.IsChecked = settings.Enabled;
+            LoadLocalAudioExecutionControls(settings);
             LocalAudioRuntimeStatusText.Text = settings.Enabled
                 ? "Локальная обработка включена: запись обрабатывается на этом компьютере, на сервер отправляются только результаты."
                 : "Локальный режим выключен. Используется стандартная обработка PersonalHub.";
@@ -109,6 +110,71 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             LocalAudioEnabledCheckBox.IsChecked = false;
             LocalAudioRuntimeStatusText.Text = $"Не удалось сохранить настройку: {exception.Message}";
+        }
+    }
+
+    private void LoadLocalAudioExecutionControls(LocalAudioProcessingSettings settings)
+    {
+        SelectComboValue(LiveAsrModelBox, settings.LiveAsrModel);
+        SelectComboValue(LiveAsrDeviceBox, settings.LiveAsrDevice);
+        SelectComboValue(FinalAsrModelBox, settings.FinalAsrModel);
+        SelectComboValue(FinalAsrDeviceBox, settings.FinalAsrDevice);
+        SelectComboValue(DiarizationModelBox, settings.DiarizationModel);
+        SelectComboValue(DiarizationDeviceBox, settings.DiarizationDevice);
+        SelectComboValue(SpeakerEmbeddingModelBox, settings.SpeakerEmbeddingModel);
+        SelectComboValue(SpeakerEmbeddingDeviceBox, settings.SpeakerEmbeddingDevice);
+        LocalAudioCpuThreadsBox.Text = settings.CpuThreads.ToString();
+        LocalAudioGpuMemoryLimitBox.Text = settings.GpuMemoryLimitPercent.ToString();
+        LocalAudioWhisperBatchSizeBox.Text = settings.WhisperBatchSize.ToString();
+        SelectComboValue(LocalAudioMaxConcurrentModelsBox, settings.MaxConcurrentModels.ToString());
+        SelectComboValue(LocalAudioWhisperComputeTypeBox, settings.WhisperComputeType);
+        LocalAudioCpuFallbackCheckBox.IsChecked = settings.AllowCpuFallback;
+    }
+
+    private static void SelectComboValue(ComboBox comboBox, string value)
+    {
+        comboBox.SelectedValue = value;
+        if (comboBox.SelectedItem is null && comboBox.Items.Count > 0)
+            comboBox.SelectedIndex = 0;
+    }
+
+    private async void SaveLocalAudioExecutionSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!int.TryParse(LocalAudioCpuThreadsBox.Text, out var cpuThreads) || cpuThreads < 1 || cpuThreads > Math.Min(32, Math.Max(1, Environment.ProcessorCount)))
+                throw new InvalidOperationException($"Число потоков CPU должно быть от 1 до {Math.Min(32, Math.Max(1, Environment.ProcessorCount))}.");
+            if (!int.TryParse(LocalAudioGpuMemoryLimitBox.Text, out var gpuLimit) || gpuLimit is < 10 or > 95)
+                throw new InvalidOperationException("Лимит VRAM должен быть от 10 до 95 процентов.");
+            if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 32)
+                throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 32.");
+            if (!int.TryParse(LocalAudioMaxConcurrentModelsBox.SelectedValue?.ToString(), out var maxConcurrentModels) || maxConcurrentModels != 1)
+                throw new InvalidOperationException("Текущий runtime выполняет тяжёлые этапы последовательно; допустимое значение — 1.");
+
+            var current = await _localAudioSettingsStore.LoadAsync();
+            var updated = current with
+            {
+                LiveAsrModel = LiveAsrModelBox.SelectedValue?.ToString() ?? current.LiveAsrModel,
+                LiveAsrDevice = LiveAsrDeviceBox.SelectedValue?.ToString() ?? current.LiveAsrDevice,
+                FinalAsrModel = FinalAsrModelBox.SelectedValue?.ToString() ?? current.FinalAsrModel,
+                FinalAsrDevice = FinalAsrDeviceBox.SelectedValue?.ToString() ?? current.FinalAsrDevice,
+                DiarizationModel = DiarizationModelBox.SelectedValue?.ToString() ?? current.DiarizationModel,
+                DiarizationDevice = DiarizationDeviceBox.SelectedValue?.ToString() ?? current.DiarizationDevice,
+                SpeakerEmbeddingModel = SpeakerEmbeddingModelBox.SelectedValue?.ToString() ?? current.SpeakerEmbeddingModel,
+                SpeakerEmbeddingDevice = SpeakerEmbeddingDeviceBox.SelectedValue?.ToString() ?? current.SpeakerEmbeddingDevice,
+                CpuThreads = cpuThreads,
+                GpuMemoryLimitPercent = gpuLimit,
+                WhisperBatchSize = batchSize,
+                MaxConcurrentModels = maxConcurrentModels,
+                WhisperComputeType = LocalAudioWhisperComputeTypeBox.SelectedValue?.ToString() ?? current.WhisperComputeType,
+                AllowCpuFallback = LocalAudioCpuFallbackCheckBox.IsChecked == true
+            };
+            await _localAudioSettingsStore.SaveAsync(updated);
+            LocalAudioExecutionStatusText.Text = "Настройки сохранены. Уже запущенный runtime не меняется до следующего запуска.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioExecutionStatusText.Text = $"Не удалось сохранить настройки: {exception.Message}";
         }
     }
 

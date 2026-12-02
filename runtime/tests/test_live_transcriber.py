@@ -52,10 +52,12 @@ class FakeRecognizer:
 class LiveTranscriberTests(unittest.TestCase):
     def setUp(self):
         self.recognizer = FakeRecognizer()
+        self.recognizer_kwargs = {}
+        def create_recognizer(**kwargs):
+            self.recognizer_kwargs.update(kwargs)
+            return self.recognizer
         self.sherpa = types.SimpleNamespace(
-            OnlineRecognizer=types.SimpleNamespace(
-                from_t_one_ctc=lambda **kwargs: self.recognizer
-            )
+            OnlineRecognizer=types.SimpleNamespace(from_t_one_ctc=create_recognizer)
         )
         self.module_patch = patch.dict(sys.modules, {"sherpa_onnx": self.sherpa})
         self.module_patch.start()
@@ -63,7 +65,8 @@ class LiveTranscriberTests(unittest.TestCase):
         root = Path(self.temp.name)
         (root / "model.onnx").write_bytes(b"model")
         (root / "tokens.txt").write_text("x 1", encoding="utf-8")
-        self.transcriber = LiveTranscriber(str(root))
+        self.transcriber = LiveTranscriber(str(root), num_threads=6)
+        self.assertEqual(self.recognizer_kwargs["num_threads"], 6)
 
     def tearDown(self):
         self.transcriber._speaker_tracker.close()

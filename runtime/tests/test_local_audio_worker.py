@@ -96,6 +96,26 @@ class LocalAudioWorkerTests(unittest.TestCase):
             self.assertEqual(stopped["result"]["final_text"], "готово")
             self.assertNotIn(session_id, worker.LIVE_SESSIONS)
 
+    def test_live_start_applies_configured_cpu_threads(self):
+        class FakeLiveSession:
+            pass
+
+        worker.LIVE_SESSIONS.clear()
+        with patch.object(worker, "model_status", return_value={"installed": True}), patch.object(worker, "safe_model_path", return_value=Path("unused")), patch.object(worker, "LiveTranscriber", return_value=FakeLiveSession()) as create:
+            response = worker.dispatch({"id": "start", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "live.start", "params": {"model_id": worker.MODEL_ID,
+                "device": "cpu", "num_threads": 6}})
+        self.assertIn("result", response)
+        self.assertEqual(create.call_args.kwargs["num_threads"], 6)
+        worker.LIVE_SESSIONS.clear()
+
+    def test_live_start_rejects_unsupported_model_or_device(self):
+        for params in ({"model_id": "other-model", "device": "cpu"},
+                       {"model_id": worker.MODEL_ID, "device": "cuda"}):
+            response = worker.dispatch({"id": "start", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "live.start", "params": params})
+            self.assertIn("error", response)
+
     def test_live_audio_rejects_unknown_session(self):
         response = worker.dispatch({"id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
             "method": "live.audio", "params": {"session_id": "missing",

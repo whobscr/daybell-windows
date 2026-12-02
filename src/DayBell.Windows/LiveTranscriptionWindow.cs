@@ -164,7 +164,11 @@ public sealed class LiveTranscriptionWindow : Window
                 throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локальной обработки.");
 
             _status.Text = "Загружаем потоковую модель…";
-            _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+            if (settings.LiveAsrModel != LocalAudioRuntimeClient.RussianStreamingModelId)
+                throw new InvalidOperationException("Выбранная модель live ASR пока не поддерживается runtime.");
+            if (settings.LiveAsrDevice != "cpu")
+                throw new InvalidOperationException("T-one streaming ASR в текущей сборке работает только на CPU.");
+            _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable, settings);
             _sessionStartedAt = DateTimeOffset.UtcNow;
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             Directory.CreateDirectory(recordingDirectory);
