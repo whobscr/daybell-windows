@@ -69,8 +69,10 @@ internal static class ScrollChainingBehavior
         if (state.BoundaryGate.IsBypassing)
         {
             if (state.BoundaryGate.Boundary is ScrollViewer boundaryViewer &&
-                state.BoundaryGate.LockedDirection == direction &&
-                IsDescendantOrSelf(source, boundaryViewer))
+                state.BoundaryGate.ShouldBypass(
+                    boundaryViewer,
+                    direction,
+                    IsDescendantOrSelf(source, boundaryViewer)))
             {
                 bypassedBoundary = boundaryViewer;
             }
@@ -186,9 +188,9 @@ internal static class ScrollChainingBehavior
             if (linesPerNotch == -1)
             {
                 if (direction > 0)
-                    viewer.LineUp();
+                    viewer.PageUp();
                 else
-                    viewer.LineDown();
+                    viewer.PageDown();
 
                 // A page scroll is intentionally treated as one wheel notch.
                 continue;
