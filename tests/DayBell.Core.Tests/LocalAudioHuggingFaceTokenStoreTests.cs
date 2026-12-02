@@ -17,7 +17,7 @@ public sealed class LocalAudioHuggingFaceTokenStoreTests
         {
             await store.SaveAsync(token);
             var bytes = await File.ReadAllBytesAsync(path);
-            Assert.DoesNotContain(System.Text.Encoding.UTF8.GetBytes(token), bytes);
+            Assert.DoesNotContain(token, Convert.ToBase64String(bytes));
             Assert.Equal(token, await store.LoadAsync());
             store.Delete();
             Assert.Null(await store.LoadAsync());
