@@ -178,13 +178,18 @@ public sealed class LocalAudioRuntimeClient
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(method == "models.install" ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(15));
-            var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
             var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
+            var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
             if (string.IsNullOrWhiteSpace(line))
             {
                 var error = await stderrTask;
                 throw new InvalidOperationException($"Локальный runtime не вернул ответ. {error}".Trim());
             }
+
+            await process.WaitForExitAsync(timeout.Token);
+            var stderr = await stderrTask;
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"Локальный runtime завершился с кодом {process.ExitCode}. {stderr}".Trim());
 
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
