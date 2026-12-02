@@ -427,7 +427,7 @@
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
                   <Setter TargetName="DayChrome" Property="Background" Value="{DynamicResource DayBellAccent}" />
-                  <Setter Property="Foreground" Value="#FFFFFF" />
+                  <Setter Property="Foreground" Value="{DynamicResource DayBellOnAccent}" />
                 </Trigger>
                 <Trigger Property="IsInactive" Value="True">
                   <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />

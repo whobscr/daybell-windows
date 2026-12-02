@@ -13,7 +13,7 @@
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="#777987" />
+      <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
       <Setter Property="FontWeight" Value="Normal" />
       <Setter Property="Template">
         <Setter.Value>
