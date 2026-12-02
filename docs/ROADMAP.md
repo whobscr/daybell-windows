@@ -99,7 +99,7 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [ ] Keep server-side deployment automation in the central `whobscr/arch-server` repository.
 
 
-## Optional local GPU audio processing (future capability)
+## Optional local GPU audio processing
 
 See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture and acceptance criteria. This is additive and opt-in; the existing server-side audio processing remains the default and unchanged.
 
