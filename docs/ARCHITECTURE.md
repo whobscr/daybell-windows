@@ -90,3 +90,8 @@ The WPF shell uses a per-user tray icon. Closing or minimizing the main window h
 ## Current implementation status
 
 The foundation, local meeting/recurrence persistence and editing UI, Windows Task Scheduler alarm execution, PersonalHub REST outbox and WebSocket snapshot/replay path are implemented in the repository. Long-lived bearer-token authentication and the first conflict review/resolution UI are implemented. Google Calendar Desktop OAuth, DPAPI token persistence, user-facing connection, writable calendar selection, live account validation, opt-in server-first projection and five-minute scheduling are implemented. Calendar recovery/fingerprint verification, Android/Windows live multi-device validation, physical Windows reliability validation and release packaging remain incomplete.
+
+
+## Optional local GPU audio processing
+
+The existing PersonalHub server-side recording pipeline remains the default and must not be changed to introduce the optional Windows local-GPU route. The two per-recording routes, live streaming ASR, final Whisper, local pyannote + SpeechBrain ECAPA processing, speaker-profile cache and synchronization, result-only upload, fallback, model lifecycle, GPU management, and tray-launched live transcription window are specified in [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md). This is a future client capability, not an implemented feature. The cross-repository server API contract is documented in [PersonalHub audio client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
