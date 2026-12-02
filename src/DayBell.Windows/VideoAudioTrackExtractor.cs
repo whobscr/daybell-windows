@@ -142,11 +142,18 @@ internal static class VideoAudioTrackExtractor
             var candidate = Directory.Exists(configured)
                 ? Path.Combine(configured, executableName)
                 : configured;
-            if (Path.GetFileName(candidate).Equals(executableName, StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(candidate))
+            if (Directory.Exists(configured) && File.Exists(candidate))
                 return candidate;
-            if (Directory.Exists(configured) && File.Exists(Path.Combine(configured, executableName)))
-                return Path.Combine(configured, executableName);
+            if (File.Exists(configured))
+            {
+                var configuredDirectory = Path.GetDirectoryName(configured)!;
+                var configuredName = Path.GetFileName(configured);
+                if (configuredName.Equals(executableName, StringComparison.OrdinalIgnoreCase))
+                    return configured;
+                if (configuredName.Equals("ffmpeg.exe", StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(Path.Combine(configuredDirectory, executableName)))
+                    return Path.Combine(configuredDirectory, executableName);
+            }
         }
 
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
