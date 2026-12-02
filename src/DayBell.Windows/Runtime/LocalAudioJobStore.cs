@@ -139,6 +139,7 @@ public sealed class LocalAudioJobStore
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
             throw new ArgumentException("Idempotency key is required.", nameof(idempotencyKey));
+        if (!File.Exists(_databasePath)) return null;
         await InitializeAsync(cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
         return await FindByKeyAsync(connection, idempotencyKey, cancellationToken);
