@@ -224,6 +224,24 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private async void RemoveLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Удалить только виртуальное ML-окружение DayBell? Это освободит место, но не удалит приватный Python runtime, модели, записи или данные PersonalHub.",
+            "Удаление ML-окружения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveMlEnvironmentAsync();
+            LocalAudioRuntimeStatusText.Text = "ML-окружение удалено. Приватный Python runtime и модели сохранены.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось удалить ML-окружение: {exception.Message}";
+        }
+    }
+
     private async void CheckLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
     {
         LocalAudioRuntimeStatusText.Text = "Проверяем ML-окружение и установленные библиотеки…";
