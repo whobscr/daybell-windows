@@ -49,7 +49,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
             if (_captureMicrophone)
             {
                 var endpoint = _devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
-                _microphone = new WasapiCapture(endpoint, useEventSync: true, audioBufferMilliseconds: 100);
+                _microphone = new WasapiCapture(endpoint, true, 100);
                 _microphone.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, _microphone!.WaveFormat, _microphoneChunks);
                 _microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
                 _microphone.StartRecording();
