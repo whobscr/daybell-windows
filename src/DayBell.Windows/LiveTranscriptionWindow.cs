@@ -70,14 +70,14 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
         buttons.Children.Add(_stop);
-        buttons.Children.Add(new WpfButton
+        var copyButton = new WpfButton
         {
             Content = "Копировать",
             MinWidth = 100,
             Padding = new Thickness(14, 8),
             Margin = new Thickness(8, 0, 0, 0)
-        });
-        var copyButton = (WpfButton)buttons.Children[^1];
+        };
+        buttons.Children.Add(copyButton);
         copyButton.Click += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
