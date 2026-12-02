@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Meetings;
 using DayBell.Windows.Sync;
+using DayBell.Windows.Runtime;
 
 namespace DayBell.Windows;
 
@@ -611,28 +612,73 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             Multiselect = false
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
         try
         {
             UploadRecordingButton.IsEnabled = false;
-            MediaStatusText.Text = $"Загружаем запись «{Path.GetFileName(dialog.FileName)}» на PersonalHub…";
             await EnsureClientAsync();
-            var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, dialog.FileName);
-            if (!uploaded.TryGetProperty("id", out var assetElement))
-                throw new InvalidOperationException("PersonalHub не вернул идентификатор загруженной записи.");
-            if (!Guid.TryParse(assetElement.GetString(), out var assetId))
-                throw new InvalidOperationException("PersonalHub вернул некорректный идентификатор загруженной записи.");
-            MediaStatusText.Text = "Запись загружена. Ставим распознавание в очередь…";
-            var queued = await _client.EnqueueTranscriptionAsync(assetId, Guid.NewGuid());
-            if (!queued.TryGetProperty("job_id", out var jobElement) || !Guid.TryParse(jobElement.GetString(), out var jobId))
-                throw new InvalidOperationException("PersonalHub не вернул идентификатор задачи распознавания.");
-            _activeTranscriptionJobId = jobId;
-            await WaitForTranscriptionAsync(jobId);
+
+            var localSettings = await new LocalAudioProcessingSettingsStore().LoadAsync();
+            if (localSettings.Enabled)
+            {
+                try
+                {
+                    MediaStatusText.Text = $"Обрабатываем «{Path.GetFileName(dialog.FileName)}» локально…";
+                    var processor = new LocalAudioRecordingProcessor();
+                    var outcome = await processor.ProcessAsync(_meeting.Id, dialog.FileName, _client!);
+                    MediaStatusText.Text = outcome.AlreadyCompleted
+                        ? "Эта запись уже была обработана локально и отправлена в PersonalHub."
+                        : "Локальная транскрибация отправлена в PersonalHub. Запущен серверный AI-анализ.";
+                    await RefreshMediaAsync();
+                    return;
+                }
+                catch (LocalAudioSubmissionPendingException exception)
+                {
+                    // A valid transcript is already persisted locally. Never upload the
+                    // original recording as a fallback; retry the same file to resubmit it.
+                    MediaStatusText.Text = exception.Message;
+                    return;
+                }
+                catch (LocalAudioFallbackAllowedException exception)
+                {
+                    var answer = System.Windows.MessageBox.Show(
+                        Window.GetWindow(this),
+                        exception.Message + Environment.NewLine + Environment.NewLine +
+                        "Переключиться на обычную серверную обработку и загрузить оригинальную запись?",
+                        "Локальная обработка недоступна",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+                    if (answer != MessageBoxResult.Yes)
+                    {
+                        MediaStatusText.Text = "Локальная обработка не выполнена. Оригинальная запись не отправлялась.";
+                        return;
+                    }
+                }
+            }
+
+            await UploadRecordingToServerAsync(dialog.FileName);
         }
         catch (Exception exception)
         {
-            MediaStatusText.Text = $"Не удалось отправить запись на распознавание: {exception.Message}";
+            MediaStatusText.Text = $"Не удалось обработать запись: {exception.Message}";
         }
         finally { UploadRecordingButton.IsEnabled = true; }
+    }
+
+    private async Task UploadRecordingToServerAsync(string filePath)
+    {
+        MediaStatusText.Text = $"Загружаем запись «{Path.GetFileName(filePath)}» на PersonalHub…";
+        var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, filePath);
+        if (!uploaded.TryGetProperty("id", out var assetElement))
+            throw new InvalidOperationException("PersonalHub не вернул идентификатор загруженной записи.");
+        if (!Guid.TryParse(assetElement.GetString(), out var assetId))
+            throw new InvalidOperationException("PersonalHub вернул некорректный идентификатор загруженной записи.");
+        MediaStatusText.Text = "Запись загружена. Ставим распознавание в очередь…";
+        var queued = await _client.EnqueueTranscriptionAsync(assetId, Guid.NewGuid());
+        if (!queued.TryGetProperty("job_id", out var jobElement) || !Guid.TryParse(jobElement.GetString(), out var jobId))
+            throw new InvalidOperationException("PersonalHub не вернул идентификатор задачи распознавания.");
+        _activeTranscriptionJobId = jobId;
+        await WaitForTranscriptionAsync(jobId);
     }
 
     private async Task WaitForTranscriptionAsync(Guid jobId)
