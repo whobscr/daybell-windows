@@ -5,6 +5,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 WORKER = Path(__file__).resolve().parents[1] / "local_audio_worker.py"
@@ -21,9 +22,12 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertIn("error", response)
 
     def test_protocol_lists_model_without_installing_it(self):
-        response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
-                                    "method": "models.list"})
-        self.assertFalse(response["result"]["models"][0]["installed"])
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            worker, "model_directory", return_value=Path(temporary) / "models"
+        ):
+            response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "models.list"})
+            self.assertFalse(response["result"]["models"][0]["installed"])
 
     def test_unknown_model_cannot_be_removed(self):
         response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
