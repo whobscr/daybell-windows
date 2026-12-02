@@ -34,9 +34,9 @@
         <TextBlock Text="Новое повторение" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
         <TextBlock Text="Будильник будет создаваться в выбранные дни недели." FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,16" />
         <TextBlock Text="Название" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
-        <TextBox x:Name="TitleInput" Margin="0,5,0,12" />
+        <TextBox x:Name="TitleInput" Margin="0,5,0,12"  Tag="Название встречи"/>
         <TextBlock Text="Тип встречи" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
-        <ComboBox x:Name="MeetingTypeInput" Margin="0,5,0,12" DisplayMemberPath="Name" SelectedValuePath="Id" />
+        <ComboBox x:Name="MeetingTypeInput" Margin="0,5,0,12" DisplayMemberPath="Name" SelectedValuePath="Id"  Tag="Выберите тип встречи"/>
         <TextBlock Text="Дни недели" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <UniformGrid Columns="7" Margin="0,8,0,14">
           <ToggleButton x:Name="Monday" Style="{StaticResource DayChip}" Checked="DaySelectionChanged" Unchecked="DaySelectionChanged" Content="Пн" />
@@ -57,15 +57,15 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="Источник / категория" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
-            <TextBox x:Name="SourceInput" Margin="0,5,8,12" />
+            <TextBox x:Name="SourceInput" Margin="0,5,8,12"  Tag="Место встречи или ссылка"/>
           </StackPanel>
           <StackPanel Grid.Column="1">
             <TextBlock Text="Предупредить за (мин)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
-            <TextBox x:Name="LeadInput" Margin="0,5,0,12" Text="5" />
+            <TextBox x:Name="LeadInput" Margin="0,5,0,12" Text="5"  Tag="За сколько минут напомнить"/>
           </StackPanel>
         </Grid>
         <TextBlock Text="Описание" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
-        <TextBox x:Name="DescriptionInput" Margin="0,5,0,14" Height="58" AcceptsReturn="True" TextWrapping="Wrap" />
+        <TextBox x:Name="DescriptionInput" Margin="0,5,0,14" Height="58" AcceptsReturn="True" TextWrapping="Wrap"  Tag="Описание встречи"/>
         <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
         <WrapPanel HorizontalAlignment="Right">
           <Button Content="Отмена" Margin="0,0,8,0" Click="Cancel_Click" />
