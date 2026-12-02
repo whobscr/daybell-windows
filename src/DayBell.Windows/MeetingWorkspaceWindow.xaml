@@ -44,9 +44,9 @@
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <TextBlock x:Name="EditorHeading" Text="Выберите заметку" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
-          <TextBox x:Name="NoteTitleBox" Grid.Row="1" Margin="0,12,0,10" Padding="9" FontSize="14" Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}" IsEnabled="False" TextChanged="Editor_TextChanged"/>
+          <TextBox x:Name="NoteTitleBox" Grid.Row="1" Margin="0,12,0,10" Padding="9" FontSize="14" Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}" IsEnabled="False" TextChanged="Editor_TextChanged" Tag="Название заметки"/>
           <TextBox x:Name="NoteContentBox" Grid.Row="2" Padding="12" FontSize="13" Background="{DynamicResource DayBellField}" Foreground="{DynamicResource DayBellText}" BorderBrush="{DynamicResource DayBellFieldBorder}" AcceptsReturn="True" TextWrapping="Wrap"
-                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="False" TextChanged="Editor_TextChanged"/>
+                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="False" TextChanged="Editor_TextChanged" Tag="Текст заметки"/>
           <DockPanel Grid.Row="3" Margin="0,12,0,0">
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource DayBellMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -96,16 +96,22 @@
             <Border Background="{DynamicResource DayBellStatusSurface}" BorderBrush="{DynamicResource DayBellLine}"
                     BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
               <StackPanel>
-                <TextBlock Text="Идентификация говорящих" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
-                <TextBlock Text="Назначь человеку имя: новый профиль сохранит голос для следующих встреч. Можно добавить образец к существующему профилю."
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Text="Идентификация говорящих" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
+                  <Button Content="?" Width="20" Height="20" MinWidth="20" MinHeight="20" Padding="0"
+                          Margin="8,0,0,0" FontSize="12" FontWeight="Bold"
+                          ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="60000"
+                          ToolTip="Выбор говорящего — выбери в первом списке фрагмент транскрипции (Speaker 0, Speaker 1 и т. п.), которому хочешь назначить человека.&#10;Имя человека — введи понятное имя: например, «Анна» или «Клиент». Кнопка «Создать профиль» сохранит это имя и голос как отдельный профиль для распознавания в следующих встречах.&#10;Существующий голосовой профиль — выбери профиль, который уже создан ранее.&#10;Кнопка «Добавить образец» добавит голос выбранного фрагмента к выбранному профилю, чтобы система лучше узнавала этого человека. Это не переименовывает другие фрагменты автоматически."/>
+                </StackPanel>
+                <TextBlock Text="Выбери говорящего, затем создай для него профиль или добавь его голос к уже существующему."
                            TextWrapping="Wrap" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,8"/>
                 <ComboBox x:Name="TranscriptSpeakerPicker" DisplayMemberPath="DisplayName" MinHeight="34"
-                          SelectionChanged="TranscriptSpeakerPicker_SelectionChanged"/>
+                          SelectionChanged="TranscriptSpeakerPicker_SelectionChanged" Tag="Выберите фрагмент / говорящего"/>
                 <Grid Margin="0,8,0,0">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <TextBox x:Name="SpeakerNameBox" Grid.Column="0" Padding="8" VerticalContentAlignment="Center"
-                           ToolTip="Имя нового человека"/>
-                  <ComboBox x:Name="SpeakerProfilePicker" Grid.Column="2" DisplayMemberPath="Name" MinHeight="34"/>
+                           ToolTip="Имя нового человека" Tag="Имя человека для этого голоса"/>
+                  <ComboBox x:Name="SpeakerProfilePicker" Grid.Column="2" DisplayMemberPath="Name" MinHeight="34" Tag="Выберите существующий голосовой профиль"/>
                 </Grid>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                   <Button x:Name="CreateSpeakerProfileButton" Content="Создать профиль" Padding="10,6"
