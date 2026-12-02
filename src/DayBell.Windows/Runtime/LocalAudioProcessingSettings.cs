@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DayBell.Windows.Sync;
 
 namespace DayBell.Windows.Runtime;
 
@@ -197,14 +198,19 @@ public sealed class LocalAudioRuntimeClient
     }
 
     public async Task<JsonElement> TranscribeLocalAsync(
-        string sourcePath, string modelId = "small", string language = "ru",
+        string sourcePath, string hfToken,
+        IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> profiles,
+        string modelId = "small", string language = "ru",
         bool wordTimestamps = true, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
+        if (string.IsNullOrWhiteSpace(hfToken))
+            throw new ArgumentException("Для локальной диаризации требуется Hugging Face token.", nameof(hfToken));
         return await InvokeAsync("audio.transcribe",
             new { source_path = sourcePath, model_id = modelId, language,
-                  beam_size = 5, word_timestamps = wordTimestamps },
+                  beam_size = 5, word_timestamps = wordTimestamps,
+                  hf_token = hfToken, profiles },
             cancellationToken, operationTimeout: TimeSpan.FromHours(6));
     }
 
