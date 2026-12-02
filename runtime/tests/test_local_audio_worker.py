@@ -71,14 +71,30 @@ class LocalAudioWorkerTests(unittest.TestCase):
                                         "method": "whisper.status", "params": {"model_id": "small"}})
         self.assertEqual(response["result"]["id"], "small")
 
-    def test_audio_transcribe_endpoint_passes_source_and_language(self):
+    def test_audio_transcribe_endpoint_runs_asr_then_local_speaker_pipeline(self):
         expected = {"text": "Привет", "segments": []}
-        with patch.object(worker, "transcribe_whisper", return_value=expected) as transcribe:
+        speakers = {"diarization_model": "pyannote/speaker-diarization-community-1",
+                    "speakers": [], "turns": [], "segments": []}
+        with tempfile.TemporaryDirectory() as temporary, \
+             patch.object(worker, "data_root", return_value=Path(temporary)), \
+             patch.object(worker, "prepare_first_audio_stream", return_value=str(Path(temporary) / "prepared.wav")), \
+             patch.object(worker, "transcribe_whisper", return_value=expected) as transcribe, \
+             patch.object(worker, "diarize_and_embed", return_value=speakers) as diarize:
             response = worker.dispatch({"id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
                 "method": "audio.transcribe",
-                "params": {"source_path": "meeting.mkv", "model_id": "small", "language": "ru"}})
-        self.assertEqual(response["result"], expected)
-        transcribe.assert_called_once_with("meeting.mkv", "small", "ru", 5, True)
+                "params": {"source_path": "meeting.mkv", "model_id": "small", "language": "ru",
+                           "hf_token": "hf-test-token", "profiles": []}})
+        self.assertEqual(response["result"]["text"], "Привет")
+        self.assertEqual(response["result"]["diarization_model"], "pyannote/speaker-diarization-community-1")
+        transcribe.assert_called_once_with(str(Path(temporary) / "prepared.wav"), "small", "ru", 5, True)
+        diarize.assert_called_once()
+        self.assertEqual(diarize.call_args.args[1], "hf-test-token")
+
+    def test_audio_transcribe_requires_huggingface_token(self):
+        response = worker.dispatch({"id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
+            "method": "audio.transcribe",
+            "params": {"source_path": "meeting.mkv", "model_id": "small", "language": "ru"}})
+        self.assertIn("Hugging Face token is required", response["error"])
 
     def test_archive_extraction_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
