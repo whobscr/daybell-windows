@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, GPU diagnostics, a cross-process VRAM lease manager and a wired optional local faster-whisper recording route. The current local route performs ASR only; diarization, speaker embeddings, OBS multi-track selection and live capture are still pending.
+**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, GPU diagnostics, a cross-process VRAM lease manager and a wired optional local faster-whisper recording route. The local route performs final ASR, pyannote Community-1 diarization and SpeechBrain ECAPA-TDNN embeddings. It currently decodes the first audio stream to mono 16 kHz PCM16 WAV; explicit OBS multi-track selection/mixing and live capture are still pending.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -15,9 +15,9 @@
 
 ### Optional route — local Windows processing
 
-- The user explicitly enables local processing in Windows settings. The current first integration uses faster-whisper on CPU int8; GPU acceleration remains gated on runtime compatibility validation.
+- The user explicitly enables local processing in Windows settings. The current route uses faster-whisper small on CPU int8, pyannote diarization through the cross-process GPU lease manager with CPU fallback, and ECAPA embeddings on CPU to match PersonalHub preprocessing. GTX 1650 quality/performance still requires physical-device validation.
 - DayBell processes the recording locally. The original audio is not uploaded after a successful local run.
-- The client sends PersonalHub only the completed transcript and timed segments. This first integration does not yet produce speaker assignments or embeddings; those remain on the server-side processing path for the default route and are a later local-pipeline phase.
+- The client sends PersonalHub only the completed transcript, timed segments, recording-local speaker turns, speaker embeddings and any confident profile matches. It never uploads the original audio on a successful local run. New canonical profiles are not silently enrolled: unconfirmed embeddings are stored with transcript speakers until the user explicitly assigns an identity.
 - PersonalHub remains the source of truth for shared meetings, transcripts, and speaker profiles, and continues to run the existing asynchronous Qwen/meeting-intelligence analysis over the submitted transcript.
 - This is an optional client-side capability, not a replacement for or migration of the server pipeline.
 
@@ -31,7 +31,7 @@ Before accepting a local job, check supported Windows architecture/runtime, mode
 
 If local processing is disabled, unavailable, or fails before a DPAPI-protected result is durably saved, the client asks for confirmation before using the existing server upload path. Preserve the source recording until the selected route reaches a durable terminal state. The fallback must be explicit in job state and observable to the user. Do not silently upload audio after a successful local result.
 
-A network outage after local transcription must not discard the transcript. The client stores the structured result under LocalAppData protected with Windows DPAPI and retries with the same idempotency key when the user selects the same unchanged recording again. A previously completed or pending local job remains bound to the local route even if the user later disables local processing or removes the Whisper model. The server must not receive the original audio in this successful local route.
+A network outage after local transcription must not discard the transcript. The client stores the structured result under LocalAppData protected with Windows DPAPI and retries with the same idempotency key when the user selects the same unchanged recording again. The Hugging Face token required for gated pyannote Community-1 access is separately protected with DPAPI CurrentUser and is passed only to the local sidecar. A previously completed or pending local job remains bound to the local route even if the user later disables local processing or removes the Whisper model. The server must not receive the original audio in this successful local route.
 
 ## 3. Shared local audio engine
 
@@ -98,7 +98,7 @@ For a successful local run, submit only structured results and speaker-profile d
 - newly confirmed profile embeddings and their metadata;
 - ASR, diarization and embedding model identifiers/versions, preprocessing configuration, and processing provenance.
 
-The structured result endpoint and schema are implemented in PersonalHub. The Windows recording UI now routes enabled local jobs through faster-whisper, persists an encrypted structured payload, and submits transcript text/segments without uploading audio. The first local ASR-only payload intentionally has empty speaker/turn arrays. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
+The structured result endpoint and schema are implemented in PersonalHub. The Windows recording UI now routes enabled local jobs through faster-whisper, pyannote and SpeechBrain, persists an encrypted structured payload, and submits transcript segments, recording-local speakers/turns, embeddings and compatible profile matches without uploading audio. PersonalHub revalidates every profile match and remains authoritative. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
 
 ## 7. GPU and model resource management
 
