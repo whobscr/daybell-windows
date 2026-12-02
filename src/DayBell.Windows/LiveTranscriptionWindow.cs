@@ -6,14 +6,18 @@ using DayBell.Windows.Runtime;
 using WpfCheckBox = System.Windows.Controls.CheckBox;
 using WpfTextBox = System.Windows.Controls.TextBox;
 using WpfButton = System.Windows.Controls.Button;
+using WpfBrush = System.Windows.Media.Brush;
+using WpfBrushes = System.Windows.Media.Brushes;
+using WpfOrientation = System.Windows.Controls.Orientation;
+using WpfThickness = System.Windows.Thickness;
 
 namespace DayBell.Windows;
 
 public sealed class LiveTranscriptionWindow : Window
 {
-    private readonly WpfCheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) };
+    private readonly WpfCheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
+    private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 12) };
     private readonly WpfTextBox _transcript = new()
     {
         IsReadOnly = true,
@@ -22,12 +26,12 @@ public sealed class LiveTranscriptionWindow : Window
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         FontSize = 15,
-        Padding = new Thickness(14),
-        BorderThickness = new Thickness(0)
+        Padding = new WpfThickness(14),
+        BorderThickness = new WpfThickness(0)
     };
-    private readonly WpfButton _start = new() { Content = "Начать", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0) };
-    private readonly WpfButton _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
-    private readonly WpfButton _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new Thickness(14, 8), IsEnabled = false };
+    private readonly WpfButton _start = new() { Content = "Начать", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(0, 0, 8, 0) };
+    private readonly WpfButton _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly WpfButton _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), IsEnabled = false };
     private readonly StringBuilder _finalized = new();
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
@@ -45,28 +49,28 @@ public sealed class LiveTranscriptionWindow : Window
         MinWidth = 620;
         MinHeight = 440;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = System.Windows.Application.Current.TryFindResource("DayBellBackground") as Brush ?? Brushes.White;
-        Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black;
+        Background = System.Windows.Application.Current.TryFindResource("DayBellBackground") as WpfBrush ?? WpfBrushes.White;
+        Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black;
 
-        var root = new DockPanel { Margin = new Thickness(22) };
+        var root = new DockPanel { Margin = new WpfThickness(22) };
         var controls = new StackPanel();
         controls.Children.Add(new TextBlock
         {
             Text = "Потоковое распознавание речи",
             FontSize = 21,
             FontWeight = FontWeights.SemiBold,
-            Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as Brush ?? Brushes.Black
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black
         });
         controls.Children.Add(new TextBlock
         {
             Text = "Выберите источники. Системный звук захватывается целиком с устройства вывода Windows, а не из отдельного приложения.",
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 5, 0, 12),
-            Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as Brush ?? Brushes.Gray
+            Margin = new WpfThickness(0, 5, 0, 12),
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
         });
         controls.Children.Add(_microphone);
         controls.Children.Add(_systemAudio);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        var buttons = new StackPanel { Orientation = WpfOrientation.Horizontal, Margin = new WpfThickness(0, 4, 0, 0) };
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
         buttons.Children.Add(_stop);
@@ -74,8 +78,8 @@ public sealed class LiveTranscriptionWindow : Window
         {
             Content = "Копировать",
             MinWidth = 100,
-            Padding = new Thickness(14, 8),
-            Margin = new Thickness(8, 0, 0, 0)
+            Padding = new WpfThickness(14, 8, 14, 8),
+            Margin = new WpfThickness(8, 0, 0, 0)
         };
         buttons.Children.Add(copyButton);
         copyButton.Click += (_, _) =>
@@ -90,7 +94,7 @@ public sealed class LiveTranscriptionWindow : Window
         root.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(8),
-            Background = System.Windows.Application.Current.TryFindResource("DayBellCard") as Brush ?? Brushes.WhiteSmoke,
+            Background = System.Windows.Application.Current.TryFindResource("DayBellCard") as WpfBrush ?? WpfBrushes.WhiteSmoke,
             Child = _transcript
         });
         Content = root;
