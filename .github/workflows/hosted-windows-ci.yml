@@ -1,0 +1,36 @@
+name: Hosted Windows build and tests
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "DayBell.sln"
+      - "Directory.Build.props"
+      - ".github/workflows/hosted-windows-ci.yml"
+  push:
+    branches:
+      - "feature/local-audio-recording-integration"
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "DayBell.sln"
+      - "Directory.Build.props"
+      - ".github/workflows/hosted-windows-ci.yml"
+
+jobs:
+  build-and-test:
+    # GitHub-hosted runner only. Do not route feature/PR builds to the user's
+    # slow self-hosted Windows machine; that runner is reserved for main/release.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore DayBell.sln
+      - name: Build
+        run: dotnet build DayBell.sln --configuration Release --no-restore
+      - name: Test
+        run: dotnet test DayBell.sln --configuration Release --no-build
