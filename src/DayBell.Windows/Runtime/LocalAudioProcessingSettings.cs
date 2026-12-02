@@ -157,7 +157,7 @@ public sealed class LocalAudioRuntimeClient
     public async Task<LocalAudioMlEnvironmentStatus> InstallMlEnvironmentAsync(CancellationToken cancellationToken = default)
     {
         var result = await InvokeAsync("environment.install", cancellationToken: cancellationToken,
-            pythonExecutableOverride: _pythonExecutable, timeout: TimeSpan.FromMinutes(90));
+            pythonExecutableOverride: _pythonExecutable, operationTimeout: TimeSpan.FromMinutes(90));
         return JsonSerializer.Deserialize<LocalAudioMlEnvironmentStatus>(result.GetRawText(),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Runtime вернул пустой результат установки ML-окружения.");
@@ -179,7 +179,7 @@ public sealed class LocalAudioRuntimeClient
 
     private async Task<JsonElement> InvokeAsync(
         string method, object? parameters = null, CancellationToken cancellationToken = default,
-        string? pythonExecutableOverride = null, TimeSpan? timeout = null)
+        string? pythonExecutableOverride = null, TimeSpan? operationTimeout = null)
     {
         var pythonExecutable = pythonExecutableOverride ?? GetPreferredPythonExecutable();
         if (!File.Exists(pythonExecutable))
@@ -217,18 +217,18 @@ public sealed class LocalAudioRuntimeClient
             await process.StandardInput.WriteLineAsync(request);
             process.StandardInput.Close();
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(timeout is not null ? timeout.Value :
-                method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30));
-            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
-            var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(operationTimeout ??
+                (method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30)));
+            var stderrTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
+            var line = await process.StandardOutput.ReadLineAsync(timeoutSource.Token);
             if (string.IsNullOrWhiteSpace(line))
             {
                 var error = await stderrTask;
                 throw new InvalidOperationException($"Локальный runtime не вернул ответ. {error}".Trim());
             }
 
-            await process.WaitForExitAsync(timeout.Token);
+            await process.WaitForExitAsync(timeoutSource.Token);
             var stderr = await stderrTask;
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Локальный runtime завершился с кодом {process.ExitCode}. {stderr}".Trim());
