@@ -54,6 +54,8 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         startInfo.ArgumentList.Add(worker);
         startInfo.ArgumentList.Add("--stdio");
         startInfo.Environment["HF_HOME"] = Path.Combine(root, "hf-cache");
+        startInfo.Environment["PYTHONUTF8"] = "1";
+        startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
         var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Не удалось запустить локальный audio runtime.");
 
