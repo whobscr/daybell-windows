@@ -52,8 +52,8 @@ The tray menu exposes the Живая транскрибация command. The win
 - Each selected source is converted to mono float32 at 16 kHz. When both are enabled, frames are mixed locally and sent to a persistent Python sidecar session as bounded 100 ms chunks.
 - The sidecar owns one sherpa-onnx T-one CTC streaming recognizer per live session. It emits provisional text while an utterance is active and finalizes/reset the stream at detected endpoints. Stopping flushes the recognizer tail.
 - The UI supports start, pause/resume, stop, automatic scrolling, elapsed timestamps on finalized utterances and copy. Pause stops WASAPI capture but retains the recognizer state; stop closes the recognizer session.
-- Live ASR currently runs with sherpa-onnx CPU provider. It does not invoke pyannote/ECAPA, does not identify speakers, does not upload audio or transcript to PersonalHub, and does not persist the live transcript. The user can copy the text from the window. Meeting attachment, speaker diarization and durable transcript storage are separate follow-up work.
-- The live session uses a long-lived JSON-lines connection over redirected standard input/output; ordinary one-shot worker operations remain unchanged. The worker protocol version remains 1, and the runtime implementation version is 0.8.0.
+- Live ASR runs with sherpa-onnx CPU provider. The selected microphone/system mix is simultaneously written to a local mono 16 kHz PCM16 WAV. On explicit stop, DayBell runs the existing final faster-whisper + pyannote Community-1 + SpeechBrain ECAPA pipeline against that WAV, matches owner-scoped PersonalHub speaker profiles, and submits only the structured transcript/speaker result to the selected meeting through `/local-results`. PersonalHub revalidates profile matches and enqueues its existing asynchronous Qwen job. Raw live audio is never uploaded. The WAV is deleted after successful submission; if submission is pending, the DPAPI-protected structured result and source WAV are retained for retry. If local inference fails before a durable result exists, the WAV is retained and is never silently routed to server upload.
+- The live session uses a long-lived JSON-lines connection over redirected standard input/output; ordinary one-shot worker operations remain unchanged. The worker protocol version remains 1, and the runtime implementation version is 0.8.0. Live sessions now require an explicit PersonalHub meeting selection and use the exact same captured mixed audio for streaming display and final diarization/transcription.
 
 ## 5. ASR: live recognition versus final transcript
 
@@ -133,15 +133,11 @@ Disabling local processing stops accepting new local jobs, allows active work to
 
 Store Hugging Face credentials using Windows-protected secret storage (DPAPI). Model terms and gated access requirements must be accepted by the user where applicable.
 
-## 10. Live transcription window — remaining work
+## 10. Live transcription window — implemented baseline and remaining work
 
-Add a separate WPF transcription window opened by its own item in the existing system-tray menu. It must use the existing single application instance and lifecycle coordinator; it must not start a second DayBell process.
+The separate tray window now requires an explicit meeting selection and explicit Start action. It captures the selected microphone/system sources, records the mixed stream locally, displays streaming provisional/final text, and on Stop performs the final local Whisper/pyannote/ECAPA pass before submitting the structured result to PersonalHub. A pending submission can be retried from the window; the original WAV is retained until the result is accepted. No audio is uploaded.
 
-The window should provide live provisional/finalized transcript segments with timestamps, speaker labels that can be updated as diarization catches up, auto-scroll with a user-controlled pause, capture source selection/status (microphone, system audio, or both), start/pause/resume/stop controls, ASR/diarization status and approximate latency, manual speaker naming/correction, and clear local-engine/GPU status.
-
-Opening the window alone must not silently start recording. Capture starts only after an explicit user action. Persist session state/checkpoints so the UI can recover after a client restart without pretending capture continued while the app was closed.
-
-Live diarization may lag behind live ASR. Speaker labels are provisional until reconciled by the final diarization pass. Never promise instantaneous or certain speaker identity.
+Still pending: true incremental live diarization and speaker labels in the live display, manual speaker correction, device selection beyond Windows defaults, crash-safe recovery of an actively recording WAV, and persisted session checkpoints. Final diarization remains post-session and can take several minutes; it does not block the streaming ASR loop.
 
 ## 11. Durability, privacy and acceptance criteria
 
@@ -158,12 +154,12 @@ Live diarization may lag behind live ASR. Speaker labels are provisional until r
 
 ## 12. Implementation status
 
-Implemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1, private signed pip-capable CPython bootstrap, allowlisted T-one model lifecycle, NVIDIA/PyTorch diagnostics, SQLite job index, and a separately managed pinned ML virtual environment. The ML installer provisions PyTorch 2.11.0 + CUDA 12.6 and torchaudio 2.11.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, TorchCodec 0.17.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. It runs pip consistency checks and import/version smoke tests. Post-recording local inference, OBS multi-track selection and live streaming ASR/WASAPI capture are implemented in the Windows client. Live transcription is currently a display-and-copy workflow; persistent transcript storage, meeting attachment and live diarization are not yet implemented. CUDA PyTorch availability and actual model memory/latency must be validated on the target GTX 1650. faster-whisper remains CPU-configured pending CTranslate2/cuDNN compatibility testing; the T-one streaming recognizer remains CPU-only. Gated pyannote model weights/token acceptance and FFmpeg shared-library provisioning are separate pending steps.
+Implemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1, private signed pip-capable CPython bootstrap, allowlisted T-one model lifecycle, NVIDIA/PyTorch diagnostics, SQLite job index, and a separately managed pinned ML virtual environment. The ML installer provisions PyTorch 2.11.0 + CUDA 12.6 and torchaudio 2.11.0 + CUDA 12.6, faster-whisper 1.2.1, sherpa-onnx 2.0.3, pyannote.audio 4.1.1, SpeechBrain 1.1.2, TorchCodec 0.17.0, CTranslate2 4.9.1, NumPy 2.2.6 and SoundFile 0.13.1. It runs pip consistency checks and import/version smoke tests. Post-recording local inference, OBS multi-track selection, live streaming ASR/WASAPI capture, local WAV persistence, meeting selection, final live-session diarization/ECAPA and structured PersonalHub result submission are implemented in the Windows client. Live diarization is post-session rather than incremental; speaker labels are not yet displayed in the live window. CUDA PyTorch availability and actual model memory/latency must be validated on the target GTX 1650. faster-whisper remains CPU-configured pending CTranslate2/cuDNN compatibility testing; the T-one streaming recognizer remains CPU-only. Gated pyannote model weights/token acceptance and FFmpeg shared-library provisioning are separate pending steps.
 
 ## 13. Remaining implementation order
 
-1. Add live diarization, speaker correction and stable speaker labels without blocking the streaming ASR loop.
-2. Persist timestamped live segments locally and support attaching a completed live transcript to a DayBell meeting.
+1. Add incremental live diarization, speaker correction and stable speaker labels without blocking streaming ASR.
+2. Add crash-safe recovery/checkpoints for long-running live capture and pending WAV/result jobs.
 3. Add explicit microphone/output device selection and improve synchronization/drift correction for independent WASAPI clocks.
 4. Validate capture resampling quality, long-running memory behavior, latency and recognition quality on the target Windows machine.
 
