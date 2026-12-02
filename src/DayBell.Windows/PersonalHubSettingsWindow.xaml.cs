@@ -730,7 +730,6 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             DiagnosticLogsEnabledCheckBox.IsChecked = DiagnosticLog.IsEnabled;
             MessageBox.Show(
-                this,
                 $"Не удалось изменить настройку диагностических логов: {exception.Message}",
                 "Диагностические логи",
                 MessageBoxButton.OK,
