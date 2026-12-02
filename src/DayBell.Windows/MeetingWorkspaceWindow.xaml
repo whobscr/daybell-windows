@@ -72,7 +72,7 @@
             </DockPanel>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,2" VerticalAlignment="Center">
               <Button x:Name="UploadRecordingButton" Content="Загрузить запись" Padding="12,6"
-                      Margin="0,0,14,0" Click="UploadRecording_Click"/>
+                      Margin="0,0,14,0" Click="UploadRecordingWithTracks_Click"/>
               <CheckBox x:Name="RetainMediaToggle"
                         Content="Сохранять запись на сервере после распознавания"
                         Foreground="{DynamicResource DayBellText}"
