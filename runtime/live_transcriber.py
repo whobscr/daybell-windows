@@ -20,7 +20,7 @@ class LiveTranscriber:
         self._recognizer = sherpa_onnx.OnlineRecognizer.from_t_one_ctc(
             model=str(model),
             tokens=str(tokens),
-            num_threads=max(1, min(int(num_threads), 4)),
+            num_threads=max(1, min(int(num_threads), 32)),
             enable_endpoint_detection=True,
             decoding_method="greedy_search",
             debug=False,
