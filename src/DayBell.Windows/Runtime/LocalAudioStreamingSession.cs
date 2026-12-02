@@ -110,14 +110,33 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
             speakerUpdates);
     }
 
-    public async Task<string> StopAsync(CancellationToken cancellationToken = default)
+    public async Task<LiveTranscriptionUpdate> StopAsync(CancellationToken cancellationToken = default)
     {
-        if (_stopped) return "";
+        if (_stopped) return new("", "", false, 0, Array.Empty<LiveSpeakerUpdate>());
         _stopped = true;
         try
         {
             var result = await SendRequestAsync("live.stop", new { session_id = _sessionId }, cancellationToken);
-            return result.TryGetProperty("final_text", out var final) ? final.GetString() ?? "" : "";
+            var speakerUpdates = new List<LiveSpeakerUpdate>();
+            if (result.TryGetProperty("speaker_updates", out var updates) && updates.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in updates.EnumerateArray())
+                {
+                    speakerUpdates.Add(new LiveSpeakerUpdate(
+                        item.TryGetProperty("speaker_id", out var speakerId) ? speakerId.GetString() ?? "" : "",
+                        item.TryGetProperty("label", out var label) ? label.GetString() ?? "" : "",
+                        item.TryGetProperty("start_seconds", out var start) ? start.GetDouble() : 0,
+                        item.TryGetProperty("end_seconds", out var end) ? end.GetDouble() : 0,
+                        item.TryGetProperty("similarity", out var similarity) && similarity.ValueKind == JsonValueKind.Number ? similarity.GetDouble() : null,
+                        item.TryGetProperty("error", out var error) ? error.GetString() : null));
+                }
+            }
+            return new LiveTranscriptionUpdate(
+                "",
+                result.TryGetProperty("final_text", out var final) ? final.GetString() ?? "" : "",
+                false,
+                result.TryGetProperty("audio_time_seconds", out var audioTime) ? audioTime.GetDouble() : 0,
+                speakerUpdates);
         }
         finally
         {
