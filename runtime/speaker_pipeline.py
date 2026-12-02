@@ -248,22 +248,41 @@ def diarize_and_embed(audio_path: str, hf_token: str, profiles: list[dict],
     import torch
 
     manager = GpuResourceManager()
-    with manager.acquire("diarization", prefer_gpu=prefer_gpu, allow_cpu_fallback=True) as lease:
+
+    def run_pipeline(device: str):
         from pyannote.audio import Pipeline
         pipeline = Pipeline.from_pretrained(DIARIZATION_MODEL, token=hf_token)
         if pipeline is None:
             raise RuntimeError("Unable to load pyannote Community-1; verify model access and token")
-        pipeline.to(torch.device(lease.device))
         try:
+            pipeline.to(torch.device(device))
             output = pipeline(waveform_dict)
-            regular = _serialize_annotation(output.speaker_diarization)
+            regular_result = _serialize_annotation(output.speaker_diarization)
             exclusive_annotation = getattr(output, "exclusive_speaker_diarization", None)
-            exclusive = _serialize_annotation(exclusive_annotation or output.speaker_diarization)
+            exclusive_result = _serialize_annotation(exclusive_annotation or output.speaker_diarization)
+            return regular_result, exclusive_result
         finally:
             del pipeline
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+
+    with manager.acquire("diarization", prefer_gpu=prefer_gpu, allow_cpu_fallback=True) as lease:
+        try:
+            regular, exclusive = run_pipeline(lease.device)
+        except Exception as exc:
+            message = str(exc).casefold()
+            cuda_failure = lease.device.startswith("cuda") and any(
+                marker in message for marker in ("out of memory", "cuda", "cudnn", "cublas", "device-side")
+            )
+            if not cuda_failure:
+                raise
+            # A device may report enough free VRAM yet fail during actual model
+            # allocation. Retry on CPU after releasing CUDA allocations.
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            regular, exclusive = run_pipeline("cpu")
 
     annotations = build_speaker_annotations(regular, exclusive, segments)
     hf_home = Path(os.environ.get("HF_HOME") or (Path.home() / ".cache" / "huggingface"))
