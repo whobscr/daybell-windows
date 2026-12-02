@@ -75,7 +75,7 @@ public sealed class LocalAudioRuntimeInstaller
             {
                 "/quiet",
                 "InstallAllUsers=0",
-                $"TargetDir="{stagingDirectory}"",
+                $"TargetDir=\"{stagingDirectory}\"",
                 "Include_pip=1",
                 "Include_launcher=0",
                 "Include_test=0",
