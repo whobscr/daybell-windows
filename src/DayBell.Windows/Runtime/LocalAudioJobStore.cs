@@ -134,6 +134,16 @@ public sealed class LocalAudioJobStore
         return existing;
     }
 
+    public async Task<LocalAudioJob?> GetByIdempotencyKeyAsync(
+        string idempotencyKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+            throw new ArgumentException("Idempotency key is required.", nameof(idempotencyKey));
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        return await FindByKeyAsync(connection, idempotencyKey, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LocalAudioJob>> GetRecoverableAsync(CancellationToken cancellationToken = default)
     {
         await InitializeAsync(cancellationToken);
