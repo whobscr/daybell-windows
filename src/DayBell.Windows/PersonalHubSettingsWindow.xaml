@@ -59,7 +59,8 @@
                 </WrapPanel>
                 <WrapPanel HorizontalAlignment="Right" Margin="0,6,0,6">
                   <Button Content="Установить ML-окружение" Click="InstallLocalAudioMlEnvironment_Click" Margin="0,0,8,8" />
-                  <Button Content="Проверить ML-окружение" Click="CheckLocalAudioMlEnvironment_Click" Margin="0,0,0,8" />
+                  <Button Content="Проверить ML-окружение" Click="CheckLocalAudioMlEnvironment_Click" Margin="0,0,8,8" />
+                  <Button Content="Удалить ML-окружение" Click="RemoveLocalAudioMlEnvironment_Click" Margin="0,0,0,8" />
                 </WrapPanel>
                 <WrapPanel HorizontalAlignment="Right" Margin="0,6,0,6">
                   <Button Content="Установить streaming-модель" Click="InstallLocalAudioModel_Click" Margin="0,0,8,8" />
