@@ -45,7 +45,14 @@
           <Button Content="＋  Новый диалог" Click="NewConversation_Click" Padding="10,8" HorizontalContentAlignment="Left" Margin="0,0,0,10"/>
         </StackPanel>
         <ListBox x:Name="ConversationsList" SelectionChanged="ConversationsList_SelectionChanged"
-                 Background="Transparent" BorderThickness="0" DisplayMemberPath="Title"/>
+                 Background="Transparent" BorderThickness="0" DisplayMemberPath="Title"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+          <Button x:Name="PreviousConversationPageButton" Content="‹" Padding="9,5" Click="PreviousConversationPage_Click"/>
+          <TextBlock x:Name="ConversationPageText" VerticalAlignment="Center" Margin="8,0"
+                     FontSize="11" Foreground="{DynamicResource DayBellMuted}"/>
+          <Button x:Name="NextConversationPageButton" Content="›" Padding="9,5" Click="NextConversationPage_Click"/>
+        </StackPanel>
       </DockPanel>
     </Border>
     <Border Grid.Column="2" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14">
@@ -57,7 +64,7 @@
             <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Остановить генерацию" Click="Cancel_Click" IsEnabled="False" Padding="10,6"/>
           </DockPanel>
         </Border>
-        <ScrollViewer x:Name="MessagesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="MessagesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
           <ItemsControl x:Name="MessagesList" Margin="10,12,10,14">
             <ItemsControl.ItemContainerStyle>
               <Style TargetType="{x:Type ContentPresenter}">
