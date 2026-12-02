@@ -9,6 +9,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 WORKER = Path(__file__).resolve().parents[1] / "local_audio_worker.py"
+sys.path.insert(0, str(WORKER.parent))
 SPEC = importlib.util.spec_from_file_location("daybell_local_audio_worker", WORKER)
 worker = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
