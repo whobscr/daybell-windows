@@ -20,7 +20,9 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly ComboBox _meetingPicker = new() { MinWidth = 360, Margin = new WpfThickness(0, 0, 0, 10), DisplayMemberPath = "Display" };
     private readonly WpfCheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
     private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 12) };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 8) };
+    private readonly StackPanel _speakerPanel = new() { Orientation = WpfOrientation.Vertical, Margin = new WpfThickness(0, 0, 0, 10) };
+    private readonly Dictionary<string, string> _speakerNames = new();
     private readonly WpfTextBox _transcript = new()
     {
         IsReadOnly = true,
@@ -107,6 +109,8 @@ public sealed class LiveTranscriptionWindow : Window
         };
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
+        controls.Children.Add(new TextBlock { Text = "Обнаруженные голоса (предварительно)", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 0, 0, 4) });
+        controls.Children.Add(_speakerPanel);
         DockPanel.SetDock(controls, Dock.Top);
         root.Children.Add(controls);
         root.Children.Add(new Border
@@ -161,7 +165,9 @@ public sealed class LiveTranscriptionWindow : Window
             _start.Content = "Запущено";
             _pause.IsEnabled = true;
             _stop.IsEnabled = true;
-            _status.Text = "Идёт распознавание. Результат обрабатывается локально на этом компьютере.";
+            _speakerPanel.Children.Clear();
+            _speakerNames.Clear();
+            _status.Text = "Идёт распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки.";
         }
         catch (Exception exception)
         {
@@ -200,6 +206,7 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void ApplyUpdate(LiveTranscriptionUpdate update)
     {
+        foreach (var speaker in update.SpeakerUpdates) ApplySpeakerUpdate(speaker);
         if (!string.IsNullOrWhiteSpace(update.FinalText))
         {
             AppendFinalText(update.FinalText);
@@ -212,6 +219,62 @@ public sealed class LiveTranscriptionWindow : Window
         _transcript.Text = _finalized.ToString() + _partial;
         _transcript.CaretIndex = _transcript.Text.Length;
         _transcript.ScrollToEnd();
+    }
+
+    private void ApplySpeakerUpdate(LiveSpeakerUpdate speaker)
+    {
+        if (!string.IsNullOrWhiteSpace(speaker.Error))
+        {
+            _status.Text = $"Не удалось определить голос: {speaker.Error}";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(speaker.SpeakerId)) return;
+        var isNew = !_speakerNames.ContainsKey(speaker.SpeakerId);
+        if (isNew) _speakerNames[speaker.SpeakerId] = string.IsNullOrWhiteSpace(speaker.Label) ? speaker.SpeakerId : speaker.Label;
+        var row = new StackPanel { Orientation = WpfOrientation.Horizontal, Margin = new WpfThickness(0, 2, 0, 2) };
+        row.Children.Add(new TextBlock
+        {
+            Text = $"{FormatSpeakerTime(speaker.StartSeconds)}–{FormatSpeakerTime(speaker.EndSeconds)}",
+            Width = 112,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        if (isNew)
+        {
+            var editor = new WpfTextBox
+            {
+                Text = _speakerNames[speaker.SpeakerId],
+                Tag = speaker.SpeakerId,
+                Width = 180,
+                Padding = new WpfThickness(6, 3, 6, 3),
+                VerticalContentAlignment = VerticalAlignment.Center
+            };
+            editor.TextChanged += (_, _) =>
+            {
+                if (editor.Tag is string id) _speakerNames[id] = editor.Text;
+            };
+            row.Children.Add(editor);
+        }
+        else
+        {
+            row.Children.Add(new TextBlock
+            {
+                Text = _speakerNames[speaker.SpeakerId],
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+        row.Children.Add(new TextBlock
+        {
+            Text = speaker.Similarity is double score ? $"  сходство {score:F2}" : (isNew ? "  новый голос" : ""),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
+        });
+        _speakerPanel.Children.Add(row);
+    }
+
+    private static string FormatSpeakerTime(double seconds)
+    {
+        var time = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return $"{(int)time.TotalMinutes:00}:{time.Seconds:00}";
     }
 
     private void AppendFinalText(string text)
