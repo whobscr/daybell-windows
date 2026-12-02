@@ -97,3 +97,15 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [x] Operational documentation for Windows installation, updates, data handling and troubleshooting.
 - [ ] End-to-end acceptance across Android, Windows and PersonalHub.
 - [ ] Keep server-side deployment automation in the central `whobscr/arch-server` repository.
+
+
+## Optional local GPU audio processing (future capability)
+
+See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture and acceptance criteria. This is additive and opt-in; the existing server-side audio processing remains the default and unchanged.
+
+- [ ] Define and benchmark a Russian streaming ASR model for live transcription (sherpa-onnx/T-one is an initial candidate, not a final selection).
+- [ ] Build the isolated local processing runtime, model manager, SQLite jobs/checkpoints and GPU resource manager.
+- [ ] Add local final Whisper processing, FFmpeg/FFprobe media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
+- [ ] Add secure speaker-profile cache synchronization and idempotent transcript + new-profile submission to PersonalHub.
+- [ ] Add WASAPI microphone/system-audio capture and the separate tray-launched live transcription window.
+- [ ] Add server-route fallback, local result retry/recovery, model download/removal lifecycle and end-to-end tests on constrained GPUs.
