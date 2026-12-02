@@ -56,7 +56,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     public ChannelReader<float[]> Frames => _frames.Reader;
     public event Action<Exception>? CaptureError;
 
-    public Task StartAsync()
+    public async Task StartAsync()
     {
         if (_started) throw new InvalidOperationException("Захват уже запущен.");
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("WASAPI доступен только в Windows.");
@@ -87,10 +87,15 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 system.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
                 system.StartRecording();
             }
+            // Let both endpoint callbacks establish their initial queue depth before
+            // starting the common output clock. This avoids beginning one stream at
+            // an empty-buffer correction extreme while the other is already buffered.
+            await Task.Delay(250).ConfigureAwait(false);
+            Drain(_microphoneChunks, _microphoneBuffer);
+            Drain(_systemChunks, _systemBuffer);
             _mixCancellation = new CancellationTokenSource();
             _mixTask = MixLoopAsync(_mixCancellation.Token);
             _started = true;
-            return Task.CompletedTask;
         }
         catch
         {
