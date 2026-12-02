@@ -12,6 +12,7 @@ on:
     branches:
       - "feature/local-audio-recording-integration"
       - "feature/live-audio-transcription"
+      - "feature/live-transcript-meeting-save"
     paths:
       - "src/**"
       - "tests/**"
