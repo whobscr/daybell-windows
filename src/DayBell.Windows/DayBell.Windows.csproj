@@ -21,6 +21,7 @@
     <Content Include="..\..\runtime\requirements-ml.txt" Link="runtime\requirements-ml.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\DayBell.Core\DayBell.Core.csproj" />
     <PackageReference Include="MaterialDesignThemes" Version="5.2.1" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
     <PackageReference Include="Google.Apis.Calendar.v3" Version="1.78.0.4320" />
