@@ -18,7 +18,15 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private Guid? _activeTranscriptionJobId;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
+    private const int NotesPageSize = 10;
+    private const int TranscriptPageSize = 30;
     private readonly ObservableCollection<WorkspaceNoteItem> _notes = [];
+    private readonly List<WorkspaceNoteItem> _allNotes = [];
+    private readonly ObservableCollection<PersonalHubTranscriptSegmentDto> _transcriptSegments = [];
+    private readonly List<PersonalHubTranscriptSegmentDto> _allTranscriptSegments = [];
+    private int _notesPage = 1;
+    private int _transcriptPage = 1;
+    private bool _updatingTranscriptList;
     private PersonalHubClient? _client;
     private PersonalHubNoteDto? _selected;
     private string? _shortenedTranscript;
@@ -38,6 +46,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         RetainMediaToggle.IsChecked = meeting.RetainMedia;
         _loading = false;
         NotesList.ItemsSource = _notes;
+        TranscriptSegmentsList.ItemsSource = _transcriptSegments;
         MeetingTitle.Text = meeting.Title;
         MeetingDetails.Text = $"{meeting.MeetingAt.ToLocalTime():dddd, d MMMM yyyy · HH:mm}" +
             (meetingTypeName is null ? "" : $" · {meetingTypeName}");
@@ -62,15 +71,45 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             StatusText.Text = "Загружаем заметки встречи…";
             await EnsureClientAsync();
             var notes = await _client!.GetNotesAsync(_meeting.Id);
-            _notes.Clear();
-            foreach (var note in notes.Where(x => x.DeletedAt is null))
-                _notes.Add(new WorkspaceNoteItem(note));
-            StatusText.Text = $"Заметок: {_notes.Count}";
+            _allNotes.Clear();
+            _allNotes.AddRange(notes.Where(x => x.DeletedAt is null).Select(x => new WorkspaceNoteItem(x)));
+            _notesPage = 1;
+            RefreshNotesPage();
+            StatusText.Text = $"Заметок: {_allNotes.Count}";
             ClearEditor();
             await RefreshMediaAsync();
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
         finally { _loading = false; }
+    }
+
+    private void RefreshNotesPage()
+    {
+        var pageCount = Math.Max(1, (int)Math.Ceiling(_allNotes.Count / (double)NotesPageSize));
+        _notesPage = Math.Clamp(_notesPage, 1, pageCount);
+        var wasLoading = _loading;
+        _loading = true;
+        _notes.Clear();
+        foreach (var item in _allNotes.Skip((_notesPage - 1) * NotesPageSize).Take(NotesPageSize))
+            _notes.Add(item);
+        NotesList.SelectedItem = null;
+        NotesPageText.Text = $"{_notesPage} / {pageCount}";
+        PreviousNotesPageButton.IsEnabled = _notesPage > 1;
+        NextNotesPageButton.IsEnabled = _notesPage < pageCount;
+        _loading = wasLoading;
+    }
+
+    private void PreviousNotesPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_notesPage <= 1) return;
+        _notesPage--;
+        RefreshNotesPage();
+    }
+
+    private void NextNotesPage_Click(object sender, RoutedEventArgs e)
+    {
+        _notesPage++;
+        RefreshNotesPage();
     }
 
     private void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -179,8 +218,14 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             }
             _dirty = false;
             await LoadAsync();
-            var item = _notes.FirstOrDefault(x => x.Note.Id == saved.Id);
-            if (item is not null) { NotesList.SelectedItem = item; SelectNote(item.Note); }
+            var noteIndex = _allNotes.FindIndex(x => x.Note.Id == saved.Id);
+            if (noteIndex >= 0)
+            {
+                _notesPage = noteIndex / NotesPageSize + 1;
+                RefreshNotesPage();
+                var item = _notes.FirstOrDefault(x => x.Note.Id == saved.Id);
+                if (item is not null) { NotesList.SelectedItem = item; SelectNote(item.Note); }
+            }
             StatusText.Text = "Заметка сохранена.";
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
@@ -228,9 +273,13 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 : $"Транскрипция v{sourceTranscript.Version} · {sourceTranscript.Provider} / {sourceTranscript.Model}" +
                   (string.IsNullOrWhiteSpace(sourceTranscript.Language) ? "" : $" · {sourceTranscript.Language}") +
                   (sourceTranscript.Id != latestTranscript?.Id ? " · источник текущего AI-анализа" : "");
-            TranscriptSegmentsList.ItemsSource = sourceTranscript is null
+            var segments = sourceTranscript is null
                 ? Array.Empty<PersonalHubTranscriptSegmentDto>()
                 : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
+            _allTranscriptSegments.Clear();
+            _allTranscriptSegments.AddRange(segments);
+            _transcriptPage = 1;
+            RefreshTranscriptPage();
             TranscriptSegmentsList.SelectedItem = null;
             TranscriptSegmentsList.Visibility = Visibility.Visible;
             ShortTranscriptText.Text = _shortenedTranscript ?? "";
@@ -274,6 +323,35 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
 
 
+    private void RefreshTranscriptPage()
+    {
+        var pageCount = Math.Max(1, (int)Math.Ceiling(_allTranscriptSegments.Count / (double)TranscriptPageSize));
+        _transcriptPage = Math.Clamp(_transcriptPage, 1, pageCount);
+        _updatingTranscriptList = true;
+        _transcriptSegments.Clear();
+        foreach (var segment in _allTranscriptSegments
+                     .Skip((_transcriptPage - 1) * TranscriptPageSize)
+                     .Take(TranscriptPageSize))
+            _transcriptSegments.Add(segment);
+        TranscriptPageText.Text = $"{_transcriptPage} / {pageCount}";
+        PreviousTranscriptPageButton.IsEnabled = _transcriptPage > 1;
+        NextTranscriptPageButton.IsEnabled = _transcriptPage < pageCount;
+        _updatingTranscriptList = false;
+    }
+
+    private void PreviousTranscriptPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_transcriptPage <= 1) return;
+        _transcriptPage--;
+        RefreshTranscriptPage();
+    }
+
+    private void NextTranscriptPage_Click(object sender, RoutedEventArgs e)
+    {
+        _transcriptPage++;
+        RefreshTranscriptPage();
+    }
+
     private void ShowAiSummary_Changed(object sender, RoutedEventArgs e)
     {
         if (AiSummaryPanel is not null)
@@ -308,8 +386,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             foreach (var sequenceElement in evidence.EnumerateArray())
             {
                 if (!sequenceElement.TryGetInt32(out var sequence)) continue;
-                var segment = (TranscriptSegmentsList.ItemsSource as IEnumerable<PersonalHubTranscriptSegmentDto>)
-                    ?.FirstOrDefault(x => x.Sequence == sequence);
+                var segment = _allTranscriptSegments.FirstOrDefault(x => x.Sequence == sequence);
                 if (segment is null) continue;
                 var button = new System.Windows.Controls.Button
                 {
@@ -321,6 +398,12 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 button.Click += (_, _) =>
                 {
                     FullTranscript_Click(this, new RoutedEventArgs());
+                    var segmentIndex = _allTranscriptSegments.FindIndex(x => x.Sequence == sequence);
+                    if (segmentIndex >= 0)
+                    {
+                        _transcriptPage = segmentIndex / TranscriptPageSize + 1;
+                        RefreshTranscriptPage();
+                    }
                     TranscriptSegmentsList.SelectedItem = segment;
                     TranscriptSegmentsList.ScrollIntoView(segment);
                     TranscriptSegmentsList.Focus();
@@ -332,7 +415,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
     private void TranscriptSegmentsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (TranscriptSegmentsList.SelectedItem is PersonalHubTranscriptSegmentDto segment)
+        if (!_updatingTranscriptList && TranscriptSegmentsList.SelectedItem is PersonalHubTranscriptSegmentDto segment)
             MediaStatusText.Text = $"Фрагмент {segment.Sequence + 1} · {segment.StartSeconds:0.0}–{segment.EndSeconds:0.0} сек.";
     }
 
