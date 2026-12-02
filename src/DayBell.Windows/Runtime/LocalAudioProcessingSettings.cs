@@ -7,6 +7,23 @@ public sealed record LocalAudioProcessingSettings(
     bool Enabled,
     string? PythonExecutable = null)
 {
+    // Per-stage routing is persisted independently of the local-processing opt-in.
+    // Stage adapters consume these values as they are connected to the sidecar pipeline.
+    public string LiveAsrModel { get; init; } = "sherpa-onnx-streaming-t-one-russian-2025-09-08";
+    public string LiveAsrDevice { get; init; } = "cpu";
+    public string FinalAsrModel { get; init; } = "faster-whisper-large-v3-turbo";
+    public string FinalAsrDevice { get; init; } = "auto";
+    public string DiarizationModel { get; init; } = "pyannote-speaker-diarization-community-1";
+    public string DiarizationDevice { get; init; } = "auto";
+    public string SpeakerEmbeddingModel { get; init; } = "speechbrain-spkrec-ecapa-voxceleb";
+    public string SpeakerEmbeddingDevice { get; init; } = "auto";
+    public int CpuThreads { get; init; } = Math.Max(1, Environment.ProcessorCount / 2);
+    public int GpuMemoryLimitPercent { get; init; } = 75;
+    public int WhisperBatchSize { get; init; } = 4;
+    public int MaxConcurrentModels { get; init; } = 1;
+    public string WhisperComputeType { get; init; } = "int8_float16";
+    public bool AllowCpuFallback { get; init; } = true;
+
     public static LocalAudioProcessingSettings Default { get; } = new(false);
 }
 
