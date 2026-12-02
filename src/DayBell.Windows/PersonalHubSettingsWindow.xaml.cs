@@ -185,7 +185,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
     private async void RemoveLocalAudioModel_Click(object sender, RoutedEventArgs e)
     {
-        var confirmation = MessageBox.Show(
+        var confirmation = System.Windows.MessageBox.Show(
             "Удалить только streaming-модель DayBell T-one? Runtime и другие модели не затрагиваются.",
             "Удаление модели", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirmation != MessageBoxResult.Yes) return;
@@ -219,7 +219,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
     private async void InstallLocalWhisperModel_Click(object sender, RoutedEventArgs e)
     {
-        var confirmation = MessageBox.Show(
+        var confirmation = System.Windows.MessageBox.Show(
             "Загрузить модель faster-whisper small для локальной русской транскрибации? Модель будет сохранена в каталоге DayBell. Сейчас распознавание выполняется на CPU (int8); серверная обработка записей не меняется.",
             "Установка Whisper small", MessageBoxButton.YesNo, MessageBoxImage.Information);
         if (confirmation != MessageBoxResult.Yes) return;
@@ -238,7 +238,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
     private async void RemoveLocalWhisperModel_Click(object sender, RoutedEventArgs e)
     {
-        var confirmation = MessageBox.Show(
+        var confirmation = System.Windows.MessageBox.Show(
             "Удалить только модель Whisper small, установленную DayBell? Записи, транскрипты, streaming-модель и ML-окружение не затрагиваются.",
             "Удаление Whisper", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirmation != MessageBoxResult.Yes) return;
@@ -256,7 +256,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
     private async void InstallLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
     {
-        var confirmation = MessageBox.Show(
+        var confirmation = System.Windows.MessageBox.Show(
             "Установить изолированное ML-окружение DayBell? Будут загружены PyTorch с CUDA 12.6, faster-whisper, sherpa-onnx, pyannote.audio и SpeechBrain. Потребуется несколько гигабайт свободного места и время на загрузку.",
             "Установка локального ML-окружения", MessageBoxButton.YesNo, MessageBoxImage.Information);
         if (confirmation != MessageBoxResult.Yes) return;
@@ -301,7 +301,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
     private async void RemoveLocalAudioMlEnvironment_Click(object sender, RoutedEventArgs e)
     {
-        var confirmation = MessageBox.Show(
+        var confirmation = System.Windows.MessageBox.Show(
             "Удалить только виртуальное ML-окружение DayBell? Это освободит место, но не удалит приватный Python runtime, модели, записи или данные PersonalHub.",
             "Удаление ML-окружения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirmation != MessageBoxResult.Yes) return;
