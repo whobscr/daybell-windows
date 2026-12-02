@@ -273,7 +273,17 @@ def dispatch(message):
                 raise RuntimeError("Russian streaming model is not installed")
             from uuid import uuid4
             session_id = uuid4().hex
-            LIVE_SESSIONS[session_id] = LiveTranscriber(str(safe_model_path(MODEL_ID)))
+            selected_model = str(params.get("model_id", MODEL_ID))
+            selected_device = str(params.get("device", "cpu")).lower()
+            num_threads = params.get("num_threads", 2)
+            if selected_model != MODEL_ID:
+                raise ValueError("Unsupported live ASR model")
+            if selected_device != "cpu":
+                raise ValueError("T-one streaming ASR currently supports CPU only")
+            if isinstance(num_threads, bool) or not isinstance(num_threads, int) or not 1 <= num_threads <= 32:
+                raise ValueError("num_threads must be between 1 and 32")
+            LIVE_SESSIONS[session_id] = LiveTranscriber(
+                str(safe_model_path(MODEL_ID)), num_threads=num_threads)
             result = {"session_id": session_id, "sample_rate_hz": 16000, "provider": "CPU"}
         elif method == "live.audio":
             session_id = str(params.get("session_id", ""))
