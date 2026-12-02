@@ -313,7 +313,7 @@ public sealed class PersonalHubClient : IDisposable
                 eventType = line[6..].Trim();
             else if (line.StartsWith("data:", StringComparison.Ordinal))
             {
-                if (data.Length > 0) data.Append('\\n');
+                if (data.Length > 0) data.Append('\n');
                 data.Append(line[5..].TrimStart());
             }
         }
