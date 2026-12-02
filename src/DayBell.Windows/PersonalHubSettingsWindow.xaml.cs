@@ -19,6 +19,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
     private readonly GoogleCalendarConnectionSettingsStore _googleSettingsStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar.settings.json"));
     private readonly LocalAudioProcessingSettingsStore _localAudioSettingsStore = new();
+    private readonly LocalAudioHuggingFaceTokenStore _localAudioHuggingFaceTokenStore = new();
     private readonly IDayBellStore _store;
     private readonly Func<Task> _onSnapshotApplied;
     private readonly Func<Task<CalendarProjectionResult>> _syncCalendarProjection;
@@ -80,8 +81,12 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             var settings = await _localAudioSettingsStore.LoadAsync();
             LocalAudioEnabledCheckBox.IsChecked = settings.Enabled;
             LocalAudioRuntimeStatusText.Text = settings.Enabled
-                ? "Предпочтение сохранено. Локальный конвейер ещё не подключён; записи пока обрабатываются через PersonalHub."
+                ? "Локальная обработка включена: запись обрабатывается на этом компьютере, на сервер отправляются только результаты."
                 : "Локальный режим выключен. Используется стандартная обработка PersonalHub.";
+            var token = await _localAudioHuggingFaceTokenStore.LoadAsync();
+            LocalAudioHuggingFaceTokenStatusText.Text = string.IsNullOrWhiteSpace(token)
+                ? "Hugging Face token не сохранён."
+                : "Hugging Face token сохранён и защищён DPAPI CurrentUser.";
         }
         catch (Exception exception)
         {
@@ -97,13 +102,46 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             var enabled = LocalAudioEnabledCheckBox.IsChecked == true;
             await _localAudioSettingsStore.SaveAsync(current with { Enabled = enabled });
             LocalAudioRuntimeStatusText.Text = enabled
-                ? "Предпочтение сохранено. Локальный конвейер ещё не подключён; записи пока обрабатываются через PersonalHub."
+                ? "Локальная обработка включена. Для диаризации требуется сохранённый Hugging Face token и доступ к модели Community-1."
                 : "Локальная обработка отключена. Стандартная отправка записей в PersonalHub остаётся доступной.";
         }
         catch (Exception exception)
         {
             LocalAudioEnabledCheckBox.IsChecked = false;
             LocalAudioRuntimeStatusText.Text = $"Не удалось сохранить настройку: {exception.Message}";
+        }
+    }
+
+    private async void SaveLocalAudioHuggingFaceToken_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var token = LocalAudioHuggingFaceTokenBox.Password.Trim();
+            await _localAudioHuggingFaceTokenStore.SaveAsync(token);
+            LocalAudioHuggingFaceTokenBox.Clear();
+            LocalAudioHuggingFaceTokenStatusText.Text = "Hugging Face token сохранён и защищён DPAPI CurrentUser.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioHuggingFaceTokenStatusText.Text = $"Не удалось сохранить Hugging Face token: {exception.Message}";
+        }
+    }
+
+    private void DeleteLocalAudioHuggingFaceToken_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = System.Windows.MessageBox.Show(
+            "Удалить сохранённый Hugging Face token? Локальная диаризация перестанет работать, пока вы не сохраните новый token.",
+            "Удаление Hugging Face token", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+        try
+        {
+            _localAudioHuggingFaceTokenStore.Delete();
+            LocalAudioHuggingFaceTokenBox.Clear();
+            LocalAudioHuggingFaceTokenStatusText.Text = "Hugging Face token удалён.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioHuggingFaceTokenStatusText.Text = $"Не удалось удалить token: {exception.Message}";
         }
     }
 
