@@ -78,7 +78,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
                     "speakers": [], "turns": [], "segments": []}
         with tempfile.TemporaryDirectory() as temporary, \
              patch.object(worker, "data_root", return_value=Path(temporary)), \
-             patch.object(worker, "prepare_audio_streams", return_value={"path": str(Path(temporary) / "prepared.wav")}), \
+             patch.object(worker, "prepare_audio_streams", return_value={"path": "unused"}) as prepare, \
              patch.object(worker, "transcribe_whisper", return_value=expected) as transcribe, \
              patch.object(worker, "diarize_and_embed", return_value=speakers) as diarize:
             response = worker.dispatch({"id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
@@ -87,7 +87,12 @@ class LocalAudioWorkerTests(unittest.TestCase):
                            "hf_token": "hf-test-token", "profiles": [], "stream_indices": [1, 2]}})
         self.assertEqual(response["result"]["text"], "Привет")
         self.assertEqual(response["result"]["diarization_model"], "pyannote/speaker-diarization-community-1")
-        transcribe.assert_called_once_with(str(Path(temporary) / "prepared.wav"), "small", "ru", 5, True)
+        transcribe.assert_called_once()
+        prepared_path = Path(transcribe.call_args.args[0])
+        self.assertEqual(prepared_path.name, "prepared.wav")
+        self.assertIn("local-audio-work", prepared_path.parts)
+        self.assertEqual(transcribe.call_args.args[1:], ("small", "ru", 5, True))
+        prepare.assert_called_once_with("meeting.mkv", str(prepared_path), [1, 2])
         diarize.assert_called_once()
         self.assertEqual(diarize.call_args.args[1], "hf-test-token")
 
