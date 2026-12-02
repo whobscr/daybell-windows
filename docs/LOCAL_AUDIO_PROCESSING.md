@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, GPU diagnostics, a cross-process VRAM lease manager and a wired optional local faster-whisper recording route. The local route performs final ASR, pyannote Community-1 diarization and SpeechBrain ECAPA-TDNN embeddings. It currently decodes the first audio stream to mono 16 kHz PCM16 WAV; explicit OBS multi-track selection/mixing and live capture are still pending.
+**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, DPAPI-protected Hugging Face token storage, GPU diagnostics, a cross-process VRAM lease manager and a wired optional local ASR/diarization/ECAPA recording route. The local route performs final ASR, pyannote Community-1 diarization and SpeechBrain ECAPA-TDNN embeddings. It currently decodes the first audio stream to mono 16 kHz PCM16 WAV; explicit OBS multi-track selection/mixing and live capture are still pending.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -38,7 +38,7 @@ A network outage after local transcription must not discard the transcript. The 
 Both supported client workflows use the same local processing engine:
 
 1. **Live capture:** capture selected microphone input and/or Windows system audio using WASAPI loopback, feed audio to a streaming ASR engine, and progressively update the transcription window.
-2. **Post-recording processing:** the current integration passes the selected media file to faster-whisper/PyAV, which reads the first audio stream. Explicit OBS MKV multi-track inspection/extraction/synchronization and speaker analysis remain pending.
+2. **Post-recording processing:** the current integration decodes the first audio stream through PyAV into a temporary mono 16 kHz PCM16 WAV. Faster-whisper, pyannote and ECAPA all use this same prepared waveform. Explicit OBS MKV multi-track inspection/selection/synchronization and mixing remain pending.
 
 Keep capture, media preparation, ASR, diarization, speaker embedding, profile matching, persistence, and PersonalHub upload independently testable. Do not put Python model execution inside the WPF process.
 
@@ -68,14 +68,14 @@ The client must not invent a global identity from a recording-local diarization 
 ### Local profile cache and matching
 
 - PersonalHub is authoritative for owner-scoped speaker profiles.
-- Windows obtains the profile data required for local matching through an authorized, versioned synchronization contract. Cache only the minimum required data and protect it at rest.
+- Windows obtains the owner-scoped profile embeddings through the authorized, versioned cache endpoint for each new local recording. The profile vectors are held only in the sidecar request memory and are not persisted as a second cache.
 - Match locally using compatible ECAPA embeddings and preprocessing metadata.
-- Include match confidence, model/version and policy version in the result.
+- Include the compatible model/version/preprocessing metadata and proposed canonical profile ID in the result. PersonalHub independently reruns its 0.55 cosine threshold and 0.08 best-vs-second-best margin policy before accepting the link.
 - Manual corrections must be represented explicitly and must not silently enroll or rewrite a global profile.
 
 ### New profiles created by Windows
 
-When local processing produces a genuinely new speaker profile/sample and the user confirms the identity/enrollment:
+When local processing produces a new recording-local speaker, its embedding is submitted with the transcript but is not automatically enrolled as a canonical profile. Only after the user explicitly assigns a name or existing profile should the client confirm enrollment. For confirmed enrollment:
 
 - create a stable client-generated idempotency identifier;
 - include embedding vector(s), display name/label if provided, enrollment/confirmation state, provenance, and model/preprocessing metadata in the result submission;
@@ -114,9 +114,9 @@ The reference benchmark device includes a Windows laptop with NVIDIA GTX 1650 4 
 
 ## 8. Model lifecycle and settings
 
-Windows settings must expose an opt-in local processing checkbox, selectable live/final ASR models where supported, diarization and speaker-identification options, model download/verification status and disk usage, GPU/runtime status, and model download progress/cancellation/retry.
+Windows settings expose the opt-in local processing checkbox, isolated runtime/model lifecycle controls, GPU diagnostics, and a DPAPI-protected Hugging Face token field for gated pyannote Community-1 access. The user must accept the model terms on Hugging Face before the first local diarization run. Explicit speaker naming/enrollment controls, detailed model download progress/cancellation, and multi-track selection remain pending.
 
-Store DayBell-owned model weights under a dedicated directory such as %LOCALAPPDATA%\\DayBell\\models, not in a shared Hugging Face cache that could contain files owned by other applications.
+Store DayBell-owned Whisper/T-one model weights under %LOCALAPPDATA%\\DayBell\\models and pyannote/ECAPA Hugging Face artifacts under the isolated %LOCALAPPDATA%\\DayBell\\hf-cache (HF_HOME), never in another application's shared cache.
 
 Disabling local processing stops accepting new local jobs, allows active work to reach a safe checkpoint or be cancelled cleanly, and removes DayBell-managed model weights. It must not delete user transcripts, speaker-profile data, local job history, or the shared Python/runtime installation. Validate model files before activation; downloading a replacement must not destroy the currently usable model until the new copy passes integrity checks.
 
