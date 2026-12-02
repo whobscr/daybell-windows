@@ -15,7 +15,8 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Top">
             <Button Content="＋ Новая заметка" HorizontalAlignment="Left" Padding="12,7" Click="NewNote_Click"/>
-            <TextBox x:Name="SearchBox" Margin="0,10,0,0" Padding="9,7"
+            <TextBlock Text="Поиск" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="2,10,0,0"/>
+            <TextBox x:Name="SearchBox" Margin="0,4,0,0" Padding="9,7"
                      ToolTip="Поиск по названию и содержимому" TextChanged="SearchBox_TextChanged"/>
             <TextBlock x:Name="NotesCountText" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="2,7,0,0"/>
           </StackPanel>
