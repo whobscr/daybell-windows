@@ -46,6 +46,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         _syncCalendarProjection = syncCalendarProjection;
         _importCalendarEvents = importCalendarEvents;
         InitializeComponent();
+        DiagnosticLogsEnabledCheckBox.IsChecked = DiagnosticLog.IsEnabled;
         AppearanceModeBox.SelectedIndex = ThemeManager.LoadMode() == "Dark" ? 1 : 0;
         SetAccentColor(ThemeManager.LoadAccent(), true);
         StartupEnabledCheckBox.IsChecked = WindowsStartupRegistration.IsEnabled();
@@ -716,6 +717,25 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         var accent=ThemeManager.LoadAccent();
         ThemeManager.SaveSettings(mode,accent);
         ThemeManager.Apply(mode,accent);
+    }
+
+    private void DiagnosticLogsEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        var enabled = DiagnosticLogsEnabledCheckBox.IsChecked == true;
+        try
+        {
+            DiagnosticLog.SetEnabled(enabled);
+        }
+        catch (Exception exception)
+        {
+            DiagnosticLogsEnabledCheckBox.IsChecked = DiagnosticLog.IsEnabled;
+            MessageBox.Show(
+                this,
+                $"Не удалось изменить настройку диагностических логов: {exception.Message}",
+                "Диагностические логи",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private void OpenDiagnosticLogs_Click(object sender, RoutedEventArgs e)
