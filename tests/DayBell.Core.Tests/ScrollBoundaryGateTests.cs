@@ -45,8 +45,8 @@ public sealed class ScrollBoundaryGateTests
     {
         var boundary = new object();
         var gate = new ScrollBoundaryGate();
-        gate.Lock(boundary, direction: -1, new Point(10, 10));
-        gate.TryUnlock(new Point(11, 10));
+        gate.Lock(boundary, direction: -1, 10, 10);
+        gate.TryUnlock(11, 10);
 
         Assert.False(gate.ShouldBypass(boundary, nextDirection, pointerInsideBoundary));
         Assert.False(gate.IsBypassing);
