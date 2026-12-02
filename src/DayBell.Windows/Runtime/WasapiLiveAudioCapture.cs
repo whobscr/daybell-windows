@@ -159,7 +159,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                     {
                         var mic = hasMicrophone ? _microphoneBuffer[i] : 0f;
                         var system = hasSystem ? _systemBuffer[i] : 0f;
-                        var activeSources = (_captureMicrophone ? 1 : 0) + (_captureSystemAudio ? 1 : 0);
+                        var activeSources = (hasMicrophone ? 1 : 0) + (hasSystem ? 1 : 0);
                         frame[i] = Math.Clamp((mic + system) / activeSources, -1f, 1f);
                     }
                     if (hasMicrophone) _microphoneBuffer.RemoveRange(0, FrameSamples);
