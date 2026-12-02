@@ -93,6 +93,29 @@
             </Border>
             <TextBlock Text="Транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
             <TextBlock x:Name="TranscriptInfoText" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
+            <Border Background="{DynamicResource DayBellStatusSurface}" BorderBrush="{DynamicResource DayBellLine}"
+                    BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+              <StackPanel>
+                <TextBlock Text="Идентификация говорящих" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
+                <TextBlock Text="Назначь человеку имя: новый профиль сохранит голос для следующих встреч. Можно добавить образец к существующему профилю."
+                           TextWrapping="Wrap" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,8"/>
+                <ComboBox x:Name="TranscriptSpeakerPicker" DisplayMemberPath="DisplayName" MinHeight="34"
+                          SelectionChanged="TranscriptSpeakerPicker_SelectionChanged"/>
+                <Grid Margin="0,8,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBox x:Name="SpeakerNameBox" Grid.Column="0" Padding="8" VerticalContentAlignment="Center"
+                           ToolTip="Имя нового человека"/>
+                  <ComboBox x:Name="SpeakerProfilePicker" Grid.Column="2" DisplayMemberPath="Name" MinHeight="34"/>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <Button x:Name="CreateSpeakerProfileButton" Content="Создать профиль" Padding="10,6"
+                          Margin="0,0,8,0" Click="CreateSpeakerProfile_Click"/>
+                  <Button x:Name="AddSpeakerSampleButton" Content="Добавить образец" Padding="10,6"
+                          Click="AddSpeakerSample_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="SpeakerProfileStatus" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Border>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
               <Button x:Name="FullTranscriptButton" Content="Полный текст" Padding="10,5" Margin="0,0,6,0"
                       Click="FullTranscript_Click" IsEnabled="False"/>
