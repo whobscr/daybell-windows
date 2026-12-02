@@ -33,10 +33,10 @@ def ml_environment_python():
 def ml_environment_status():
     executable = ml_environment_python()
     expected = {
-        "torch": "2.8.0+cu126", "torchaudio": "2.8.0+cu126",
+        "torch": "2.11.0+cu126", "torchaudio": "2.11.0+cu126",
         "faster-whisper": "1.2.1", "sherpa-onnx": "2.0.3",
         "pyannote-audio": "4.1.1", "speechbrain": "1.1.2",
-        "torchcodec": "0.7.0", "ctranslate2": "4.9.1",
+        "torchcodec": "0.17.0", "ctranslate2": "4.9.1",
         "numpy": "2.2.6", "soundfile": "0.13.1"
     }
     versions = {}
@@ -196,11 +196,11 @@ def install_ml_environment():
             detail = (completed.stderr or completed.stdout)[-6000:]
             raise RuntimeError("ML dependency installation failed: " + detail)
     run_pip(["install", "--upgrade", "pip==25.3"], timeout=600)
-    # CUDA 12.6 PyTorch wheels support the GTX 1650 (compute capability 7.5).
+    # CUDA 12.6 PyTorch wheels include Windows CPython 3.11 builds and support Turing-class GPUs such as the GTX 1650 (compute capability 7.5).
     # CPU fallback remains available when the NVIDIA driver/runtime is unavailable.
     run_pip(["install", "--index-url", "https://download.pytorch.org/whl/cu126",
              "--extra-index-url", "https://pypi.org/simple",
-             "torch==2.8.0+cu126", "torchaudio==2.8.0+cu126"], timeout=2400)
+             "torch==2.11.0+cu126", "torchaudio==2.11.0+cu126"], timeout=2400)
     run_pip(["install", "--requirement", str(requirements)], timeout=3600)
     run_pip(["check"], timeout=300)
     check = subprocess.run([str(python), "-c",
