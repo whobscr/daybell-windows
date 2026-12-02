@@ -90,7 +90,7 @@ public sealed class LocalAudioProcessingSettingsTests
         try
         {
             Directory.CreateDirectory(directory);
-            await File.WriteAllTextAsync(path, "{\\"Enabled\\":true}");
+            await File.WriteAllTextAsync(path, """{"Enabled":true}""");
             var actual = await new LocalAudioProcessingSettingsStore(path).LoadAsync();
 
             Assert.True(actual.Enabled);
