@@ -4,7 +4,7 @@
         Background="{DynamicResource DayBellSurface}"
         FontFamily="Segoe UI Variable, Segoe UI">
   <Grid Margin="24">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Grid Margin="0,0,0,18">
       <StackPanel>
         <TextBlock Text="MEETING WORKSPACE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}"/>
