@@ -18,6 +18,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar-tokens");
     private readonly GoogleCalendarConnectionSettingsStore _googleSettingsStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "google-calendar.settings.json"));
+    private readonly LocalAudioProcessingSettingsStore _localAudioSettingsStore = new();
     private readonly IDayBellStore _store;
     private readonly Func<Task> _onSnapshotApplied;
     private readonly Func<Task<CalendarProjectionResult>> _syncCalendarProjection;
@@ -68,7 +69,60 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             }
 
             await LoadGoogleCalendarSettingsAsync();
+            await LoadLocalAudioSettingsAsync();
         };
+    }
+
+    private async Task LoadLocalAudioSettingsAsync()
+    {
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            LocalAudioEnabledCheckBox.IsChecked = settings.Enabled;
+            LocalAudioRuntimeStatusText.Text = settings.Enabled
+                ? "Предпочтение сохранено. Локальный конвейер ещё не подключён; записи пока обрабатываются через PersonalHub."
+                : "Локальный режим выключен. Используется стандартная обработка PersonalHub.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Не удалось прочитать настройки локального режима: {exception.Message}";
+        }
+    }
+
+    private async void LocalAudioEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var current = await _localAudioSettingsStore.LoadAsync();
+            var enabled = LocalAudioEnabledCheckBox.IsChecked == true;
+            await _localAudioSettingsStore.SaveAsync(current with { Enabled = enabled });
+            LocalAudioRuntimeStatusText.Text = enabled
+                ? "Предпочтение сохранено. Локальный конвейер ещё не подключён; записи пока обрабатываются через PersonalHub."
+                : "Локальная обработка отключена. Стандартная отправка записей в PersonalHub остаётся доступной.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioEnabledCheckBox.IsChecked = false;
+            LocalAudioRuntimeStatusText.Text = $"Не удалось сохранить настройку: {exception.Message}";
+        }
+    }
+
+    private async void CheckLocalAudioRuntime_Click(object sender, RoutedEventArgs e)
+    {
+        LocalAudioRuntimeStatusText.Text = "Проверяем изолированный runtime…";
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var health = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetHealthAsync();
+            LocalAudioRuntimeStatusText.Text =
+                $"Runtime {health.RuntimeVersion}; Python {health.PythonVersion}; протокол {health.ProtocolVersion}. " +
+                $"CUDA: {(health.CudaAvailable is true ? "доступна" : health.CudaAvailable is false ? "не обнаружена" : "ещё не проверялась")}. Каталог моделей: {health.ModelDirectory}. " +
+                "Проверка моделей и GPU backend будет добавлена следующим этапом.";
+        }
+        catch (Exception exception)
+        {
+            LocalAudioRuntimeStatusText.Text = $"Локальный runtime недоступен: {exception.Message}";
+        }
     }
 
     private void LoadAlarmSounds()

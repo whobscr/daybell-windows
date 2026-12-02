@@ -99,12 +99,13 @@ Status reflects this repository only. A feature is not implemented because it ap
 - [ ] Keep server-side deployment automation in the central `whobscr/arch-server` repository.
 
 
-## Optional local GPU audio processing (future capability)
+## Optional local GPU audio processing
 
 See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture and acceptance criteria. This is additive and opt-in; the existing server-side audio processing remains the default and unchanged.
 
 - [ ] Define and benchmark a Russian streaming ASR model for live transcription (sherpa-onnx/T-one is an initial candidate, not a final selection).
-- [ ] Build the isolated local processing runtime, model manager, SQLite jobs/checkpoints and GPU resource manager.
+- [x] Add the isolated Python sidecar protocol, health handshake, persisted opt-in setting and DayBell-owned model/cache directory contract.
+- [ ] Bootstrap the private Python runtime, model manager and GPU resource manager.\n- [x] Add SQLite local-audio job persistence, idempotent enqueue and interrupted-job recovery; startup recovery is isolated from alarm startup failures.
 - [ ] Add local final Whisper processing, FFmpeg/FFprobe media preparation, pyannote diarization and SpeechBrain ECAPA embeddings.
 - [ ] Add secure speaker-profile cache synchronization and idempotent transcript + new-profile submission to PersonalHub.
 - [ ] Add WASAPI microphone/system-audio capture and the separate tray-launched live transcription window.
@@ -114,7 +115,8 @@ See [LOCAL_AUDIO_PROCESSING.md](LOCAL_AUDIO_PROCESSING.md) for the architecture 
 ## Optional local GPU audio processing — implementation status
 
 - [x] PersonalHub client DTOs and REST methods for speaker-profile cache retrieval and local transcript/result submission.
-- [ ] Local processing runtime and model lifecycle.
+- [x] Local runtime protocol foundation, health check and opt-in settings (model execution and lifecycle are not implemented).\n- [x] SQLite job store, idempotent enqueue and startup recovery (pipeline stages/checkpoint artifacts are not yet wired).
+- [ ] Runtime bootstrap, model lifecycle and GPU capability detection.
 - [ ] Live capture, streaming ASR and tray-launched transcription window.
 - [ ] Local final Whisper, pyannote diarization and ECAPA embedding pipeline.
 - [ ] End-to-end local result retry/outbox and model/GPU resource management.

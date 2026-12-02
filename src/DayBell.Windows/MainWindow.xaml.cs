@@ -21,6 +21,7 @@ public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly SqliteDayBellStore _store;
+    private readonly LocalAudioJobStore _localAudioJobs = new();
     private readonly AlarmRuntime _alarmRuntime = new(new WindowsAlarmScheduler());
     private readonly DispatcherTimer _reconcileTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly DispatcherTimer _calendarProjectionTimer = new() { Interval = TimeSpan.FromMinutes(5) };
@@ -263,6 +264,8 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.LoadAsync();
+            try { await _localAudioJobs.RecoverInterruptedJobsAsync(); }
+            catch (Exception exception) { DiagnosticLog.Write("LocalAudio", "Local audio job recovery failed; alarm startup will continue.", exception); }
             await ReconcileScheduleAsync();
             // The local store is ready now; IPC-delivered --fire commands can be handled safely.
             _startupReady.TrySetResult();
