@@ -47,4 +47,62 @@ public sealed class LocalAudioProcessingSettingsTests
 
         await Assert.ThrowsAsync<FileNotFoundException>(() => client.GetHealthAsync());
     }
+
+    [Fact]
+    public async Task Settings_RoundTripPerStageRoutingAndMachineLimits()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"daybell-audio-{Guid.NewGuid():N}");
+        var path = Path.Combine(directory, "settings.json");
+        try
+        {
+            var store = new LocalAudioProcessingSettingsStore(path);
+            var expected = LocalAudioProcessingSettings.Default with
+            {
+                Enabled = true,
+                FinalAsrModel = "faster-whisper-medium",
+                FinalAsrDevice = "cuda",
+                DiarizationDevice = "cpu",
+                SpeakerEmbeddingDevice = "cuda",
+                CpuThreads = 6,
+                GpuMemoryLimitPercent = 68,
+                WhisperBatchSize = 2,
+                MaxConcurrentModels = 1,
+                WhisperComputeType = "int8_float16",
+                AllowCpuFallback = false
+            };
+
+            await store.SaveAsync(expected);
+            var actual = await store.LoadAsync();
+
+            Assert.Equal(expected, actual);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LegacySettings_LoadWithNewStageDefaults()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"daybell-audio-{Guid.NewGuid():N}");
+        var path = Path.Combine(directory, "settings.json");
+        try
+        {
+            Directory.CreateDirectory(directory);
+            await File.WriteAllTextAsync(path, """{"Enabled":true}""");
+            var actual = await new LocalAudioProcessingSettingsStore(path).LoadAsync();
+
+            Assert.True(actual.Enabled);
+            Assert.Equal("cpu", actual.LiveAsrDevice);
+            Assert.Equal("auto", actual.FinalAsrDevice);
+            Assert.Equal(1, actual.MaxConcurrentModels);
+            Assert.True(actual.AllowCpuFallback);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
 }
