@@ -194,7 +194,7 @@ internal static class VideoAudioTrackExtractor
 
 internal sealed class VideoAudioTrackSelectorWindow : Window
 {
-    private readonly ListBox _tracksList;
+    private readonly System.Windows.Controls.ListBox _tracksList;
     public IReadOnlyList<VideoAudioTrack> SelectedTracks { get; private set; } = [];
 
     public VideoAudioTrackSelectorWindow(string videoPath, IReadOnlyList<VideoAudioTrack> tracks)
@@ -242,7 +242,7 @@ internal sealed class VideoAudioTrackSelectorWindow : Window
         DockPanel.SetDock(buttons, Dock.Bottom);
         layout.Children.Add(buttons);
 
-        _tracksList = new ListBox
+        _tracksList = new System.Windows.Controls.ListBox
         {
             ItemsSource = tracks,
             SelectionMode = SelectionMode.Extended,
