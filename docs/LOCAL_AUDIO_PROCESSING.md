@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, DPAPI-protected Hugging Face token storage, GPU diagnostics, a cross-process VRAM lease manager and a wired optional local ASR/diarization/ECAPA recording route. The local route performs final ASR, pyannote Community-1 diarization and SpeechBrain ECAPA-TDNN embeddings. It currently decodes the first audio stream to mono 16 kHz PCM16 WAV; explicit OBS multi-track selection/mixing and live capture are still pending.
+**Status:** architecture and implementation contract. The Windows client has an opt-in preference, a versioned out-of-process Python sidecar, a private pinned ML environment, model lifecycle controls, DPAPI-protected Hugging Face token storage, GPU diagnostics, a cross-process VRAM lease manager and a wired optional local ASR/diarization/ECAPA recording route. The local route performs final ASR, pyannote Community-1 diarization and SpeechBrain ECAPA-TDNN embeddings. It now exposes sidecar operations to inspect audio streams and prepare one or more selected tracks as a timestamp-aligned mono 16 kHz PCM16 mix. The WPF recording flow still defaults to the first stream until its track-selection UI is connected; live capture remains pending.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -38,7 +38,7 @@ A network outage after local transcription must not discard the transcript. The 
 Both supported client workflows use the same local processing engine:
 
 1. **Live capture:** capture selected microphone input and/or Windows system audio using WASAPI loopback, feed audio to a streaming ASR engine, and progressively update the transcription window.
-2. **Post-recording processing:** the current integration decodes the first audio stream through PyAV into a temporary mono 16 kHz PCM16 WAV. Faster-whisper, pyannote and ECAPA all use this same prepared waveform. Explicit OBS MKV multi-track inspection/selection/synchronization and mixing remain pending.
+2. **Post-recording processing:** the sidecar can inspect audio streams through PyAV and decode one or more explicitly selected streams into a temporary mono 16 kHz PCM16 WAV. Selected streams are aligned using media timestamps and averaged where they overlap to reduce clipping. Faster-whisper, pyannote and ECAPA all use this same prepared waveform. Until the WPF track-selection UI is connected, the recording flow continues to use the first stream by default.
 
 Keep capture, media preparation, ASR, diarization, speaker embedding, profile matching, persistence, and PersonalHub upload independently testable. Do not put Python model execution inside the WPF process.
 
@@ -98,7 +98,7 @@ For a successful local run, submit only structured results and speaker-profile d
 - newly confirmed profile embeddings and their metadata;
 - ASR, diarization and embedding model identifiers/versions, preprocessing configuration, and processing provenance.
 
-The structured result endpoint and schema are implemented in PersonalHub. The Windows recording UI now routes enabled local jobs through faster-whisper, pyannote and SpeechBrain, persists an encrypted structured payload, and submits transcript segments, recording-local speakers/turns, embeddings and compatible profile matches without uploading audio. PersonalHub revalidates every profile match and remains authoritative. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
+The structured result endpoint and schema are implemented in PersonalHub. The Windows recording UI now routes enabled local jobs through faster-whisper, pyannote and SpeechBrain, persists an encrypted structured payload, and submits transcript segments, recording-local speakers/turns, embeddings and compatible profile matches without uploading audio. The sidecar exposes `audio.inspect` and `audio.prepare` operations and accepts selected stream indices for `audio.transcribe`; WPF selection controls and persistence of a per-recording track choice are not yet wired. PersonalHub revalidates every profile match and remains authoritative. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
 
 ## 7. GPU and model resource management
 
