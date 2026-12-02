@@ -35,6 +35,7 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfButton _start = new() { Content = "Начать", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(0, 0, 8, 0) };
     private readonly WpfButton _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(0, 0, 8, 0), IsEnabled = false };
     private readonly WpfButton _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), IsEnabled = false };
+    private readonly WpfButton _retry = new() { Content = "Повторить сохранение", MinWidth = 150, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
     private readonly StringBuilder _finalized = new();
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
@@ -84,6 +85,13 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
         buttons.Children.Add(_stop);
+        buttons.Children.Add(_retry);
+        _retry.Click += async (_, _) =>
+        {
+            if (_recordingPath is null || _occurrenceId is null || !File.Exists(_recordingPath)) return;
+            _retry.IsEnabled = false;
+            await FinalizeAndSubmitAsync(_occurrenceId.Value, _recordingPath);
+        };
         var copyButton = new WpfButton
         {
             Content = "Копировать",
@@ -339,15 +347,17 @@ public sealed class LiveTranscriptionWindow : Window
             var outcome = await processor.ProcessAsync(occurrenceId, audioPath, client);
             File.Delete(audioPath);
             _recordingPath = null;
+            _retry.IsEnabled = false;
             _status.Text = outcome.TranscriptId is Guid id ? $"Транскрипт сохранён в PersonalHub ({id}). Сервер запустил асинхронный AI-анализ." : "Результат уже обработан ранее. Временное аудио удалено.";
         }
         catch (LocalAudioSubmissionPendingException exception)
         {
-            try { File.Delete(audioPath); _recordingPath = null; } catch { }
-            _status.Text = exception.Message + " Зашифрованный результат сохранён для повторной отправки.";
+            _retry.IsEnabled = true;
+            _status.Text = exception.Message + " Зашифрованный результат сохранён; исходный WAV оставлен локально для повторной отправки.";
         }
         catch (Exception exception)
         {
+            _retry.IsEnabled = true;
             _status.Text = $"Не удалось прикрепить транскрипт: {exception.Message} Исходный live WAV сохранён локально: {audioPath}";
         }
     }
