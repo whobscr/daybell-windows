@@ -2,6 +2,9 @@
 from __future__ import annotations
 import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 from pathlib import Path, PurePosixPath
+from gpu_resource_manager import GpuResourceManager
+
+GPU_MANAGER = GpuResourceManager()
 PROTOCOL_VERSION = "1"
 RUNTIME_VERSION = "0.3.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
@@ -247,6 +250,13 @@ def dispatch(message):
         elif method == "environment.status": result = ml_environment_status()
         elif method == "environment.install": result = install_ml_environment()
         elif method == "environment.remove": result = remove_ml_environment()
+        elif method == "gpu.status": result = GPU_MANAGER.status()
+        elif method == "gpu.plan":
+            result = GPU_MANAGER.plan(
+                str(params.get("model_role", "")),
+                params.get("required_vram_mb"),
+                bool(params.get("prefer_gpu", True)),
+                bool(params.get("allow_cpu_fallback", True)))
         else: raise ValueError(f"Unknown method: {method}")
         return {"id": request_id, "result": result}
     except Exception as exc:
