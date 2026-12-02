@@ -2,12 +2,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DayBell.Windows.Runtime;
+using WpfCheckBox = System.Windows.Controls.CheckBox;
+using WpfButton = System.Windows.Controls.Button;
 
 namespace DayBell.Windows;
 
 public sealed class AudioStreamSelectionWindow : Window
 {
-    private readonly List<CheckBox> _choices = [];
+    private readonly List<WpfCheckBox> _choices = [];
 
     public IReadOnlyList<int>? SelectedStreamIndices { get; private set; }
 
@@ -44,7 +46,7 @@ public sealed class AudioStreamSelectionWindow : Window
         root.Children.Add(heading);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        var cancel = new Button { Content = "Отмена", Padding = new Thickness(14, 7), Margin = new Thickness(0, 0, 8, 0), MinWidth = 88 };
+        var cancel = new WpfButton { Content = "Отмена", Padding = new Thickness(14, 7), Margin = new Thickness(0, 0, 8, 0), MinWidth = 88 };
         cancel.Click += (_, _) => { DialogResult = false; };
         var confirm = new Button { Content = "Продолжить", Padding = new Thickness(14, 7), MinWidth = 112, IsDefault = true };
         confirm.Click += (_, _) =>
@@ -74,7 +76,7 @@ public sealed class AudioStreamSelectionWindow : Window
             var metadata = $"{stream.Codec} · {stream.SampleRateHz:N0} Гц · {stream.Channels} канал(а) · {stream.ChannelLayout}";
             if (!string.IsNullOrWhiteSpace(stream.Language)) metadata += $" · {stream.Language}";
             if (stream.IsDefault) metadata += " · по умолчанию";
-            var check = new CheckBox
+            var check = new WpfCheckBox
             {
                 Tag = stream.StreamIndex,
                 IsChecked = isSelected,
