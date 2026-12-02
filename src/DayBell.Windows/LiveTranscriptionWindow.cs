@@ -452,20 +452,29 @@ public sealed class LiveTranscriptionWindow : Window
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             if (Directory.Exists(recordingDirectory))
             {
-                var pending = Directory.GetFiles(recordingDirectory, "live-*.wav")
-                    .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-                if (pending is not null)
+                foreach (var candidate in Directory.GetFiles(recordingDirectory, "live-*.wav")
+                             .OrderBy(File.GetLastWriteTimeUtc))
                 {
-                    var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
-                    if (parts.Length >= 3 && Guid.TryParse(parts[1], out var pendingOccurrence))
+                    var parts = Path.GetFileNameWithoutExtension(candidate).Split('-');
+                    if (parts.Length < 3 || !Guid.TryParse(parts[1], out var pendingOccurrence))
+                        continue;
+                    try
                     {
-                        _recordingPath = pending;
+                        // A hard process termination can interrupt the final WAV header
+                        // update. Repair and validate the durable PCM payload before
+                        // exposing the recording to the normal final-processing pipeline.
+                        LiveAudioWavRecorder.RecoverInterruptedRecording(candidate);
+                        _recordingPath = candidate;
                         _occurrenceId = pendingOccurrence;
                         var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
                         if (match is not null) _meetingPicker.SelectedItem = match;
                         _retry.IsEnabled = true;
-                        _status.Text = "Найдена незавершённая локальная live-запись. Нажмите «Повторить сохранение», чтобы выполнить финальную обработку и отправить результат.";
+                        _status.Text = "Найдена восстановленная live-запись. Аудио сохранено локально; нажмите «Повторить сохранение», чтобы выполнить финальную обработку и отправить результат.";
                         return;
+                    }
+                    catch (Exception recoveryError)
+                    {
+                        _status.Text = $"Не удалось восстановить live-запись {Path.GetFileName(candidate)}: {recoveryError.Message}";
                     }
                 }
             }
