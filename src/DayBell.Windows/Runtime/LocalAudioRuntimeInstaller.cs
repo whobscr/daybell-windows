@@ -109,9 +109,6 @@ public sealed class LocalAudioRuntimeInstaller
                 }
             }
 
-            if (File.Exists(installerLogPath))
-                File.Delete(installerLogPath);
-
             var stagedExecutable = Path.Combine(stagingDirectory, "python.exe");
             if (!File.Exists(stagedExecutable))
             {
