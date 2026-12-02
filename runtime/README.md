@@ -21,6 +21,10 @@ never runs inside the WPF process.
 - `models.install`: download the fixed upstream K2-FSA archive, validate/extract it
   into the DayBell-owned model directory, and record archive SHA-256 metadata.
 - `models.remove`: remove only the exact DayBell-owned T-one model directory.
+- `whisper.status/install/remove`: manage the allowlisted faster-whisper `small` model under `%LOCALAPPDATA%\\DayBell\\models`.
+- `audio.transcribe`: run final Russian transcription locally with faster-whisper `small`, CPU `int8`, and return timestamped segments/word timestamps.
+
+faster-whisper decodes common audio/video containers through PyAV, which bundles FFmpeg libraries; no system FFmpeg installation or PATH modification is required. The current transcription method uses the first audio stream in a container. Explicit OBS multi-track selection/extraction is a separate follow-up. CUDA inference is intentionally not enabled yet: CTranslate2/cuDNN 9 compatibility and GTX 1650 behavior must be validated before routing Whisper through the GPU lease manager.
 
 The T-one CTC model is marked as a CPU provider. NVIDIA and PyTorch checks are
 informational and do not claim that T-one itself runs on CUDA. It expects 8 kHz audio.
