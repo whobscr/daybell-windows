@@ -37,14 +37,16 @@ public sealed class LocalAudioRecordingProcessor
         Guid occurrenceId,
         string sourcePath,
         PersonalHubClient client,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<int>? streamIndices = null)
     {
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException("Файл записи не найден.", sourcePath);
 
         var source = Path.GetFullPath(sourcePath);
         var file = new FileInfo(source);
-        var fingerprint = $"{occurrenceId:N}|{source.ToUpperInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";
+        var selectedStreams = streamIndices is null ? "default" : string.Join(",", streamIndices.OrderBy(x => x));
+        var fingerprint = $"{occurrenceId:N}|{source.ToUpperInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|streams:{selectedStreams}";
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint))).ToLowerInvariant();
         var idempotencyKey = "windows-run-" + digest;
         var settings = await _settingsStore.LoadAsync(cancellationToken);
@@ -137,7 +139,7 @@ public sealed class LocalAudioRecordingProcessor
         {
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
                 modelFingerprint: "faster-whisper-small@1.2.1", cancellationToken: cancellationToken);
-            var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, "small", "ru", true, cancellationToken);
+            var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, "small", "ru", true, cancellationToken, streamIndices);
             var request = BuildSubmission(result, idempotencyKey, job.Id);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);

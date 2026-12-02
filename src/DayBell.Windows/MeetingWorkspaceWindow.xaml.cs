@@ -602,69 +602,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         finally { RetainMediaToggle.IsEnabled = true; }
     }
 
-    private async void UploadRecording_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Выберите запись встречи",
-            Filter = "Записи встреч|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a|Видео|*.mkv;*.mp4;*.mov;*.webm|Аудио|*.mp3;*.wav;*.m4a|Все файлы|*.*",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-
-        try
-        {
-            UploadRecordingButton.IsEnabled = false;
-            await EnsureClientAsync();
-
-            var localSettings = await new LocalAudioProcessingSettingsStore().LoadAsync();
-            if (localSettings.Enabled)
-            {
-                try
-                {
-                    MediaStatusText.Text = $"Обрабатываем «{Path.GetFileName(dialog.FileName)}» локально…";
-                    var processor = new LocalAudioRecordingProcessor();
-                    var outcome = await processor.ProcessAsync(_meeting.Id, dialog.FileName, _client!);
-                    MediaStatusText.Text = outcome.AlreadyCompleted
-                        ? "Эта запись уже была обработана локально и отправлена в PersonalHub."
-                        : "Локальная транскрибация отправлена в PersonalHub. Запущен серверный AI-анализ.";
-                    await RefreshMediaAsync();
-                    return;
-                }
-                catch (LocalAudioSubmissionPendingException exception)
-                {
-                    // A valid transcript is already persisted locally. Never upload the
-                    // original recording as a fallback; retry the same file to resubmit it.
-                    MediaStatusText.Text = exception.Message;
-                    return;
-                }
-                catch (LocalAudioFallbackAllowedException exception)
-                {
-                    var answer = System.Windows.MessageBox.Show(
-                        Window.GetWindow(this),
-                        exception.Message + Environment.NewLine + Environment.NewLine +
-                        "Переключиться на обычную серверную обработку и загрузить оригинальную запись?",
-                        "Локальная обработка недоступна",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning);
-                    if (answer != MessageBoxResult.Yes)
-                    {
-                        MediaStatusText.Text = "Локальная обработка не выполнена. Оригинальная запись не отправлялась.";
-                        return;
-                    }
-                }
-            }
-
-            await UploadRecordingToServerAsync(dialog.FileName);
-        }
-        catch (Exception exception)
-        {
-            MediaStatusText.Text = $"Не удалось обработать запись: {exception.Message}";
-        }
-        finally { UploadRecordingButton.IsEnabled = true; }
-    }
-
     private async Task UploadRecordingToServerAsync(string filePath)
     {
         MediaStatusText.Text = $"Загружаем запись «{Path.GetFileName(filePath)}» на PersonalHub…";
