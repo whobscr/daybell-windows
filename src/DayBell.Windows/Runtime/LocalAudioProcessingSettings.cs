@@ -82,6 +82,15 @@ public sealed record LocalAudioGpuPlan(
     [property: JsonPropertyName("available_budget_mb")] int AvailableBudgetMb,
     [property: JsonPropertyName("reason")] string Reason);
 
+public sealed record LocalAudioWhisperModelStatus(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("repository")] string Repository,
+    [property: JsonPropertyName("installed")] bool Installed,
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("language")] string Language,
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("compute_type")] string ComputeType);
+
 public sealed record LocalAudioMlEnvironmentStatus(
     [property: JsonPropertyName("installed")] bool Installed,
     [property: JsonPropertyName("python_executable")] string PythonExecutable,
@@ -159,6 +168,43 @@ public sealed class LocalAudioRuntimeClient
     public async Task RemoveRussianStreamingModelAsync(CancellationToken cancellationToken = default)
     {
         await InvokeAsync("models.remove", new { model_id = RussianStreamingModelId }, cancellationToken);
+    }
+
+    public async Task<LocalAudioWhisperModelStatus> GetWhisperModelStatusAsync(
+        string modelId = "small", CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("whisper.status", new { model_id = modelId }, cancellationToken);
+        return JsonSerializer.Deserialize<LocalAudioWhisperModelStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой статус Whisper-модели.");
+    }
+
+    public async Task<LocalAudioWhisperModelStatus> InstallWhisperModelAsync(
+        string modelId = "small", CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("whisper.install", new { model_id = modelId },
+            cancellationToken, operationTimeout: TimeSpan.FromMinutes(90));
+        return JsonSerializer.Deserialize<LocalAudioWhisperModelStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой результат установки Whisper.");
+    }
+
+    public async Task RemoveWhisperModelAsync(
+        string modelId = "small", CancellationToken cancellationToken = default)
+    {
+        await InvokeAsync("whisper.remove", new { model_id = modelId }, cancellationToken);
+    }
+
+    public async Task<JsonElement> TranscribeLocalAsync(
+        string sourcePath, string modelId = "small", string language = "ru",
+        bool wordTimestamps = true, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
+        return await InvokeAsync("audio.transcribe",
+            new { source_path = sourcePath, model_id = modelId, language,
+                  beam_size = 5, word_timestamps = wordTimestamps },
+            cancellationToken, operationTimeout: TimeSpan.FromHours(6));
     }
 
     public async Task<LocalAudioGpuResourceStatus> GetGpuResourceStatusAsync(CancellationToken cancellationToken = default)
