@@ -5,6 +5,7 @@ using System.Windows.Input;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using MouseEventHandler = System.Windows.Input.MouseEventHandler;
 
 namespace DayBell.Windows;
 
