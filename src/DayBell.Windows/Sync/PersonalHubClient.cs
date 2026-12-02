@@ -173,6 +173,19 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubSpeakerProfileDto[]> GetSpeakerProfilesAsync(CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubSpeakerProfileDto[]>("/v1/media/speaker-profiles", cancellationToken);
 
+
+    public Task<PersonalHubSpeakerProfileCacheDto> GetSpeakerProfileCacheAsync(
+        CancellationToken cancellationToken = default) =>
+        GetAsync<PersonalHubSpeakerProfileCacheDto>("/v1/media/speaker-profiles/cache", cancellationToken);
+
+    public Task<PersonalHubLocalProcessingResultResponse> SubmitLocalProcessingResultAsync(
+        Guid occurrenceId,
+        PersonalHubLocalProcessingResultRequest result,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubLocalProcessingResultResponse>(
+            HttpMethod.Post, $"/v1/media/meetings/{occurrenceId}/local-results", result, cancellationToken);
+
+
     public Task<JsonElement> AssignTranscriptSpeakerAsync(
         Guid transcriptId, Guid speakerId, string? name = null, Guid? profileId = null,
         CancellationToken cancellationToken = default) =>
@@ -541,6 +554,77 @@ public sealed record PersonalHubTranscriptSegmentDto(
         Environment.NewLine +
         (string.IsNullOrWhiteSpace(SpeakerName) ? "" : $"{SpeakerName}: ") + Text;
 }
+
+
+public sealed record PersonalHubSpeakerProfileCacheDto(
+    [property: JsonPropertyName("schema_version")] int SchemaVersion,
+    [property: JsonPropertyName("embedding_contract")] PersonalHubSpeakerEmbeddingContractDto EmbeddingContract,
+    PersonalHubSpeakerProfileCacheItemDto[] Profiles);
+
+public sealed record PersonalHubSpeakerEmbeddingContractDto(
+    string Model,
+    [property: JsonPropertyName("model_version")] string ModelVersion,
+    string Preprocessing,
+    [property: JsonPropertyName("sample_rate")] int SampleRate,
+    int Channels,
+    int Dimension,
+    string Normalization);
+
+public sealed record PersonalHubSpeakerProfileCacheItemDto(
+    Guid Id,
+    string Name,
+    [property: JsonPropertyName("sample_count")] int SampleCount,
+    float[] Embedding,
+    [property: JsonPropertyName("embedding_model")] string EmbeddingModel,
+    [property: JsonPropertyName("embedding_model_version")] string EmbeddingModelVersion,
+    [property: JsonPropertyName("embedding_preprocessing")] string EmbeddingPreprocessing,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset UpdatedAt);
+
+public sealed record PersonalHubLocalProcessingResultRequest(
+    [property: JsonPropertyName("schema_version")] int SchemaVersion,
+    [property: JsonPropertyName("idempotency_key")] string IdempotencyKey,
+    [property: JsonPropertyName("client_run_id")] Guid ClientRunId,
+    [property: JsonPropertyName("asr_model")] string AsrModel,
+    [property: JsonPropertyName("asr_model_version")] string AsrModelVersion,
+    string? Language,
+    [property: JsonPropertyName("full_text")] string FullText,
+    [property: JsonPropertyName("diarization_model")] string? DiarizationModel,
+    PersonalHubLocalSpeakerResultDto[] Speakers,
+    PersonalHubLocalSpeakerTurnDto[] Turns,
+    PersonalHubLocalTranscriptSegmentDto[] Segments);
+
+public sealed record PersonalHubLocalSpeakerResultDto(
+    [property: JsonPropertyName("speaker_key")] string SpeakerKey,
+    [property: JsonPropertyName("profile_id")] Guid? ProfileId,
+    [property: JsonPropertyName("manual_override")] bool ManualOverride,
+    [property: JsonPropertyName("enrollment_confirmed")] bool EnrollmentConfirmed,
+    [property: JsonPropertyName("profile_name")] string? ProfileName,
+    float[]? Embedding,
+    [property: JsonPropertyName("embedding_model")] string? EmbeddingModel,
+    [property: JsonPropertyName("embedding_model_version")] string? EmbeddingModelVersion,
+    [property: JsonPropertyName("embedding_preprocessing")] string? EmbeddingPreprocessing,
+    [property: JsonPropertyName("first_seen_seconds")] double FirstSeenSeconds,
+    [property: JsonPropertyName("last_seen_seconds")] double LastSeenSeconds,
+    [property: JsonPropertyName("turn_count")] int TurnCount);
+
+public sealed record PersonalHubLocalSpeakerTurnDto(
+    [property: JsonPropertyName("speaker_key")] string SpeakerKey,
+    [property: JsonPropertyName("start_seconds")] double StartSeconds,
+    [property: JsonPropertyName("end_seconds")] double EndSeconds);
+
+public sealed record PersonalHubLocalTranscriptSegmentDto(
+    [property: JsonPropertyName("start_seconds")] double StartSeconds,
+    [property: JsonPropertyName("end_seconds")] double EndSeconds,
+    string Text,
+    [property: JsonPropertyName("speaker_key")] string? SpeakerKey,
+    [property: JsonPropertyName("speaker_overlap_ratio")] double? SpeakerOverlapRatio);
+
+public sealed record PersonalHubLocalProcessingResultResponse(
+    [property: JsonPropertyName("transcript_id")] Guid TranscriptId,
+    int? Version,
+    [property: JsonPropertyName("intelligence_job_id")] Guid? IntelligenceJobId,
+    bool Reused,
+    Dictionary<string, Guid?> Profiles);
 
 public sealed record PersonalHubConversationDto(
     Guid Id, string Title,
