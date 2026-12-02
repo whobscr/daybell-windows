@@ -6,7 +6,8 @@ using System.Text.Json;
 
 namespace DayBell.Windows.Runtime;
 
-public sealed record LiveSpeakerUpdate(string SpeakerId, string Label, double StartSeconds, double EndSeconds, double? Similarity, string? Error);\npublic sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates);
+public sealed record LiveSpeakerUpdate(string SpeakerId, string Label, double StartSeconds, double EndSeconds, double? Similarity, string? Error);
+public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates);
 
 /// <summary>Long-lived JSON-lines connection to the DayBell Python sidecar.</summary>
 public sealed class LocalAudioStreamingSession : IAsyncDisposable
@@ -81,7 +82,7 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         float[] samples, int sampleRateHz = WasapiLiveAudioCapture.OutputSampleRate,
         CancellationToken cancellationToken = default)
     {
-        if (samples.Length == 0) return new("", "", false);
+        if (samples.Length == 0) return new("", "", false, Array.Empty<LiveSpeakerUpdate>());
         var bytes = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
         var encoded = Convert.ToBase64String(bytes);
         var result = await SendRequestAsync("live.audio",
