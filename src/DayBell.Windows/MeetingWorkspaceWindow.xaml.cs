@@ -16,6 +16,8 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private readonly Action? _onBack;
     private readonly Func<Meeting, Task> _saveMeeting;
     private Guid? _activeTranscriptionJobId;
+    private Guid? _observedIntelligenceJobId;
+    private CancellationTokenSource? _intelligenceStreamCts;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private const int NotesPageSize = 10;
@@ -57,7 +59,15 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             await LoadAsync();
         };
         SizeChanged += (_, _) => UpdateTranscriptCardHeight();
-        Unloaded += (_, _) => { _client?.Dispose(); _client = null; };
+        Unloaded += (_, _) =>
+        {
+            _intelligenceStreamCts?.Cancel();
+            _intelligenceStreamCts?.Dispose();
+            _intelligenceStreamCts = null;
+            _observedIntelligenceJobId = null;
+            _client?.Dispose();
+            _client = null;
+        };
     }
 
     private async Task EnsureClientAsync()
@@ -263,6 +273,9 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             MediaStatusText.Text = "Загружаем транскрипции и AI-анализ…";
             var transcripts = await _client!.GetTranscriptsAsync(_meeting.Id);
             var analyses = await _client.GetMeetingIntelligenceAsync(_meeting.Id);
+            var intelligenceJobs = await _client.GetMeetingIntelligenceJobsAsync(_meeting.Id);
+            var activeIntelligenceJob = intelligenceJobs.FirstOrDefault(x =>
+                x.Status is "queued" or "running" or "waiting_for_window" or "waiting_for_capacity");
             var latestTranscript = transcripts.OrderByDescending(x => x.Version).FirstOrDefault();
             var latestAnalysis = analyses.OrderByDescending(x => x.Version).FirstOrDefault();
             var sourceTranscript = latestAnalysis is null
@@ -333,7 +346,22 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 AnalyzeButton.IsEnabled = latestTranscript is not null;
             }
             AiSummaryPanel.Visibility = ShowAiSummaryToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            MediaStatusText.Text = $"Транскрипций: {transcripts.Length} · версий AI-анализа: {analyses.Length}";
+            if (activeIntelligenceJob is not null)
+            {
+                var stage = activeIntelligenceJob.StageMessage ?? activeIntelligenceJob.Stage ?? activeIntelligenceJob.Status;
+                MediaStatusText.Text = $"AI-анализ на сервере: {stage} · {activeIntelligenceJob.Progress}%";
+                ObserveIntelligenceJob(activeIntelligenceJob.Id);
+            }
+            else
+            {
+                var latestJob = intelligenceJobs.FirstOrDefault();
+                MediaStatusText.Text = latestJob?.Status switch
+                {
+                    "failed" => $"Последний AI-анализ завершился с ошибкой: {latestJob.ErrorMessage ?? latestJob.ErrorCode ?? "неизвестная ошибка"}",
+                    "cancelled" => "Последний AI-анализ отменён.",
+                    _ => $"Транскрипций: {transcripts.Length} · версий AI-анализа: {analyses.Length}"
+                };
+            }
         }
         catch (Exception exception)
         {
@@ -343,6 +371,71 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     }
 
 
+
+    private void ObserveIntelligenceJob(Guid jobId)
+    {
+        if (_observedIntelligenceJobId == jobId) return;
+        _intelligenceStreamCts?.Cancel();
+        _intelligenceStreamCts?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        _intelligenceStreamCts = cancellation;
+        _observedIntelligenceJobId = jobId;
+        _ = ObserveIntelligenceJobAsync(jobId, cancellation.Token);
+    }
+
+    private async Task ObserveIntelligenceJobAsync(Guid jobId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _client!.StreamMediaJobAsync(jobId, 0, async (_, eventType, payload) =>
+            {
+                var status = payload.TryGetProperty("status", out var statusElement)
+                    ? statusElement.GetString() : eventType;
+                var progress = payload.TryGetProperty("progress", out var progressElement)
+                    && progressElement.TryGetInt32(out var value) ? value : 0;
+                var stage = payload.TryGetProperty("message", out var messageElement)
+                    ? messageElement.GetString()
+                    : payload.TryGetProperty("stage", out var stageElement) ? stageElement.GetString() : null;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    MediaStatusText.Text = $"AI-анализ на сервере: {stage ?? status ?? "обработка"} · {progress}%";
+                }).Task;
+            }, cancellationToken);
+
+            var finalJob = await _client.GetMediaJobAsync(jobId, cancellationToken);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                MediaStatusText.Text = finalJob.Status switch
+                {
+                    "completed" => "AI-анализ завершён. Обновляем материалы встречи…",
+                    "failed" => $"AI-анализ завершился с ошибкой: {finalJob.ErrorMessage ?? finalJob.ErrorCode ?? "неизвестная ошибка"}",
+                    "cancelled" => "AI-анализ отменён.",
+                    _ => $"AI-анализ на сервере: {finalJob.Status} · {finalJob.Progress}%"
+                };
+            }).Task;
+            if (finalJob.Status == "completed")
+                await Dispatcher.InvokeAsync(() => RefreshMediaAsync()).Task.Unwrap();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                MediaStatusText.Text = $"Не удалось получить обновления AI-анализа: {exception.Message}";
+            }).Task;
+        }
+        finally
+        {
+            if (_observedIntelligenceJobId == jobId)
+            {
+                _observedIntelligenceJobId = null;
+                _intelligenceStreamCts?.Dispose();
+                _intelligenceStreamCts = null;
+            }
+        }
+    }
 
     private void TranscriptSpeakerPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -593,23 +686,14 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             var queued = await _client.EnqueueMeetingIntelligenceAsync(transcript.Id, Guid.NewGuid());
             if (!queued.TryGetProperty("job_id", out var jobIdElement) || !Guid.TryParse(jobIdElement.GetString(), out var jobId))
                 throw new InvalidOperationException("Сервер не вернул идентификатор фоновой задачи.");
-            for (var attempt = 0; attempt < 240; attempt++)
-            {
-                var job = await _client.GetMediaJobAsync(jobId);
-                MediaStatusText.Text = $"AI-анализ на сервере: {job.Status} · {job.Progress}%";
-                if (job.Status == "completed")
-                {
-                    await RefreshMediaAsync();
-                    MediaStatusText.Text = "AI-анализ завершён.";
-                    return;
-                }
-                if (job.Status is "failed" or "cancelled")
-                    throw new InvalidOperationException(job.ErrorMessage ?? $"AI job завершилась со статусом {job.Status}.");
-                await Task.Delay(TimeSpan.FromSeconds(1.5));
-            }
-            MediaStatusText.Text = "Обработка продолжается на сервере. Можно вернуться позже и обновить материалы.";
+            // The server reuses an in-flight automatic analysis. A new job is created
+            // only when the user explicitly requests a rerun after the previous one.
+            ObserveIntelligenceJob(jobId);
         }
-        catch (Exception exception) { MediaStatusText.Text = $"Не удалось выполнить AI-анализ: {exception.Message}"; }
+        catch (Exception exception)
+        {
+            MediaStatusText.Text = $"Не удалось выполнить AI-анализ: {exception.Message}";
+        }
         finally { AnalyzeButton.IsEnabled = true; }
     }
 
