@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Xml.Linq;
 
 namespace DayBell.Windows.Runtime;
 
@@ -47,10 +48,18 @@ public sealed class LocalAudioRuntimeInstaller
         var suffix = Guid.NewGuid().ToString("N");
         var stagingDirectory = Path.Combine(parent, $"python311.installing-{suffix}");
         var backupDirectory = Path.Combine(parent, $"python311.backup-{suffix}");
-        var installerPath = Path.Combine(parent, $"python-installer-{suffix}.exe");
+        // Keep the installer, its unattend.xml and its log in an isolated directory.
+        // Python's installer reads unattend.xml from the executable's own directory.
+        // This avoids relying on command-line parsing for TargetDir (especially paths
+        // containing spaces) and also makes concurrent installs independent.
+        var installerWorkDirectory = Path.Combine(parent, $"python-installer-{suffix}");
+        var installerPath = Path.Combine(installerWorkDirectory, "python-3.11.9-amd64.exe");
+        var installerLogPath = Path.Combine(installerWorkDirectory, "installer.log");
+        var installSucceeded = false;
 
         try
         {
+            Directory.CreateDirectory(installerWorkDirectory);
             await using (var response = await _httpClient.GetStreamAsync(InstallerUrl, cancellationToken))
             await using (var output = new FileStream(installerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
@@ -71,29 +80,16 @@ public sealed class LocalAudioRuntimeInstaller
             await VerifyAuthenticodeAsync(installerPath, cancellationToken);
             Directory.CreateDirectory(stagingDirectory);
 
-            var installerLogPath = Path.Combine(parent, $"python-installer-{suffix}.log");
+            WriteUnattendedConfiguration(installerWorkDirectory, stagingDirectory);
             var startInfo = new ProcessStartInfo
             {
                 FileName = installerPath,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            // ArgumentList performs Windows command-line escaping. Building a single
-            // Arguments string with nested quotes can make the Python installer ignore
-            // TargetDir when the user's profile path contains spaces.
             startInfo.ArgumentList.Add("/quiet");
             startInfo.ArgumentList.Add("/log");
             startInfo.ArgumentList.Add(installerLogPath);
-            startInfo.ArgumentList.Add("InstallAllUsers=0");
-            startInfo.ArgumentList.Add($"TargetDir={stagingDirectory}");
-            startInfo.ArgumentList.Add("Include_pip=1");
-            startInfo.ArgumentList.Add("Include_launcher=0");
-            startInfo.ArgumentList.Add("Include_test=0");
-            startInfo.ArgumentList.Add("Include_doc=0");
-            startInfo.ArgumentList.Add("Include_tcltk=0");
-            startInfo.ArgumentList.Add("PrependPath=0");
-            startInfo.ArgumentList.Add("AppendPath=0");
-            startInfo.ArgumentList.Add("Shortcuts=0");
 
             using (var process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Не удалось запустить установщик Python."))
@@ -105,7 +101,8 @@ public sealed class LocalAudioRuntimeInstaller
                         ? await File.ReadAllTextAsync(installerLogPath, cancellationToken)
                         : "Лог установщика не создан.";
                     throw new InvalidOperationException(
-                        $"Установщик Python завершился с кодом {process.ExitCode}. Лог: {Tail(log, 4000)}");
+                        $"Установщик Python завершился с кодом {process.ExitCode}. " +
+                        $"Файл лога: {installerLogPath}. Лог: {Tail(log, 6000)}");
                 }
             }
 
@@ -117,7 +114,7 @@ public sealed class LocalAudioRuntimeInstaller
                     : "Лог установщика не создан.";
                 throw new InvalidDataException(
                     $"Установщик завершился без ошибки, но не создал python.exe в целевом каталоге. " +
-                    $"Путь: {stagingDirectory}. Лог: {Tail(log, 4000)}");
+                    $"Путь: {stagingDirectory}. Файл лога: {installerLogPath}. Лог: {Tail(log, 6000)}");
             }
 
             var version = await ReadPythonVersionAsync(stagedExecutable, cancellationToken);
@@ -137,9 +134,6 @@ public sealed class LocalAudioRuntimeInstaller
                     installed_at_utc = DateTimeOffset.UtcNow
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }),
                 cancellationToken);
-
-            if (File.Exists(installerLogPath))
-                File.Delete(installerLogPath);
 
             // Swap only after the staged runtime has passed both version and pip checks.
             // Keep the old folder until the new one is in place so a failed move is recoverable.
@@ -162,6 +156,7 @@ public sealed class LocalAudioRuntimeInstaller
             if (hadPreviousRuntime)
                 TryDeleteDirectory(backupDirectory);
 
+            installSucceeded = true;
             return new(PythonExecutablePath, version, AlreadyInstalled: false);
         }
         finally
@@ -169,6 +164,10 @@ public sealed class LocalAudioRuntimeInstaller
             if (File.Exists(installerPath))
                 File.Delete(installerPath);
             TryDeleteDirectory(stagingDirectory);
+
+            if (installSucceeded)
+                TryDeleteDirectory(installerWorkDirectory);
+            // On failure retain installer.log and unattend.xml for diagnosis.
         }
     }
 
@@ -193,6 +192,32 @@ public sealed class LocalAudioRuntimeInstaller
             // A broken or stale executable is treated as an invalid runtime and replaced.
             return false;
         }
+    }
+
+    private static void WriteUnattendedConfiguration(string installerDirectory, string targetDirectory)
+    {
+        static XElement Flag(string name, bool enabled) =>
+            new("Option", new XAttribute("Name", name), new XAttribute("Value", enabled ? "1" : "0"));
+
+        var options = new XElement("Options",
+            // Element text is intentionally used for paths: Python's installer
+            // preserves it as a string and does not split paths containing spaces.
+            new XElement("Option", new XAttribute("Name", "TargetDir"), targetDirectory),
+            Flag("InstallAllUsers", false),
+            Flag("Include_exe", true),
+            Flag("Include_lib", true),
+            Flag("Include_dev", true),
+            Flag("Include_pip", true),
+            Flag("Include_launcher", false),
+            Flag("Include_test", false),
+            Flag("Include_doc", false),
+            Flag("Include_tcltk", false),
+            Flag("PrependPath", false),
+            Flag("AppendPath", false),
+            Flag("Shortcuts", false));
+
+        var document = new XDocument(new XDeclaration("1.0", "utf-8", null), options);
+        document.Save(Path.Combine(installerDirectory, "unattend.xml"));
     }
 
     private static string Tail(string value, int maxLength) =>
