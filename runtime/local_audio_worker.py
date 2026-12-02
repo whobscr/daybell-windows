@@ -69,7 +69,7 @@ def safe_extract(archive, destination):
         resolved = (root / Path(*name.parts)).resolve()
         if resolved != root and root not in resolved.parents:
             raise ValueError("Archive entry escapes extraction directory")
-    archive.extractall(destination, filter="data")
+    archive.extractall(destination)
 
 def install_model(model_id):
     if model_id != MODEL_ID:
