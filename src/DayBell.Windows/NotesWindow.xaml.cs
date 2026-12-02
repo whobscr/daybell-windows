@@ -8,14 +8,18 @@ namespace DayBell.Windows;
 
 public partial class NotesWindow : System.Windows.Controls.UserControl
 {
+    private const int PageSize = 12;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private readonly ObservableCollection<NoteItem> _notes = [];
+    private readonly List<NoteItem> _allNotes = [];
     private PersonalHubClient? _client;
     private PersonalHubNoteDto? _selected;
     private bool _loading;
+    private bool _updatingList;
     private bool _initialized;
     private bool _isNew;
+    private int _currentPage = 1;
     private Guid _mutationId = Guid.NewGuid();
 
     public NotesWindow()
@@ -28,7 +32,6 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
             _initialized = true;
             await LoadAsync();
         };
-        
     }
 
     private async Task EnsureClientAsync()
@@ -47,19 +50,65 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
             StatusText.Text = "Загружаем заметки…";
             await EnsureClientAsync();
             var notes = await _client!.GetNotesAsync();
-            _notes.Clear();
-            foreach (var note in notes.Where(x => x.DeletedAt is null))
-                _notes.Add(new NoteItem(note));
-            StatusText.Text = $"Заметок: {_notes.Count}";
+            _allNotes.Clear();
+            _allNotes.AddRange(notes.Where(x => x.DeletedAt is null).Select(x => new NoteItem(x)));
+            _currentPage = 1;
+            RefreshNotesList();
+            StatusText.Text = $"Заметок: {_allNotes.Count}";
             ClearEditor();
         }
         catch (Exception exception) { StatusText.Text = exception.Message; }
         finally { _loading = false; }
     }
 
+    private void RefreshNotesList()
+    {
+        var query = SearchBox.Text.Trim();
+        var filtered = string.IsNullOrEmpty(query)
+            ? _allNotes
+            : _allNotes.Where(x =>
+                x.DisplayTitle.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                x.Note.ContentMarkdown.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
+
+        var pageCount = Math.Max(1, (int)Math.Ceiling(filtered.Count / (double)PageSize));
+        _currentPage = Math.Clamp(_currentPage, 1, pageCount);
+        _updatingList = true;
+        _notes.Clear();
+        foreach (var note in filtered.Skip((_currentPage - 1) * PageSize).Take(PageSize))
+            _notes.Add(note);
+        NotesList.SelectedItem = null;
+        _updatingList = false;
+
+        NotesCountText.Text = string.IsNullOrEmpty(query)
+            ? $"Всего заметок: {_allNotes.Count}"
+            : $"Найдено: {filtered.Count} из {_allNotes.Count}";
+        PageText.Text = $"{_currentPage} / {pageCount}";
+        PreviousPageButton.IsEnabled = _currentPage > 1;
+        NextPageButton.IsEnabled = _currentPage < pageCount;
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _currentPage = 1;
+        RefreshNotesList();
+    }
+
+    private void PreviousPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPage <= 1) return;
+        _currentPage--;
+        RefreshNotesList();
+    }
+
+    private void NextPage_Click(object sender, RoutedEventArgs e)
+    {
+        _currentPage++;
+        RefreshNotesList();
+    }
+
     private void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading) return;
+        if (_loading || _updatingList) return;
         if (NotesList.SelectedItem is not NoteItem item) { ClearEditor(); return; }
         _selected = item.Note;
         _isNew = false;
@@ -73,23 +122,29 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
 
     private void ClearEditor()
     {
-        _selected = null; _isNew = false;
+        _selected = null;
+        _isNew = false;
         EditorHeading.Text = "Выберите заметку или создайте новую";
-        NoteTitleBox.Clear(); NoteContentBox.Clear();
+        NoteTitleBox.Clear();
+        NoteContentBox.Clear();
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = false;
         SaveButton.IsEnabled = DeleteButton.IsEnabled = false;
     }
 
     private void NewNote_Click(object sender, RoutedEventArgs e)
     {
-        _loading = true;
+        _updatingList = true;
         NotesList.SelectedItem = null;
-        _loading = false;
-        _selected = null; _isNew = true; _mutationId = Guid.NewGuid();
+        _updatingList = false;
+        _selected = null;
+        _isNew = true;
+        _mutationId = Guid.NewGuid();
         EditorHeading.Text = "Новая заметка · Markdown";
-        NoteTitleBox.Clear(); NoteContentBox.Clear();
+        NoteTitleBox.Clear();
+        NoteContentBox.Clear();
         NoteTitleBox.IsEnabled = NoteContentBox.IsEnabled = true;
-        SaveButton.IsEnabled = true; DeleteButton.IsEnabled = false;
+        SaveButton.IsEnabled = true;
+        DeleteButton.IsEnabled = false;
         NoteTitleBox.Focus();
         StatusText.Text = "Заметка не привязана к встрече.";
     }
@@ -103,7 +158,8 @@ public partial class NotesWindow : System.Windows.Controls.UserControl
     private async void SaveNote_Click(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        _loading = true; SaveButton.IsEnabled = false;
+        _loading = true;
+        SaveButton.IsEnabled = false;
         try
         {
             await EnsureClientAsync();
