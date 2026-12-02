@@ -22,7 +22,7 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         _stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
             bufferSize: 64 * 1024, FileOptions.SequentialScan);
-        WriteHeader(0);
+        WriteInitialHeader();
         _stream.Flush(flushToDisk: true);
     }
 
@@ -47,7 +47,7 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
             _stream.Write(bytes);
             _stream.Flush(flushToDisk: true);
             _dataBytes += (uint)bytes.Length;
-            WriteHeader(_dataBytes);
+            WriteLengthFields(_stream, _dataBytes);
             _stream.Flush(flushToDisk: true);
         }
     }
@@ -82,13 +82,10 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         return payloadLength;
     }
 
-    private void WriteHeader(uint dataBytes) => WriteHeader(_stream, dataBytes);
-
-    private static void WriteHeader(Stream stream, uint dataBytes)
+    private void WriteInitialHeader()
     {
         Span<byte> header = stackalloc byte[HeaderSize];
         "RIFF"u8.CopyTo(header);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], checked(dataBytes + 36));
         "WAVE"u8.CopyTo(header[8..12]);
         "fmt "u8.CopyTo(header[12..16]);
         BinaryPrimitives.WriteUInt32LittleEndian(header[16..20], 16);
@@ -99,9 +96,20 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(header[32..34], 2);
         BinaryPrimitives.WriteUInt16LittleEndian(header[34..36], 16);
         "data"u8.CopyTo(header[36..40]);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[40..44], dataBytes);
-        stream.Position = 0;
-        stream.Write(header);
+        _stream.Position = 0;
+        _stream.Write(header);
+        WriteLengthFields(_stream, 0);
+    }
+
+    private static void WriteLengthFields(Stream stream, uint dataBytes)
+    {
+        Span<byte> size = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(size, checked(dataBytes + 36));
+        stream.Position = 4;
+        stream.Write(size);
+        BinaryPrimitives.WriteUInt32LittleEndian(size, dataBytes);
+        stream.Position = 40;
+        stream.Write(size);
         stream.Position = HeaderSize + dataBytes;
     }
 
