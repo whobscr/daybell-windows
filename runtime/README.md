@@ -33,9 +33,7 @@ expanded archive sizes, rejects traversal paths, links and device entries, verif
 required model files, and stages installation below the DayBell model directory.
 DayBell never points model cleanup at a shared Hugging Face cache.
 
-The worker currently uses the Python standard library only. The private interpreter
-bootstrap, ML inference packages, model execution, recording routing, and live capture
-are not implemented yet. Until those steps are complete, all recordings continue
+The worker currently uses the Python standard library only. The signed, pip-capable private CPython bootstrap is implemented. ML inference packages, model execution, recording routing, and live capture are not implemented yet. Until those steps are complete, all recordings continue
 through the existing PersonalHub server processing route.
 
 ## Tests
@@ -45,3 +43,7 @@ Run the worker unit tests with:
 ```powershell
 python -m unittest discover -s runtime/tests -v
 ```
+
+## Private Python bootstrap
+
+DayBell installs the official Python 3.11.9 x64 per-user installer into its private `runtime/python311` directory. Before execution, the installer verifies the Authenticode signature and requires a valid signature from the Python Software Foundation. Installation enables pip but does not modify PATH or install the global Python launcher. ML packages will be installed into a separate virtual environment in a subsequent step.
