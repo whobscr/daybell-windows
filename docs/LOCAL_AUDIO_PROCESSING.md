@@ -131,7 +131,7 @@ The Windows settings page has a separate **Models and performance** tab. It pers
 - diarization: pyannote Community-1;
 - speaker embeddings: SpeechBrain ECAPA-TDNN.
 
-Each stage has an independent device preference (`auto`, `cpu`, or `cuda`, where supported). Machine-level values include CPU thread count, a target VRAM percentage, Whisper batch size and compute type, maximum concurrently loaded heavy models, and CPU fallback preference. Values are stored in `%LOCALAPPDATA%\\DayBell\\local-audio.settings.json`; changing them does not download model weights.
+Each stage has an independent device preference (`auto`, `cpu`, or `cuda`, where supported). Machine-level values include CPU thread count, a target VRAM percentage, Whisper batch size and compute type, maximum concurrently loaded heavy models, and CPU fallback preference. Values are stored in `%LOCALAPPDATA%\DayBell\local-audio.settings.json`; changing them does not download model weights.
 
 **Current limitation:** this is the persisted configuration surface, not a claim that every stage is already configurable at runtime. The currently registered sidecar model is T-one and it reports CPU execution. Final ASR, diarization and embedding selections, CUDA routing, VRAM budgeting, batching and concurrency become effective only when their stage adapters consume these settings. Keep the default server-side PersonalHub processing path unchanged until that pipeline is connected and validated.
 
