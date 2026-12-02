@@ -160,3 +160,12 @@ Implemented in the Windows client: persisted opt-in preference (disabled by defa
 7. Add fallback, recovery, resource arbitration, packaging, diagnostics and end-to-end acceptance tests.
 
 Do not mark any capability implemented until its code, tests, Windows packaging and real-device behavior have been verified.
+
+
+## GPU resource arbitration
+
+The sidecar exposes a GPU resource manager that queries live PyTorch CUDA availability and `mem_get_info` rather than trusting the GPU's nominal VRAM. It applies a 512 MiB safety reserve and caps DayBell's planned allocation at 75% of total VRAM. Initial model-role estimates are 2048 MiB for final Whisper, 1536 MiB for diarization, 768 MiB for speaker embeddings and 512 MiB for streaming ASR; these are conservative planning defaults, not measured model footprints, and can be overridden by the caller.
+
+CUDA leases are serialized across DayBell worker processes with a DayBell-owned lock file and within a process with a thread lock. The manager rechecks free VRAM after obtaining the lease, falls back to CPU when the budget is insufficient (unless fallback is explicitly disallowed), and calls `torch.cuda.empty_cache()` after a CUDA lease. CPU leases do not reserve the GPU lock. The Windows settings page exposes a diagnostic showing GPU availability, free/total VRAM and a sample diarization execution plan.
+
+This manager is the resource-arbitration primitive for the upcoming inference pipeline; no Whisper/pyannote/ECAPA inference is wired to it yet. Actual model load/unload boundaries, measured peak memory, GPU contention with other applications, and GTX 1650 end-to-end performance remain to be validated on the target machine.
