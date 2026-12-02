@@ -154,23 +154,24 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
             {
                 Drain(_microphoneChunks, _microphoneBuffer);
                 Drain(_systemChunks, _systemBuffer);
-                var hasMicrophone = _microphoneBuffer.Count >= FrameSamples;
-                var hasSystem = _systemBuffer.Count >= FrameSamples;
-                if (hasMicrophone || hasSystem)
+                var microphoneCount = Math.Min(FrameSamples, _microphoneBuffer.Count);
+                var systemCount = Math.Min(FrameSamples, _systemBuffer.Count);
+                var frame = new float[FrameSamples];
+                for (var i = 0; i < FrameSamples; i++)
                 {
-                    var frame = new float[FrameSamples];
-                    for (var i = 0; i < FrameSamples; i++)
-                    {
-                        var mic = hasMicrophone ? _microphoneBuffer[i] : 0f;
-                        var system = hasSystem ? _systemBuffer[i] : 0f;
-                        var activeSources = (hasMicrophone ? 1 : 0) + (hasSystem ? 1 : 0);
-                        frame[i] = Math.Clamp((mic + system) / activeSources, -1f, 1f);
-                    }
-                    if (hasMicrophone) _microphoneBuffer.RemoveRange(0, FrameSamples);
-                    if (hasSystem) _systemBuffer.RemoveRange(0, FrameSamples);
-                    await _frames.Writer.WriteAsync(frame, cancellationToken);
+                    var micAvailable = i < microphoneCount;
+                    var systemAvailable = i < systemCount;
+                    var activeSources = (micAvailable ? 1 : 0) + (systemAvailable ? 1 : 0);
+                    var sum = (micAvailable ? _microphoneBuffer[i] : 0f) +
+                              (systemAvailable ? _systemBuffer[i] : 0f);
+                    frame[i] = activeSources == 0 ? 0f : Math.Clamp(sum / activeSources, -1f, 1f);
                 }
-                await Task.Delay(20, cancellationToken);
+                if (microphoneCount > 0) _microphoneBuffer.RemoveRange(0, microphoneCount);
+                if (systemCount > 0) _systemBuffer.RemoveRange(0, systemCount);
+                // Keep feeding silence when loopback has no playback packets so the
+                // streaming recognizer can detect utterance endpoints after pauses.
+                await _frames.Writer.WriteAsync(frame, cancellationToken);
+                await Task.Delay(100, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
