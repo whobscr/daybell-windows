@@ -40,7 +40,7 @@ def inspect_audio_streams(source_path: str) -> dict:
                 "start_seconds": start,
                 "language": (stream.metadata or {}).get("language"),
                 "title": (stream.metadata or {}).get("title"),
-                "default": bool((stream.disposition or {}).get("default", False)),
+                "default": bool(int(stream.disposition or 0) & 1),
             })
     if not streams:
         raise ValueError("Recording contains no audio streams")
