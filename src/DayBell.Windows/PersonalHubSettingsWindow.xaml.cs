@@ -2,6 +2,10 @@ using System.IO;
 using System.Media;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
 using DayBell.Core.Persistence;
 using DayBell.Windows.Sync;
 using DayBell.Windows.Runtime;
@@ -39,6 +43,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         _importCalendarEvents = importCalendarEvents;
         InitializeComponent();
         AppearanceModeBox.SelectedIndex = ThemeManager.LoadMode() == "Dark" ? 1 : 0;
+        SetAccentColor(ThemeManager.LoadAccent(), true);
         StartupEnabledCheckBox.IsChecked = WindowsStartupRegistration.IsEnabled();
         StartupStatusText.Text = StartupEnabledCheckBox.IsChecked == true ? "Автозапуск включён." : "Автозапуск выключен.";
         LoadAlarmSounds();
@@ -236,6 +241,68 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             StopAlarmPreview();
             AlarmSoundStatusText.Text = $"Не удалось воспроизвести звук: {exception.Message}";
         }
+    }
+
+
+    private bool _updatingAccentColor, _selectingAccentSpectrum;
+    private double _accentSaturation=.62, _accentBrightness=.88;
+    private void AccentColorButton_Click(object sender,RoutedEventArgs e)
+    {
+        if(!AccentColorPopup.IsOpen){SetAccentColor(ThemeManager.LoadAccent(),true);AccentColorPopup.IsOpen=true;}
+        else AccentColorPopup.IsOpen=false;
+    }
+    private void AccentHueSlider_MouseUp(object sender,MouseButtonEventArgs e)=>PersistAccentColor();
+    private void AccentHueSlider_KeyUp(object sender,KeyEventArgs e)=>PersistAccentColor();
+    private void AccentHueSlider_ValueChanged(object sender,RoutedPropertyChangedEventArgs<double> e)
+    {
+        if(_updatingAccentColor||!IsLoaded)return;
+        AccentHueSurface.Background=new SolidColorBrush(HsvToColor(AccentHueSlider.Value,1,1)); UpdateAccentFromSpectrum();
+    }
+    private void AccentSpectrum_MouseDown(object sender,MouseButtonEventArgs e){_selectingAccentSpectrum=true;AccentSaturationValueBorder.CaptureMouse();UpdateAccentSpectrumSelection(e);}
+    private void AccentSpectrum_MouseMove(object sender,MouseEventArgs e){if(_selectingAccentSpectrum&&e.LeftButton==MouseButtonState.Pressed)UpdateAccentSpectrumSelection(e);}
+    private void AccentSpectrum_MouseUp(object sender,MouseButtonEventArgs e){UpdateAccentSpectrumSelection(e);_selectingAccentSpectrum=false;AccentSaturationValueBorder.ReleaseMouseCapture();PersistAccentColor();}
+    private void UpdateAccentSpectrumSelection(MouseEventArgs e)
+    {
+        var p=e.GetPosition(AccentSaturationValueBorder);
+        _accentSaturation=Math.Clamp(p.X/Math.Max(1,AccentSaturationValueBorder.ActualWidth),0,1);
+        _accentBrightness=1-Math.Clamp(p.Y/Math.Max(1,AccentSaturationValueBorder.ActualHeight),0,1);
+        AccentColorSelector.Margin=new Thickness(_accentSaturation*AccentSaturationValueBorder.ActualWidth-6,(1-_accentBrightness)*AccentSaturationValueBorder.ActualHeight-6,0,0);
+        UpdateAccentFromSpectrum();
+    }
+    private void AccentPreset_Click(object sender,RoutedEventArgs e){if((sender as FrameworkElement)?.Tag is string hex)SetAccentColor(hex,true);}
+    private void AccentHexBox_TextChanged(object sender,TextChangedEventArgs e){if(!_updatingAccentColor&&IsLoaded&&TryParseAccent(AccentHexBox.Text,out var color))SetAccentColor(color,true,false);}
+    private void AccentHexBox_LostFocus(object sender,RoutedEventArgs e){if(TryParseAccent(AccentHexBox.Text,out var color))SetAccentColor(color,true);}
+    private void SetAccentColor(string hex,bool updateHue){if(TryParseAccent(hex,out var color))SetAccentColor(color,updateHue);}
+    private void SetAccentColor(Color color,bool updateHue,bool updateHex=true,bool persist=true)
+    {
+        var(h,s,v)=ColorToHsv(color);_accentSaturation=s;_accentBrightness=v;_updatingAccentColor=true;
+        if(updateHue)AccentHueSlider.Value=h;
+        if(updateHex)AccentHexBox.Text=$"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        var brush=new SolidColorBrush(color);AccentColorSwatch.Fill=brush;AccentColorPreview.Background=brush;
+        AccentColorHexLabel.Text=$"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        AccentHueSurface.Background=new SolidColorBrush(HsvToColor(AccentHueSlider.Value,1,1));
+        AccentColorSelector.Margin=new Thickness(_accentSaturation*Math.Max(1,AccentSaturationValueBorder.ActualWidth)-6,(1-_accentBrightness)*Math.Max(1,AccentSaturationValueBorder.ActualHeight)-6,0,0);
+        _updatingAccentColor=false;
+        if(IsLoaded){var mode=ThemeManager.LoadMode();var hex=$"#{color.R:X2}{color.G:X2}{color.B:X2}";ThemeManager.Apply(mode,hex);if(persist)ThemeManager.SaveSettings(mode,hex);}
+    }
+    private void UpdateAccentFromSpectrum()=>SetAccentColor(HsvToColor(AccentHueSlider.Value,_accentSaturation,_accentBrightness),false,persist:false);
+    private void PersistAccentColor(){if(!TryParseAccent(AccentHexBox.Text,out var color))return;ThemeManager.SaveSettings(ThemeManager.LoadMode(),$"#{color.R:X2}{color.G:X2}{color.B:X2}");}
+    private static Color HsvToColor(double h,double s,double v)
+    {
+        var c=v*s;var x=c*(1-Math.Abs((h/60d%2)-1));var m=v-c;
+        (double r,double g,double b)=h switch{<60=>(c,x,0d),<120=>(x,c,0d),<180=>(0d,c,x),<240=>(0d,x,c),<300=>(x,0d,c),_=>(c,0d,x)};
+        return Color.FromRgb((byte)Math.Round((r+m)*255),(byte)Math.Round((g+m)*255),(byte)Math.Round((b+m)*255));
+    }
+    private static (double Hue,double Saturation,double Value) ColorToHsv(Color c)
+    {
+        var r=c.R/255d;var g=c.G/255d;var b=c.B/255d;var max=Math.Max(r,Math.Max(g,b));var min=Math.Min(r,Math.Min(g,b));var d=max-min;
+        var h=d==0?0:max==r?60*(((g-b)/d)%6):max==g?60*(((b-r)/d)+2):60*(((r-g)/d)+4);if(h<0)h+=360;
+        return(h,max==0?0:d/max,max);
+    }
+    private static bool TryParseAccent(string? value,out Color color)
+    {
+        color=default;if(string.IsNullOrWhiteSpace(value))return false;
+        try{var parsed=ColorConverter.ConvertFromString(value.Trim());if(parsed is not Color result||result.A!=255)return false;color=result;return true;}catch{return false;}
     }
 
     private void StopAlarmPreview()
@@ -536,10 +603,10 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
     private void AppearanceMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded || AppearanceModeBox.SelectedItem is not ComboBoxItem { Tag: string mode })
-            return;
-        ThemeManager.SaveMode(mode);
-        ThemeManager.Apply(mode);
+        if (!IsLoaded || AppearanceModeBox.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
+        var accent=ThemeManager.LoadAccent();
+        ThemeManager.SaveSettings(mode,accent);
+        ThemeManager.Apply(mode,accent);
     }
 
     private void OpenDiagnosticLogs_Click(object sender, RoutedEventArgs e)

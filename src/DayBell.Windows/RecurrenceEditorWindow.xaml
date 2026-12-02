@@ -66,7 +66,7 @@
         </Grid>
         <TextBlock Text="Описание" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource DayBellMuted}" />
         <TextBox x:Name="DescriptionInput" Margin="0,5,0,14" Height="58" AcceptsReturn="True" TextWrapping="Wrap"  Tag="Описание встречи"/>
-        <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DayBellError}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
         <WrapPanel HorizontalAlignment="Right">
           <Button Content="Отмена" Margin="0,0,8,0" Click="Cancel_Click" />
           <Button Style="{StaticResource DayBellPrimaryButton}" Content="Сохранить" Click="Save_Click" />

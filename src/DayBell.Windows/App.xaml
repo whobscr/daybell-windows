@@ -10,6 +10,11 @@
       <Color x:Key="DayBellAccentColor">#465DCE</Color>
       <SolidColorBrush x:Key="DayBellAccent" Color="{StaticResource DayBellAccentColor}" />
       <SolidColorBrush x:Key="DayBellAccentSoft" Color="#E7EAFE" />
+    <SolidColorBrush x:Key="DayBellAccentHover" Color="#394FB9" />
+    <SolidColorBrush x:Key="DayBellAccentSelected" Color="#EEEFFE" />
+    <SolidColorBrush x:Key="DayBellOnAccent" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DayBellHeroText" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DayBellError" Color="#B3261E" />
       <SolidColorBrush x:Key="DayBellBubbleText" Color="#20212A" />
       <SolidColorBrush x:Key="DayBellSurface" Color="#F6F5FA" />
       <SolidColorBrush x:Key="DayBellCard" Color="#FFFFFF" />
@@ -109,7 +114,7 @@
       </Style>
       <Style x:Key="DayBellPrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource DayBellAccent}" />
-        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellOnAccent}" />
         <Setter Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
         <Setter Property="Template">
           <Setter.Value>
@@ -235,7 +240,7 @@
             <DockPanel LastChildFill="True" VerticalAlignment="Center">
               <Grid Width="18" Height="18" Margin="1,0,7,0" DockPanel.Dock="Left">
                 <Border x:Name="BoxChrome" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1.5" CornerRadius="4" />
-                <Path x:Name="CheckMark" Data="M 3,9 L 7,13 L 15,4" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                <Path x:Name="CheckMark" Data="M 3,9 L 7,13 L 15,4" Stroke="{DynamicResource DayBellOnAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
               </Grid>
               <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
             </DockPanel>
@@ -422,7 +427,7 @@
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
                   <Setter TargetName="DayChrome" Property="Background" Value="{DynamicResource DayBellAccent}" />
-                  <Setter Property="Foreground" Value="#FFFFFF" />
+                  <Setter Property="Foreground" Value="{DynamicResource DayBellOnAccent}" />
                 </Trigger>
                 <Trigger Property="IsInactive" Value="True">
                   <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />

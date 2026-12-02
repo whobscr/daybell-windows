@@ -13,7 +13,7 @@
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="#777987" />
+      <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
       <Setter Property="FontWeight" Value="Normal" />
       <Setter Property="Template">
         <Setter.Value>
@@ -50,11 +50,11 @@
         <StackPanel DockPanel.Dock="Top">
           <StackPanel Orientation="Horizontal" Margin="4,0,0,28">
             <Border Width="36" Height="36" CornerRadius="12" Background="{DynamicResource DayBellAccent}">
-              <materialDesign:PackIcon Kind="Alarm" Width="21" Height="21" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <materialDesign:PackIcon Kind="Alarm" Width="21" Height="21" Foreground="{DynamicResource DayBellOnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <TextBlock Text="DayBell" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center" Margin="10,0,0,0" />
           </StackPanel>
-          <TextBlock Text="РАБОЧЕЕ ПРОСТРАНСТВО" FontSize="9" FontWeight="SemiBold" Foreground="#A1A2AD" Margin="8,0,0,8" />
+          <TextBlock Text="РАБОЧЕЕ ПРОСТРАНСТВО" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}" Margin="8,0,0,8" />
           <Button x:Name="AlarmsNavButton" Style="{StaticResource NavButton}" Background="{DynamicResource DayBellNavSelected}" Foreground="{DynamicResource DayBellAccent}" Click="ShowAlarms_Click">
             <StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="Alarm" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Расписание" FontWeight="SemiBold" /></StackPanel>
           </Button>
@@ -67,7 +67,7 @@
           <Border Background="{DynamicResource DayBellStatusSurface}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="13" Padding="11" Margin="0,0,0,12">
             <StackPanel>
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse x:Name="RealtimeStatusDot" Width="8" Height="8" Fill="#A1A2AD" Margin="0,0,8,0" />
+                <Ellipse x:Name="RealtimeStatusDot" Width="8" Height="8" Fill="{DynamicResource DayBellMuted}" Margin="0,0,8,0" />
                 <TextBlock x:Name="RealtimeStatusText" Text="WebSocket не подключён" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
               </StackPanel>
               <TextBlock x:Name="RealtimeStatusDescription" Text="Изменения с телефона пока не поступают." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="16,6,0,0" />
@@ -75,7 +75,7 @@
           </Border>
           <Button x:Name="ConflictsNavButton" Style="{StaticResource NavButton}" Click="ConflictResolution_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="AlertCircleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Конфликты синхронизации" TextWrapping="Wrap" /></StackPanel></Button>
           <Button x:Name="SettingsNavButton" Style="{StaticResource NavButton}" Click="PersonalHubSettings_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="CogOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Настройки" /></StackPanel></Button>
-          <TextBlock Text="DAYBELL FOR WINDOWS" FontSize="9" Foreground="#B0B1BA" Margin="8,16,0,0" />
+          <TextBlock Text="DAYBELL FOR WINDOWS" FontSize="9" Foreground="{DynamicResource DayBellMuted}" Margin="8,16,0,0" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -90,13 +90,13 @@
           <Grid Margin="28,20,26,20">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="{Binding Greeting}" Foreground="#DDE2FF" FontSize="13" />
-              <TextBlock Text="Ваш следующий сигнал" Foreground="White" FontSize="14" Margin="0,12,0,0" />
-              <TextBlock Text="{Binding NextAlarmTime}" Foreground="White" FontSize="42" FontWeight="Light" Margin="-2,-4,0,-1" />
-              <TextBlock Text="{Binding NextAlarmDescription}" Foreground="#E1E5FF" FontSize="12" />
+              <TextBlock Text="{Binding Greeting}" Foreground="{DynamicResource DayBellHeroText}" FontSize="13" />
+              <TextBlock Text="Ваш следующий сигнал" Foreground="{DynamicResource DayBellHeroText}" FontSize="14" Margin="0,12,0,0" />
+              <TextBlock Text="{Binding NextAlarmTime}" Foreground="{DynamicResource DayBellHeroText}" FontSize="42" FontWeight="Light" Margin="-2,-4,0,-1" />
+              <TextBlock Text="{Binding NextAlarmDescription}" Foreground="{DynamicResource DayBellHeroText}" FontSize="12" />
             </StackPanel>
             <Border Grid.Column="1" Width="82" Height="82" CornerRadius="41" Background="{DynamicResource DayBellCard}" Opacity="0.14" VerticalAlignment="Center" Margin="0,0,24,0" />
-            <materialDesign:PackIcon Grid.Column="1" Kind="AlarmCheck" Width="42" Height="42" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,24,0" />
+            <materialDesign:PackIcon Grid.Column="1" Kind="AlarmCheck" Width="42" Height="42" Foreground="{DynamicResource DayBellHeroText}" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,24,0" />
           </Grid>
         </Grid>
         <StackPanel Margin="28,24,28,30">
