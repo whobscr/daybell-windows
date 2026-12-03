@@ -57,12 +57,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         MeetingDetails.Text = $"{meeting.MeetingAt.ToLocalTime():dddd, d MMMM yyyy · HH:mm}" +
             (meetingTypeName is null ? "" : $" · {meetingTypeName}");
         MeetingDescription.Text = meeting.Description;
-        Loaded += async (_, _) =>
-        {
-            UpdateTranscriptCardHeight();
-            await LoadAsync();
-        };
-        SizeChanged += (_, _) => UpdateTranscriptCardHeight();
+        Loaded += async (_, _) => await LoadAsync();
         Unloaded += (_, _) =>
         {
             _intelligenceStreamCts?.Cancel();
@@ -372,7 +367,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             ? Array.Empty<PersonalHubTranscriptSegmentDto>()
             : await _client!.GetTranscriptSegmentsAsync(transcript.Id);
         TranscriptTextBlock.Text = TranscriptTextFormatter.Format(transcript?.FullText ?? "", segments);
-        TranscriptTextScrollViewer.ScrollToTop();
     }
 
     private void AnalysisVersionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -505,12 +499,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             && _speakerProfiles.Length > 0; }
     }
 
-    private void UpdateTranscriptCardHeight()
-    {
-        if (TranscriptCard is null || ActualHeight <= 0) return;
-        TranscriptCard.Height = Math.Max(240, ActualHeight * 0.75);
-    }
-
     private static string BuildAnalysisText(PersonalHubIntelligenceDto analysis)
     {
         var output = new StringBuilder();
@@ -622,7 +610,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         try
         {
             UploadRecordingButton.IsEnabled = false;
-            UploadTranscriptButton.IsEnabled = false;
             await EnsureClientAsync();
 
             if (IsTranscriptFile(dialog.FileName))
@@ -676,36 +663,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 try { File.Delete(temporaryAudioPath); } catch { }
             }
             UploadRecordingButton.IsEnabled = true;
-            UploadTranscriptButton.IsEnabled = true;
-        }
-    }
-
-    private async void UploadTranscript_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog
-        {
-            Title = "Выберите готовую транскрипцию встречи",
-            Filter = "Текстовые транскрипты|*.txt;*.md;*.srt;*.vtt|Все файлы|*.*",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-
-        UploadRecordingButton.IsEnabled = false;
-        UploadTranscriptButton.IsEnabled = false;
-        try
-        {
-            await EnsureClientAsync();
-            await ImportTranscriptFileAsync(dialog.FileName);
-        }
-        catch (Exception exception)
-        {
-            MediaStatusText.Text = $"Не удалось загрузить транскрипцию: {exception.Message}";
-        }
-        finally
-        {
-            UploadRecordingButton.IsEnabled = true;
-            UploadTranscriptButton.IsEnabled = true;
         }
     }
 
