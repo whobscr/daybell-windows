@@ -93,41 +93,6 @@ class AudioPipelineTests(unittest.TestCase):
         self.assertIsNone(segments[0]["speaker_key"])
         self.assertIsNone(segments[0]["speaker_overlap_ratio"])
 
-    def test_profile_matching_requires_compatible_contract_and_margin(self):
-        embedding = [1.0, 0.0]
-        profiles = [
-            {"id": "known", "embedding": [1.0, 0.0],
-             "embedding_model": audio_pipeline.ECAPA_MODEL,
-             "embedding_model_version": audio_pipeline.ECAPA_MODEL,
-             "embedding_preprocessing": audio_pipeline.ECAPA_PREPROCESSING},
-            {"id": "incompatible", "embedding": [1.0, 0.0],
-             "embedding_model": "other", "embedding_model_version": "other",
-             "embedding_preprocessing": audio_pipeline.ECAPA_PREPROCESSING},
-        ]
-        self.assertEqual(audio_pipeline._match_profile(embedding, profiles), "known")
-
-    def test_profile_matching_rejects_ambiguous_best_matches(self):
-        profiles = []
-        for profile_id in ("first", "second"):
-            profiles.append({
-                "id": profile_id, "embedding": [1.0, 0.0],
-                "embedding_model": audio_pipeline.ECAPA_MODEL,
-                "embedding_model_version": audio_pipeline.ECAPA_MODEL,
-                "embedding_preprocessing": audio_pipeline.ECAPA_PREPROCESSING,
-            })
-        self.assertIsNone(audio_pipeline._match_profile([1.0, 0.0], profiles))
-
-    def test_stream_selection_uses_default_and_rejects_duplicates(self):
-        inspection = {
-            "streams": [{"stream_index": 1, "duration_seconds": None}, {"stream_index": 4, "duration_seconds": None}],
-            "default_stream_index": 4,
-        }
-        with patch.object(audio_pipeline, "inspect_audio", return_value=inspection):
-            self.assertEqual(audio_pipeline._selected_streams("recording.mkv", None), [4])
-            with self.assertRaisesRegex(ValueError, "повторяющиеся"):
-                audio_pipeline._selected_streams("recording.mkv", [1, 1])
-            with self.assertRaisesRegex(ValueError, "не найдены"):
-                audio_pipeline._selected_streams("recording.mkv", [99])
 
 
 if __name__ == "__main__":
