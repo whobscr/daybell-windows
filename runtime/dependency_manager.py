@@ -18,6 +18,8 @@ PYANNOTE_AUDIO_VERSION = "4.1.1"
 SPEECHBRAIN_VERSION = "1.1.2"
 TORCHCODEC_VERSION = "0.17.0"
 TORCHCODEC_FFMPEG_VERSION = "8.1.3"
+NUMPY_VERSION = "2.2.6"
+SHERPA_ONNX_VERSION = "1.12.28"
 CUDA_WHEEL_INDEX = "https://download.pytorch.org/whl/cu126"
 PYPI_INDEX = "https://pypi.org/simple"
 ENVIRONMENT_PACKAGES = {
@@ -30,6 +32,8 @@ ENVIRONMENT_PACKAGES = {
     "speechbrain": SPEECHBRAIN_VERSION,
     "torchcodec": TORCHCODEC_VERSION,
     "torchcodec-ffmpeg": TORCHCODEC_FFMPEG_VERSION,
+    "numpy": NUMPY_VERSION,
+    "sherpa-onnx": SHERPA_ONNX_VERSION,
 }
 _DLL_HANDLES = []
 
@@ -99,7 +103,8 @@ for package, module in {
     "torch": "torch", "torchaudio": "torchaudio", "torchvision": "torchvision",
     "faster-whisper": "faster_whisper", "av": "av", "pyannote-audio": "pyannote.audio",
     "speechbrain": "speechbrain", "torchcodec": "torchcodec",
-    "torchcodec-ffmpeg": "torchcodec_ffmpeg"
+    "torchcodec-ffmpeg": "torchcodec_ffmpeg", "numpy": "numpy",
+    "sherpa-onnx": "sherpa_onnx"
 }.items():
     try:
         result["versions"][package] = metadata.version(package)
@@ -208,6 +213,8 @@ def install() -> dict:
         f"speechbrain=={SPEECHBRAIN_VERSION}",
         f"torchcodec=={TORCHCODEC_VERSION}",
         f"torchcodec-ffmpeg=={TORCHCODEC_FFMPEG_VERSION}",
+        f"numpy=={NUMPY_VERSION}",
+        f"sherpa-onnx=={SHERPA_ONNX_VERSION}",
     ]
     completed = subprocess.run(
         command, capture_output=True, text=True, timeout=5400, check=False,
