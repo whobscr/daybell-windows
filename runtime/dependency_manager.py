@@ -15,6 +15,8 @@ TORCHVISION_VERSION = "0.26.0+cu126"
 FASTER_WHISPER_VERSION = "1.2.1"
 PYANNOTE_AUDIO_VERSION = "4.1.1"
 SPEECHBRAIN_VERSION = "1.1.2"
+TORCHCODEC_VERSION = "0.17.0"
+TORCHCODEC_FFMPEG_VERSION = "8.1.3"
 CUDA_WHEEL_INDEX = "https://download.pytorch.org/whl/cu126"
 PYPI_INDEX = "https://pypi.org/simple"
 ENVIRONMENT_PACKAGES = {
@@ -24,6 +26,8 @@ ENVIRONMENT_PACKAGES = {
     "faster-whisper": FASTER_WHISPER_VERSION,
     "pyannote-audio": PYANNOTE_AUDIO_VERSION,
     "speechbrain": SPEECHBRAIN_VERSION,
+    "torchcodec": TORCHCODEC_VERSION,
+    "torchcodec-ffmpeg": TORCHCODEC_FFMPEG_VERSION,
 }
 _DLL_HANDLES = []
 
@@ -76,6 +80,8 @@ import sys
 from pathlib import Path
 packages = Path(sys.argv[1])
 sys.path.insert(0, str(packages))
+import torchcodec_ffmpeg
+torchcodec_ffmpeg.install()
 dll_handles = []
 if os.name == "nt" and hasattr(os, "add_dll_directory"):
     for relative in (
@@ -90,7 +96,8 @@ result = {"versions": {}, "imports_ok": True, "cuda_available": None,
 for package, module in {
     "torch": "torch", "torchaudio": "torchaudio", "torchvision": "torchvision",
     "faster-whisper": "faster_whisper", "pyannote-audio": "pyannote.audio",
-    "speechbrain": "speechbrain"
+    "speechbrain": "speechbrain", "torchcodec": "torchcodec",
+    "torchcodec-ffmpeg": "torchcodec_ffmpeg"
 }.items():
     try:
         result["versions"][package] = metadata.version(package)
@@ -182,6 +189,8 @@ def install() -> dict:
         f"faster-whisper=={FASTER_WHISPER_VERSION}",
         f"pyannote.audio=={PYANNOTE_AUDIO_VERSION}",
         f"speechbrain=={SPEECHBRAIN_VERSION}",
+        f"torchcodec=={TORCHCODEC_VERSION}",
+        f"torchcodec-ffmpeg=={TORCHCODEC_FFMPEG_VERSION}",
     ]
     completed = subprocess.run(
         command, capture_output=True, text=True, timeout=5400, check=False,
@@ -249,3 +258,9 @@ def configure_dll_search() -> None:
         if package_path not in sys.path:
             sys.path.insert(0, package_path)
         _add_dll_directories(target)
+        # Must run before pyannote/torchaudio import TorchCodec.
+        try:
+            import torchcodec_ffmpeg
+            torchcodec_ffmpeg.install()
+        except ImportError:
+            pass
