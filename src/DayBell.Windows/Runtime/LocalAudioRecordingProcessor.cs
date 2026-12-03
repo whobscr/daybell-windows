@@ -127,7 +127,7 @@ public sealed class LocalAudioRecordingProcessor
                 var accepted = await client.SubmitLocalProcessingResultAsync(occurrenceId, request, cancellationToken);
                 await _jobStore.UpdateAsync(job.Id, "completed", LocalAudioJobStatus.Completed,
                     resultPath: resultPath, cancellationToken: cancellationToken);
-                return new LocalAudioProcessingOutcome(false, accepted.TranscriptId);
+                return new LocalAudioProcessingOutcome(false, accepted.TranscriptId, accepted.IntelligenceJobId);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -163,7 +163,7 @@ public sealed class LocalAudioRecordingProcessor
             var accepted = await client.SubmitLocalProcessingResultAsync(occurrenceId, request, cancellationToken);
             await _jobStore.UpdateAsync(job.Id, "completed", LocalAudioJobStatus.Completed,
                 resultPath: savedResultPath, cancellationToken: cancellationToken);
-            return new LocalAudioProcessingOutcome(false, accepted.TranscriptId);
+            return new LocalAudioProcessingOutcome(false, accepted.TranscriptId, accepted.IntelligenceJobId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
