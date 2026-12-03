@@ -134,7 +134,9 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         LocalAudioCpuThreadsBox.Text = settings.CpuThreads.ToString();
         LocalAudioGpuMemoryReserveBox.Text = settings.GpuMemoryReservePercent.ToString();
         LocalAudioWhisperBatchSizeBox.Text = settings.WhisperBatchSize.ToString();
-        SelectComboValue(LocalAudioMaxConcurrentModelsBox, settings.MaxConcurrentModels.ToString());
+        LocalAudioMaxConcurrentModelsBox.Text = settings.MaxConcurrentModels.ToString();
+        LocalAudioWhisperBeamSizeBox.Text = settings.WhisperBeamSize.ToString();
+        LocalAudioWhisperWorkersBox.Text = settings.WhisperWorkers.ToString();
         SelectComboValue(LocalAudioWhisperComputeTypeBox, settings.WhisperComputeType);
         LocalAudioCpuFallbackCheckBox.IsChecked = settings.AllowCpuFallback;
     }
@@ -150,14 +152,18 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
     {
         try
         {
-            if (!int.TryParse(LocalAudioCpuThreadsBox.Text, out var cpuThreads) || cpuThreads < 1 || cpuThreads > Math.Max(1, Environment.ProcessorCount))
-                throw new InvalidOperationException($"Число потоков CPU должно быть от 1 до {Math.Max(1, Environment.ProcessorCount)}.");
-            if (!int.TryParse(LocalAudioGpuMemoryReserveBox.Text, out var gpuReserve) || gpuReserve is < 0 or > 50)
-                throw new InvalidOperationException("Резерв VRAM должен быть от 0 до 50 процентов.");
-            if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 8)
-                throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 8.");
-            if (!int.TryParse(LocalAudioMaxConcurrentModelsBox.SelectedValue?.ToString(), out var maxConcurrentModels) || maxConcurrentModels is < 1 or > 2)
-                throw new InvalidOperationException("Одновременно загруженных тяжёлых моделей должно быть 1 или 2.");
+            if (!int.TryParse(LocalAudioCpuThreadsBox.Text, out var cpuThreads) || cpuThreads < 1)
+                throw new InvalidOperationException("Число потоков CPU должно быть положительным целым числом.");
+            if (!int.TryParse(LocalAudioGpuMemoryReserveBox.Text, out var gpuReserve) || gpuReserve is < 0 or > 100)
+                throw new InvalidOperationException("Резерв VRAM должен быть от 0 до 100 процентов.");
+            if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize < 1)
+                throw new InvalidOperationException("Размер батча Whisper должен быть положительным целым числом.");
+            if (!int.TryParse(LocalAudioMaxConcurrentModelsBox.Text, out var maxConcurrentModels) || maxConcurrentModels < 0)
+                throw new InvalidOperationException("Число одновременных обработок должно быть неотрицательным целым числом (0 — без ограничения).");
+            if (!int.TryParse(LocalAudioWhisperBeamSizeBox.Text, out var whisperBeamSize) || whisperBeamSize < 1)
+                throw new InvalidOperationException("Beam size Whisper должен быть положительным целым числом.");
+            if (!int.TryParse(LocalAudioWhisperWorkersBox.Text, out var whisperWorkers) || whisperWorkers < 1)
+                throw new InvalidOperationException("Workers Whisper должно быть положительным целым числом.");
 
             var current = await _localAudioSettingsStore.LoadAsync();
             var updated = current with
@@ -174,6 +180,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 GpuMemoryReservePercent = gpuReserve,
                 WhisperBatchSize = batchSize,
                 MaxConcurrentModels = maxConcurrentModels,
+                WhisperBeamSize = whisperBeamSize,
+                WhisperWorkers = whisperWorkers,
                 WhisperComputeType = LocalAudioWhisperComputeTypeBox.SelectedValue?.ToString() ?? current.WhisperComputeType,
                 AllowCpuFallback = LocalAudioCpuFallbackCheckBox.IsChecked == true
             };
