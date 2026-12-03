@@ -5,6 +5,7 @@ from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_manager
 import dependency_manager
+import audio_pipeline
 dependency_manager.configure_dll_search()
 PROTOCOL_VERSION = "1"
 RUNTIME_VERSION = "0.3.0"
@@ -164,6 +165,14 @@ def dispatch(message):
             model_id = str(params.get("model_id", "small"))
             if not model_id.startswith("faster-whisper-"): model_id = "faster-whisper-" + model_id
             result = model_manager.remove_model(model_id)
+        elif method == "audio.inspect":
+            result = audio_pipeline.inspect_audio(str(params.get("source_path") or ""))
+        elif method == "audio.transcribe":
+            result = audio_pipeline.transcribe(params)
+        elif method == "gpu.status":
+            result = audio_pipeline.gpu_status()
+        elif method == "gpu.plan":
+            result = audio_pipeline.gpu_plan(params)
         elif method == "environment.status": result = dependency_manager.status()
         elif method == "environment.install": result = dependency_manager.install()
         elif method == "environment.remove": result = dependency_manager.remove()
