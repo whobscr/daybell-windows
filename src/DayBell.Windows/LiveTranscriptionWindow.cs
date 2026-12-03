@@ -62,6 +62,8 @@ public sealed class LiveTranscriptionWindow : Window
     private string? _lastDefaultOutputId;
     private string _lastMicrophoneInventory = "";
     private string _lastOutputInventory = "";
+    private bool _updatingAudioDevices;
+    private readonly SemaphoreSlim _captureReconfigureLock = new(1, 1);
 
     public LiveTranscriptionWindow()
     {
@@ -140,6 +142,12 @@ public sealed class LiveTranscriptionWindow : Window
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
         _status.Text = "Выберите встречу. Для запуска нужен включённый локальный режим, ML-окружение и модель T-one.";
+        _microphoneDevicePicker.SelectionChanged += (_, _) => OnAudioSelectionChanged();
+        _systemDevicePicker.SelectionChanged += (_, _) => OnAudioSelectionChanged();
+        _microphone.Checked += (_, _) => OnAudioSelectionChanged();
+        _microphone.Unchecked += (_, _) => OnAudioSelectionChanged();
+        _systemAudio.Checked += (_, _) => OnAudioSelectionChanged();
+        _systemAudio.Unchecked += (_, _) => OnAudioSelectionChanged();
         Loaded += async (_, _) =>
         {
             LoadAudioDevices();
@@ -210,9 +218,6 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void RefreshAudioDevicesIfChanged()
     {
-        // Keep the active WASAPI endpoints untouched while recording.
-        if (_capture is not null) return;
-
         try
         {
             var microphones = WasapiLiveAudioCapture.EnumerateCaptureDevices();
@@ -252,6 +257,7 @@ public sealed class LiveTranscriptionWindow : Window
 
             var previousMicrophone = (_microphoneDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
             var previousOutput = (_systemDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
+            _updatingAudioDevices = true;
             var followMicrophoneDefault = previousMicrophone is null || previousMicrophone == _lastDefaultMicrophoneId;
             var followOutputDefault = previousOutput is null || previousOutput == _lastDefaultOutputId;
 
@@ -287,11 +293,48 @@ public sealed class LiveTranscriptionWindow : Window
             _lastDefaultOutputId = defaultOutput;
             _lastMicrophoneInventory = string.Join("\n", microphones.Select(x => $"{x.Id}\t{x.Name}"));
             _lastOutputInventory = string.Join("\n", outputs.Select(x => $"{x.Id}\t{x.Name}"));
+            _updatingAudioDevices = false;
+            if (_capture is not null &&
+                (previousMicrophone != selectedMicrophone?.Id || previousOutput != selectedOutput?.Id))
+                _ = ReconfigureCaptureAsync("Устройство было отключено или изменилось устройство по умолчанию");
         }
         catch (Exception exception)
         {
+            _updatingAudioDevices = false;
             _status.Text = $"Не удалось получить список аудиоустройств Windows: {exception.Message}";
         }
+    }
+
+    private void OnAudioSelectionChanged()
+    {
+        if (_updatingAudioDevices || _capture is null) return;
+        if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
+        {
+            _status.Text = "Оставьте включённым хотя бы один источник аудио.";
+            return;
+        }
+        _ = ReconfigureCaptureAsync("Пользователь изменил источник аудио");
+    }
+
+    private async Task ReconfigureCaptureAsync(string reason)
+    {
+        if (_capture is null || _stopping || _closing) return;
+        await _captureReconfigureLock.WaitAsync();
+        try
+        {
+            if (_capture is null || _stopping || _closing) return;
+            _status.Text = $"{reason}. Переподключаем аудиозахват…";
+            await StopCaptureAsync();
+            if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
+                throw new InvalidOperationException("Не выбран ни один источник аудио.");
+            await StartCaptureAsync();
+            _status.Text = "Аудиозахват переключён. Запись продолжается; возможен короткий разрыв на стыке устройств.";
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Не удалось переподключить аудио: {exception.Message}. Запись WAV сохранена; проверьте выбранные устройства.";
+        }
+        finally { _captureReconfigureLock.Release(); }
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
@@ -332,10 +375,11 @@ public sealed class LiveTranscriptionWindow : Window
             if (!_useLocalTranscription)
                 await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
-            _microphone.IsEnabled = false;
-            _microphoneDevicePicker.IsEnabled = false;
-            _systemAudio.IsEnabled = false;
-            _systemDevicePicker.IsEnabled = false;
+            // Keep source selectors enabled while recording; selection changes reopen WASAPI.
+            _microphone.IsEnabled = true;
+            _microphoneDevicePicker.IsEnabled = true;
+            _systemAudio.IsEnabled = true;
+            _systemDevicePicker.IsEnabled = true;
             _meetingPicker.IsEnabled = false;
             SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Запись запущена");
             _pause.IsEnabled = true;
@@ -366,15 +410,21 @@ public sealed class LiveTranscriptionWindow : Window
         _captureCancellation = new CancellationTokenSource();
         var microphoneDeviceId = (_microphoneDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
         var systemDeviceId = (_systemDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
-        _capture = new WasapiLiveAudioCapture(
+        var capture = new WasapiLiveAudioCapture(
             _microphone.IsChecked == true,
             _systemAudio.IsChecked == true,
             microphoneDeviceId,
             systemDeviceId);
-        _capture.CaptureError += exception => Dispatcher.InvokeAsync(() =>
-            _status.Text = $"Ошибка захвата аудио: {exception.Message}");
-        await _capture.StartAsync();
-        var capture = _capture;
+        _capture = capture;
+        capture.CaptureError += exception => Dispatcher.InvokeAsync(async () =>
+        {
+            if (ReferenceEquals(_capture, capture))
+            {
+                _status.Text = $"Аудиоустройство сообщило об ошибке: {exception.Message}. Пытаемся восстановить захват…";
+                await ReconfigureCaptureAsync("Потеряно соединение с аудиоустройством");
+            }
+        });
+        await capture.StartAsync();
         var session = _session;
         var cancellation = _captureCancellation.Token;
         _captureTask = Task.Run(async () =>
