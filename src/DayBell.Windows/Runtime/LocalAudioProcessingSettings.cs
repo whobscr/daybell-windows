@@ -23,6 +23,8 @@ public sealed record LocalAudioProcessingSettings(
     public int GpuMemoryReservePercent { get; init; } = 5;
     public int WhisperBatchSize { get; init; } = 1;
     public int MaxConcurrentModels { get; init; } = 1;
+    public int WhisperBeamSize { get; init; } = 5;
+    public int WhisperWorkers { get; init; } = 1;
     public string WhisperComputeType { get; init; } = "int8_float16";
     public bool AllowCpuFallback { get; init; } = true;
 
