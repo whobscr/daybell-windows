@@ -66,7 +66,9 @@ public sealed class LocalAudioProcessingSettingsTests
                 CpuThreads = 6,
                 GpuMemoryReservePercent = 5,
                 WhisperBatchSize = 2,
-                MaxConcurrentModels = 2,
+                MaxConcurrentModels = 0,
+                WhisperBeamSize = 12,
+                WhisperWorkers = 3,
                 WhisperComputeType = "int8_float16",
                 AllowCpuFallback = false
             };
@@ -98,6 +100,8 @@ public sealed class LocalAudioProcessingSettingsTests
             Assert.Equal("auto", actual.FinalAsrDevice);
             Assert.Equal(5, actual.GpuMemoryReservePercent);
             Assert.Equal(1, actual.MaxConcurrentModels);
+            Assert.Equal(5, actual.WhisperBeamSize);
+            Assert.Equal(1, actual.WhisperWorkers);
             Assert.True(actual.AllowCpuFallback);
         }
         finally
