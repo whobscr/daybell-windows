@@ -192,6 +192,20 @@ public sealed class LiveRecordingQueueService
                     ? "Локальная обработка уже завершена; проверяем результат в PersonalHub…"
                     : "Локальная GPU-обработка завершена; результат сохранён в PersonalHub.");
                 await ConfirmTranscriptAsync(item, client, outcome.TranscriptId);
+                var localTranscriptId = outcome.TranscriptId;
+                if (localTranscriptId is null)
+                {
+                    var savedTranscripts = await client.GetTranscriptsAsync(item.OccurrenceId);
+                    localTranscriptId = savedTranscripts.OrderByDescending(x => x.Version).FirstOrDefault()?.Id;
+                }
+                var intelligenceJobId = outcome.IntelligenceJobId;
+                if (intelligenceJobId is null && localTranscriptId is Guid transcriptId)
+                {
+                    var jobs = await client.GetMeetingIntelligenceJobsAsync(item.OccurrenceId);
+                    intelligenceJobId = jobs.FirstOrDefault(x => x.TranscriptId == transcriptId)?.Id;
+                }
+                if (intelligenceJobId is Guid aiJobId)
+                    await TrackSingleJobAsync(item, client, aiJobId, "AI-анализ встречи");
                 return;
             }
             catch (LocalAudioSubmissionPendingException)
@@ -255,18 +269,7 @@ public sealed class LiveRecordingQueueService
 
     private async Task TrackServerJobsAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId)
     {
-        while (true)
-        {
-            var job = await client.GetMediaJobAsync(jobId);
-            await SetStatusAsync(item, FormatJob("Серверная транскрибация", job));
-            if (IsTerminal(job.Status))
-            {
-                if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
-                    throw new TerminalQueueException(job.ErrorMessage ?? job.ErrorCode ?? $"Задача завершилась: {job.Status}");
-                break;
-            }
-            await Task.Delay(TimeSpan.FromSeconds(3));
-        }
+        await TrackSingleJobAsync(item, client, jobId, "Серверная транскрибация");
 
         var transcripts = await client.GetTranscriptsAsync(item.OccurrenceId);
         var transcriptId = transcripts.OrderByDescending(x => x.Version).FirstOrDefault()?.Id
@@ -283,20 +286,27 @@ public sealed class LiveRecordingQueueService
                 continue;
             }
 
-            while (true)
-            {
-                var job = await client.GetMediaJobAsync(intelligenceJob.Id);
-                await SetStatusAsync(item, FormatJob("AI-анализ встречи", job));
-                if (IsTerminal(job.Status))
-                {
-                    if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
-                        throw new TerminalQueueException(job.ErrorMessage ?? job.ErrorCode ?? $"AI-анализ завершился: {job.Status}");
-                    return;
-                }
-                await Task.Delay(TimeSpan.FromSeconds(3));
-            }
+            await TrackSingleJobAsync(item, client, intelligenceJob.Id, "AI-анализ встречи");
+            return;
         }
         await SetStatusAsync(item, "Транскрипт сохранён; задача AI-анализа пока не появилась.");
+    }
+
+
+    private async Task TrackSingleJobAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId, string title)
+    {
+        while (true)
+        {
+            var job = await client.GetMediaJobAsync(jobId);
+            await SetStatusAsync(item, FormatJob(title, job));
+            if (IsTerminal(job.Status))
+            {
+                if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
+                    throw new TerminalQueueException(job.ErrorMessage ?? job.ErrorCode ?? $"{title}: {job.Status}");
+                return;
+            }
+            await Task.Delay(TimeSpan.FromSeconds(3));
+        }
     }
 
     private async Task ConfirmTranscriptAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid? transcriptId)
