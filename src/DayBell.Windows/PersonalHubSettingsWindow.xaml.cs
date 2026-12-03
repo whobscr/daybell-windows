@@ -81,6 +81,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             await LoadGoogleCalendarSettingsAsync();
             await LoadLocalAudioSettingsAsync();
             await LoadHuggingFaceTokenAsync();
+            await RefreshMlEnvironmentStatusAsync();
             await RefreshManagedModelStatusesAsync();
         };
     }
@@ -331,6 +332,97 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             HuggingFaceTokenStatusText.Text = $"Не удалось сохранить token: {exception.Message}";
         }
+    }
+
+    private async void InstallMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        InstallMlEnvironmentButton.IsEnabled = false;
+        CheckMlEnvironmentButton.IsEnabled = false;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            if (string.IsNullOrWhiteSpace(settings.PythonExecutable) ||
+                !File.Exists(settings.PythonExecutable))
+                throw new InvalidOperationException("Сначала установите Python Runtime во вкладке «Локальное аудио».");
+
+            MlEnvironmentStatusText.Text =
+                "Создаём отдельное ML-окружение и устанавливаем PyTorch CUDA 12.6, faster-whisper, pyannote и SpeechBrain. Это может занять продолжительное время…";
+            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).InstallMlEnvironmentAsync();
+            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+            await RefreshManagedModelStatusesAsync();
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось установить ML-зависимости: {exception.Message}";
+        }
+        finally
+        {
+            InstallMlEnvironmentButton.IsEnabled = true;
+            CheckMlEnvironmentButton.IsEnabled = true;
+        }
+    }
+
+    private async void CheckMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        CheckMlEnvironmentButton.IsEnabled = false;
+        try
+        {
+            await RefreshMlEnvironmentStatusAsync();
+        }
+        finally
+        {
+            CheckMlEnvironmentButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshMlEnvironmentStatusAsync()
+    {
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetMlEnvironmentStatusAsync();
+            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось проверить ML-зависимости: {exception.Message}";
+        }
+    }
+
+    private async void RemoveMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Удалить только библиотеки локальной обработки DayBell? Веса моделей, Python Runtime, токен Hugging Face и пользовательские данные останутся.",
+            "Удаление ML-зависимостей", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveMlEnvironmentAsync();
+            MlEnvironmentStatusText.Text = "ML-зависимости удалены. Веса моделей и Python Runtime сохранены.";
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось удалить ML-зависимости: {exception.Message}";
+        }
+    }
+
+    private static string FormatMlEnvironmentStatus(LocalAudioMlEnvironmentStatus status)
+    {
+        var versions = status.Versions is { Count: > 0 }
+            ? string.Join(", ", status.Versions.OrderBy(item => item.Key)
+                .Select(item => $"{item.Key} {item.Value}"))
+            : "версии пакетов не определены";
+        var cuda = status.CudaAvailable switch
+        {
+            true => "CUDA доступна",
+            false => "CUDA не обнаружена — доступен CPU fallback",
+            _ => "CUDA пока не проверена"
+        };
+        return $"{(status.Installed ? "ML-окружение готово" : "ML-окружение не готово")}. " +
+               $"{cuda}. PyTorch: {status.TorchVersion ?? "не установлен"}. " +
+               $"{versions}. Путь: {status.PythonExecutable}";
     }
 
     private async void RefreshManagedModels_Click(object sender, RoutedEventArgs e)
