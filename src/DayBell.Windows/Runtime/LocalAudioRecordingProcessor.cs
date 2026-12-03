@@ -82,7 +82,7 @@ public sealed class LocalAudioRecordingProcessor
                 await runtime.GetHealthAsync(cancellationToken);
                 var model = await runtime.GetWhisperModelStatusAsync(settings.FinalAsrModel, cancellationToken);
                 if (!model.Installed)
-                    throw new FileNotFoundException("Модель Whisper small не установлена.");
+                    throw new FileNotFoundException($"Выбранная модель Whisper '{settings.FinalAsrModel}' не установлена.");
 
                 hfToken = await new LocalAudioHuggingFaceTokenStore().LoadAsync(cancellationToken);
                 if (string.IsNullOrWhiteSpace(hfToken))
