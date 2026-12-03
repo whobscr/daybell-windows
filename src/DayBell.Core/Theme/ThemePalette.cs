@@ -1,39 +1,74 @@
 namespace DayBell.Core.Theme;
 
-public sealed record ThemePalette(string Accent, string AccentContainer, string OnAccent,
-    string Surface, string SurfaceContainer, string OnSurface, string AccentHover, string AccentSelected)
+public sealed record ThemePalette(
+    string Accent, string AccentContainer, string OnAccent,
+    string Surface, string SurfaceContainer, string OnSurface, string AccentHover, string AccentSelected,
+    string Field, string FieldBorder, string HoverSurface, string Line, string ReadOnlySurface,
+    string HeroSurface, string SidebarLine, string StatusSurface, string NavHover, string DropdownBorder,
+    string ScrollTrack, string ScrollThumb, string ScrollThumbHover)
 {
     public static ThemePalette Create(string accentHex, bool isDark)
     {
         var source = ParseHex(accentHex);
-        var lch = ToOklch(ToOklab(source));
-        var primaryLightness = isDark ? 0.56 : Math.Clamp(lch.L, 0.48, 0.68);
-        var primaryChroma = isDark ? lch.C * 0.50 : lch.C;
-        var primary = FromOklch(primaryLightness, primaryChroma, lch.H);
-        // Keep white foreground in dark mode. If a very bright hue needs it,
-        // lower lightness slightly until the accent itself reaches WCAG AA.
+        var sourceLch = ToOklch(ToOklab(source));
+        var primaryLightness = isDark ? 0.56 : Math.Clamp(sourceLch.L, 0.48, 0.68);
+        var primaryChroma = isDark ? sourceLch.C * 0.50 : sourceLch.C;
+        var primary = FromOklch(primaryLightness, primaryChroma, sourceLch.H);
+
+        // Dark-mode primary buttons must retain readable white foreground text.
         if (isDark)
         {
             while (Contrast(primary, (255, 255, 255)) < 4.5 && primaryLightness > 0.42)
             {
                 primaryLightness -= 0.01;
-                primary = FromOklch(primaryLightness, primaryChroma, lch.H);
+                primary = FromOklch(primaryLightness, primaryChroma, sourceLch.H);
             }
         }
-        var p = ToOklch(ToOklab(primary));
+
+        var accent = ToOklch(ToOklab(primary));
         var container = isDark
-            ? FromOklch(0.295, Math.Min(p.C * 0.24, 0.055), p.H)
-            : FromOklch(0.945, Math.Min(p.C * 0.20, 0.045), p.H);
+            ? FromOklch(0.295, Math.Min(accent.C * 0.24, 0.055), accent.H)
+            : FromOklch(0.945, Math.Min(accent.C * 0.20, 0.045), accent.H);
         var selected = isDark
-            ? FromOklch(0.355, Math.Min(p.C * 0.30, 0.070), p.H)
-            : FromOklch(0.915, Math.Min(p.C * 0.26, 0.060), p.H);
-        var hover = isDark
-            ? FromOklch(Math.Min(0.79, p.L + 0.065), p.C * 0.78, p.H)
-            : FromOklch(Math.Max(0.40, p.L - 0.065), p.C, p.H);
-        var onAccent = isDark || Contrast(primary, (255, 255, 255)) >= Contrast(primary, (0, 0, 0)) ? "#FFFFFF" : "#000000";
+            ? FromOklch(0.355, Math.Min(accent.C * 0.30, 0.070), accent.H)
+            : FromOklch(0.915, Math.Min(accent.C * 0.26, 0.060), accent.H);
+        var accentHover = isDark
+            ? FromOklch(Math.Min(0.79, accent.L + 0.065), accent.C * 0.78, accent.H)
+            : FromOklch(Math.Max(0.40, accent.L - 0.065), accent.C, accent.H);
+        var onAccent = isDark || Contrast(primary, (255, 255, 255)) >= Contrast(primary, (0, 0, 0))
+            ? "#FFFFFF" : "#000000";
+
+        // Surface colors use the selected hue, but deliberately tiny OKLCH chroma.
+        // This keeps dark surfaces dark and avoids the near-black/high-saturation look.
+        var hue = sourceLch.H;
+        var tint = sourceLch.C;
+        (byte R, byte G, byte B) Surface(double lightness, double chromaScale, double chromaCap) =>
+            FromOklch(lightness, Math.Min(tint * chromaScale, chromaCap), hue);
+        string Hex(double lightness, double chromaScale, double chromaCap) =>
+            ToHex(Surface(lightness, chromaScale, chromaCap));
+
+        var page = isDark ? Hex(0.175, 0.10, 0.018) : Hex(0.975, 0.07, 0.010);
+        var card = isDark ? Hex(0.225, 0.12, 0.022) : Hex(0.995, 0.06, 0.008);
+        var field = isDark ? Hex(0.275, 0.13, 0.024) : Hex(0.990, 0.06, 0.009);
+        var hoverSurface = isDark ? Hex(0.295, 0.15, 0.026) : Hex(0.960, 0.08, 0.012);
+        var line = isDark ? Hex(0.365, 0.12, 0.020) : Hex(0.880, 0.08, 0.014);
+        var fieldBorder = isDark ? Hex(0.435, 0.12, 0.022) : Hex(0.790, 0.08, 0.016);
+        var readOnly = isDark ? Hex(0.250, 0.12, 0.020) : Hex(0.940, 0.07, 0.011);
+        var hero = isDark ? Hex(0.205, 0.13, 0.022) : Hex(0.950, 0.08, 0.012);
+        var sidebarLine = isDark ? Hex(0.305, 0.10, 0.017) : Hex(0.910, 0.07, 0.012);
+        var status = isDark ? Hex(0.210, 0.12, 0.020) : Hex(0.955, 0.07, 0.011);
+        var navHover = isDark ? Hex(0.295, 0.15, 0.026) : Hex(0.960, 0.08, 0.012);
+        var dropdownBorder = isDark ? Hex(0.435, 0.12, 0.022) : Hex(0.790, 0.08, 0.016);
+        var scrollTrack = isDark ? Hex(0.285, 0.12, 0.020) : Hex(0.925, 0.07, 0.011);
+        var scrollThumb = isDark ? Hex(0.570, 0.10, 0.020) : Hex(0.700, 0.07, 0.014);
+        var scrollThumbHover = isDark ? Hex(0.690, 0.12, 0.022) : Hex(0.560, 0.08, 0.016);
+
+        var onSurface = isDark ? "#F1F2F8" : "#20212A";
         return new(ToHex(primary), ToHex(container), onAccent,
-            isDark ? "#171923" : "#F6F5FA", isDark ? "#242735" : "#FFFFFF",
-            isDark ? "#F1F2F8" : "#20212A", ToHex(hover), ToHex(selected));
+            page, card, onSurface, ToHex(accentHover), ToHex(selected),
+            field, fieldBorder, hoverSurface, line, readOnly,
+            hero, sidebarLine, status, navHover, dropdownBorder,
+            scrollTrack, scrollThumb, scrollThumbHover);
     }
 
     public static bool IsValidHex(string? value) =>

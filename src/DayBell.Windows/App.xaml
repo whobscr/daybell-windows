@@ -7,41 +7,41 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
       </ResourceDictionary.MergedDictionaries>
-      <Color x:Key="DayBellAccentColor">#465DCE</Color>
-      <SolidColorBrush x:Key="DayBellAccent" Color="{StaticResource DayBellAccentColor}" />
-      <SolidColorBrush x:Key="DayBellAccentSoft" Color="#E7EAFE" />
-      <SolidColorBrush x:Key="DayBellScrollTrack" Color="#E4E6ED" />
-      <SolidColorBrush x:Key="DayBellScrollThumb" Color="#9298A8" />
-      <SolidColorBrush x:Key="DayBellScrollThumbHover" Color="#606A82" />
-    <SolidColorBrush x:Key="DayBellAccentHover" Color="#394FB9" />
-    <SolidColorBrush x:Key="DayBellAccentSelected" Color="#EEEFFE" />
-    <SolidColorBrush x:Key="DayBellOnAccent" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="DayBellHeroText" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="DayBellError" Color="#B3261E" />
+      <!-- Startup fallback values; ThemeManager replaces every palette role before showing the UI. -->
+      <SolidColorBrush x:Key="DayBellAccent" Color="#465DCE" />
+      <SolidColorBrush x:Key="DayBellAccentSoft" Color="#F2E9EC" />
+      <SolidColorBrush x:Key="DayBellAccentHover" Color="#A82F45" />
+      <SolidColorBrush x:Key="DayBellAccentSelected" Color="#F0E3E6" />
+      <SolidColorBrush x:Key="DayBellOnAccent" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DayBellHeroText" Color="#20212A" />
+      <SolidColorBrush x:Key="DayBellError" Color="#B3261E" />
       <SolidColorBrush x:Key="DayBellBubbleText" Color="#20212A" />
-      <SolidColorBrush x:Key="DayBellSurface" Color="#F6F5FA" />
+      <SolidColorBrush x:Key="DayBellSurface" Color="#F6F5F5" />
       <SolidColorBrush x:Key="DayBellCard" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DayBellText" Color="#20212A" />
       <SolidColorBrush x:Key="DayBellMuted" Color="#777987" />
-      <SolidColorBrush x:Key="DayBellLine" Color="#DADCE6" />
+      <SolidColorBrush x:Key="DayBellLine" Color="#E2DADD" />
       <SolidColorBrush x:Key="DayBellField" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DayBellFieldFocus" Color="#465DCE" />
-      <SolidColorBrush x:Key="DayBellHoverBackground" Color="#F8F9FF" />
-      <SolidColorBrush x:Key="DayBellHoverBorder" Color="#9DA9E8" />
-      <SolidColorBrush x:Key="DayBellFieldBorder" Color="#BFC3D0" />
-      <SolidColorBrush x:Key="DayBellReadOnly" Color="#F0F1F6" />
-      <SolidColorBrush x:Key="DayBellHeroSurface" Color="#F0EFF7" />
-      <SolidColorBrush x:Key="DayBellSidebarLine" Color="#EAE9F0" />
-      <SolidColorBrush x:Key="DayBellStatusSurface" Color="#F0F1F8" />
-      <SolidColorBrush x:Key="DayBellNavHover" Color="#F0EFF6" />
-      <SolidColorBrush x:Key="DayBellNavSelected" Color="#EEEFFE" />
+      <SolidColorBrush x:Key="DayBellHoverBackground" Color="#F8F2F3" />
+      <SolidColorBrush x:Key="DayBellHoverBorder" Color="#C98D99" />
+      <SolidColorBrush x:Key="DayBellFieldBorder" Color="#C8BFC1" />
+      <SolidColorBrush x:Key="DayBellReadOnly" Color="#F0ECEC" />
+      <SolidColorBrush x:Key="DayBellHeroSurface" Color="#F5EEEE" />
+      <SolidColorBrush x:Key="DayBellSidebarLine" Color="#EAE2E4" />
+      <SolidColorBrush x:Key="DayBellStatusSurface" Color="#F4EEEE" />
+      <SolidColorBrush x:Key="DayBellNavHover" Color="#F8F2F3" />
+      <SolidColorBrush x:Key="DayBellNavSelected" Color="#F0E3E6" />
       <SolidColorBrush x:Key="DayBellNavHoverText" Color="#20212A" />
-      <SolidColorBrush x:Key="DayBellPrimaryHover" Color="#394FB9" />
+      <SolidColorBrush x:Key="DayBellPrimaryHover" Color="#A82F45" />
       <SolidColorBrush x:Key="DayBellHeroAccent" Color="#465DCE" />
       <SolidColorBrush x:Key="DayBellDropdownSurface" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DayBellDropdownText" Color="#20212A" />
-      <SolidColorBrush x:Key="DayBellDropdownHover" Color="#E7EAFE" />
-      <SolidColorBrush x:Key="DayBellDropdownBorder" Color="#BFC3D0" />
+      <SolidColorBrush x:Key="DayBellDropdownHover" Color="#F0E3E6" />
+      <SolidColorBrush x:Key="DayBellDropdownBorder" Color="#C8BFC1" />
+      <SolidColorBrush x:Key="DayBellScrollTrack" Color="#F0E8EA" />
+      <SolidColorBrush x:Key="DayBellScrollThumb" Color="#A89A9E" />
+      <SolidColorBrush x:Key="DayBellScrollThumbHover" Color="#7F666D" />
 
       <!-- Every action looks and behaves like a button, never like bare text. -->
       <Style TargetType="{x:Type TabItem}">
