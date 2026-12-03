@@ -47,6 +47,7 @@ Pinned initial stack for Python 3.11 / Windows x64:
 - faster-whisper 1.2.1 (CTranslate2) and PyAV 16.0.1 for FFmpeg-backed media decoding.
 - pyannote.audio 4.1.1.
 - SpeechBrain 1.1.2.
+- NumPy 2.2.6 and sherpa-onnx 1.12.28 for the T-one streaming recognizer.
 - TorchCodec 0.17.0 + torchcodec-ffmpeg 8.1.3 (private FFmpeg 8 shared libraries for pyannote audio I/O).
 
 The CUDA 12.6 PyTorch build is selected explicitly for the GTX 1650 (Turing) target.
