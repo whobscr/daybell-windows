@@ -56,6 +56,12 @@ public sealed class LiveTranscriptionWindow : Window
     private bool _closing;
     private bool _stopping;
     private bool _useLocalTranscription = true;
+    private readonly System.Windows.Threading.DispatcherTimer _audioDeviceRefreshTimer =
+        new(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+    private string? _lastDefaultMicrophoneId;
+    private string? _lastDefaultOutputId;
+    private string _lastMicrophoneInventory = "";
+    private string _lastOutputInventory = "";
 
     public LiveTranscriptionWindow()
     {
@@ -137,8 +143,11 @@ public sealed class LiveTranscriptionWindow : Window
         Loaded += async (_, _) =>
         {
             LoadAudioDevices();
+            _audioDeviceRefreshTimer.Tick += (_, _) => RefreshAudioDevicesIfChanged();
+            _audioDeviceRefreshTimer.Start();
             await LoadMeetingsAsync();
         };
+        Closing += (_, _) => _audioDeviceRefreshTimer.Stop();
         Closing += Window_Closing;
     }
 
@@ -196,37 +205,88 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void LoadAudioDevices()
     {
+        RefreshAudioDevices(force: true);
+    }
+
+    private void RefreshAudioDevicesIfChanged()
+    {
+        // Keep the active WASAPI endpoints untouched while recording.
+        if (_capture is not null) return;
+
         try
         {
             var microphones = WasapiLiveAudioCapture.EnumerateCaptureDevices();
+            var outputs = WasapiLiveAudioCapture.EnumerateRenderDevices();
+            var defaultMicrophone = WasapiLiveAudioCapture.GetDefaultCaptureDeviceId();
+            var defaultOutput = WasapiLiveAudioCapture.GetDefaultRenderDeviceId();
+            var microphoneSignature = string.Join("\n", microphones.Select(x => $"{x.Id}\t{x.Name}"));
+            var outputSignature = string.Join("\n", outputs.Select(x => $"{x.Id}\t{x.Name}"));
+
+            if (microphoneSignature == _lastMicrophoneInventory &&
+                outputSignature == _lastOutputInventory &&
+                defaultMicrophone == _lastDefaultMicrophoneId &&
+                defaultOutput == _lastDefaultOutputId)
+                return;
+
+            RefreshAudioDevices(force: true, microphones, outputs, defaultMicrophone, defaultOutput);
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Не удалось обновить список аудиоустройств Windows: {exception.Message}";
+        }
+    }
+
+    private void RefreshAudioDevices(
+        bool force,
+        IReadOnlyList<AudioEndpointInfo>? microphones = null,
+        IReadOnlyList<AudioEndpointInfo>? outputs = null,
+        string? defaultMicrophone = null,
+        string? defaultOutput = null)
+    {
+        try
+        {
+            microphones ??= WasapiLiveAudioCapture.EnumerateCaptureDevices();
+            outputs ??= WasapiLiveAudioCapture.EnumerateRenderDevices();
+            defaultMicrophone ??= WasapiLiveAudioCapture.GetDefaultCaptureDeviceId();
+            defaultOutput ??= WasapiLiveAudioCapture.GetDefaultRenderDeviceId();
+
+            var previousMicrophone = (_microphoneDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
+            var previousOutput = (_systemDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
+            var followMicrophoneDefault = previousMicrophone is null || previousMicrophone == _lastDefaultMicrophoneId;
+            var followOutputDefault = previousOutput is null || previousOutput == _lastDefaultOutputId;
+
             _microphoneDevicePicker.ItemsSource = microphones;
-            if (microphones.Count > 0)
-            {
-                var defaultMicrophone = WasapiLiveAudioCapture.GetDefaultCaptureDeviceId();
-                _microphoneDevicePicker.SelectedItem = microphones.FirstOrDefault(x => x.Id == defaultMicrophone) ?? microphones[0];
-            }
-            else
+            var selectedMicrophone = microphones.FirstOrDefault(x => x.Id == previousMicrophone);
+            if (selectedMicrophone is null || (followMicrophoneDefault && defaultMicrophone != _lastDefaultMicrophoneId))
+                selectedMicrophone = microphones.FirstOrDefault(x => x.Id == defaultMicrophone) ?? microphones.FirstOrDefault();
+            _microphoneDevicePicker.SelectedItem = selectedMicrophone;
+            _microphone.IsEnabled = microphones.Count > 0;
+            _microphoneDevicePicker.IsEnabled = microphones.Count > 0;
+            if (microphones.Count == 0)
             {
                 _microphone.IsChecked = false;
-                _microphone.IsEnabled = false;
-                _microphoneDevicePicker.IsEnabled = false;
                 _microphoneDevicePicker.ToolTip = "Windows не обнаружил активных устройств записи.";
             }
+            else _microphoneDevicePicker.ToolTip = "Список автоматически обновляется при подключении и отключении устройств.";
 
-            var outputs = WasapiLiveAudioCapture.EnumerateRenderDevices();
             _systemDevicePicker.ItemsSource = outputs;
-            if (outputs.Count > 0)
-            {
-                var defaultOutput = WasapiLiveAudioCapture.GetDefaultRenderDeviceId();
-                _systemDevicePicker.SelectedItem = outputs.FirstOrDefault(x => x.Id == defaultOutput) ?? outputs[0];
-            }
-            else
+            var selectedOutput = outputs.FirstOrDefault(x => x.Id == previousOutput);
+            if (selectedOutput is null || (followOutputDefault && defaultOutput != _lastDefaultOutputId))
+                selectedOutput = outputs.FirstOrDefault(x => x.Id == defaultOutput) ?? outputs.FirstOrDefault();
+            _systemDevicePicker.SelectedItem = selectedOutput;
+            _systemAudio.IsEnabled = outputs.Count > 0;
+            _systemDevicePicker.IsEnabled = outputs.Count > 0;
+            if (outputs.Count == 0)
             {
                 _systemAudio.IsChecked = false;
-                _systemAudio.IsEnabled = false;
-                _systemDevicePicker.IsEnabled = false;
                 _systemDevicePicker.ToolTip = "Windows не обнаружил активных устройств вывода.";
             }
+            else _systemDevicePicker.ToolTip = "Список автоматически обновляется при подключении и отключении устройств.";
+
+            _lastDefaultMicrophoneId = defaultMicrophone;
+            _lastDefaultOutputId = defaultOutput;
+            _lastMicrophoneInventory = string.Join("\n", microphones.Select(x => $"{x.Id}\t{x.Name}"));
+            _lastOutputInventory = string.Join("\n", outputs.Select(x => $"{x.Id}\t{x.Name}"));
         }
         catch (Exception exception)
         {
