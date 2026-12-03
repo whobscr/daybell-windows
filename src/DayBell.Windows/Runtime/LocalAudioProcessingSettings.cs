@@ -81,6 +81,17 @@ public sealed record LocalAudioModelStatus(
     [property: JsonPropertyName("provider")] string Provider,
     [property: JsonPropertyName("sample_rate_hz")] int SampleRateHz);
 public sealed record LocalAudioModelFile([property: JsonPropertyName("size_bytes")] long SizeBytes);
+public sealed record LocalAudioManagedModelStatus(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("repository")] string Repository,
+    [property: JsonPropertyName("installed")] bool Installed,
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("estimated_size_gb")] double EstimatedSizeGb,
+    [property: JsonPropertyName("requires_token")] bool RequiresToken,
+    [property: JsonPropertyName("language")] string Language,
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("compute_type")] string ComputeType);
 public sealed record LocalAudioGpuDiagnostics(
     bool NvidiaSmi, string? GpuName, string? DriverVersion,
     bool? TorchCudaAvailable, string? TorchVersion, string? CudaRuntimeVersion);
@@ -190,6 +201,32 @@ public sealed class LocalAudioRuntimeClient
         var result = await InvokeAsync("models.list", cancellationToken: cancellationToken);
         return JsonSerializer.Deserialize<List<LocalAudioModelStatus>>(result.GetProperty("models").GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? [];
+    }
+
+    public async Task<IReadOnlyList<LocalAudioManagedModelStatus>> ListManagedModelsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await InvokeAsync("models.catalog", cancellationToken: cancellationToken);
+        return JsonSerializer.Deserialize<List<LocalAudioManagedModelStatus>>(result.GetProperty("models").GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+    }
+
+    public async Task<LocalAudioManagedModelStatus> InstallManagedModelAsync(
+        string modelId, string? hfToken = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(modelId))
+            throw new ArgumentException("Model id is required.", nameof(modelId));
+        var result = await InvokeAsync("models.install", new { model_id = modelId, hf_token = hfToken },
+            cancellationToken, operationTimeout: TimeSpan.FromMinutes(90));
+        return JsonSerializer.Deserialize<LocalAudioManagedModelStatus>(result.GetRawText(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Runtime вернул пустой статус модели.");
+    }
+
+    public async Task RemoveManagedModelAsync(string modelId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(modelId))
+            throw new ArgumentException("Model id is required.", nameof(modelId));
+        await InvokeAsync("models.remove", new { model_id = modelId }, cancellationToken);
     }
 
     public async Task<LocalAudioModelStatus> InstallRussianStreamingModelAsync(CancellationToken cancellationToken = default)
