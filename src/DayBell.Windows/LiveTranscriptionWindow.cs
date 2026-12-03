@@ -35,9 +35,10 @@ public sealed class LiveTranscriptionWindow : Window
         FontFamily = new System.Windows.Media.FontFamily("Consolas"),
         FontSize = 11,
         Padding = new WpfThickness(8),
-        MaxHeight = 145,
         BorderThickness = new WpfThickness(1)
     };
+    private readonly WpfButton _showDiagnostics = new() { Content = "Журнал", Padding = new WpfThickness(12, 8, 12, 8), Margin = new WpfThickness(8, 0, 0, 0), ToolTip = "Показать журнал обработки" };
+    private readonly Grid _diagnosticsOverlay = new() { Visibility = Visibility.Collapsed };
     private readonly WpfTextBox _transcript = new()
     {
         IsReadOnly = true,
@@ -102,8 +103,9 @@ public sealed class LiveTranscriptionWindow : Window
         _transcript.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellCard");
         _transcript.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "DayBellText");
 
-        var root = new DockPanel { Margin = new WpfThickness(22) };
+        var root = new Grid { Margin = new WpfThickness(22) };
         root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "DayBellSurface");
+        var mainContent = new DockPanel();
         var controls = new StackPanel();
         controls.Children.Add(new TextBlock
         {
@@ -134,44 +136,63 @@ public sealed class LiveTranscriptionWindow : Window
             _retry.IsEnabled = false;
             await SubmitRecordingAsync(_occurrenceId.Value, _recordingPath);
         };
-        var copyButton = new WpfButton
-        {
-            Content = "Копировать",
-            MinWidth = 100,
-            Padding = new WpfThickness(14, 8, 14, 8),
-            Margin = new WpfThickness(8, 0, 0, 0)
-        };
-        buttons.Children.Add(copyButton);
-        copyButton.Click += (_, _) =>
-        {
-            if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
-                System.Windows.Clipboard.SetText(_finalized.ToString() + _partial);
-        };
-        var copyDiagnosticsButton = new WpfButton
-        {
-            Content = "Копировать журнал",
-            MinWidth = 130,
-            Padding = new WpfThickness(14, 8, 14, 8),
-            Margin = new WpfThickness(8, 0, 0, 0)
-        };
-        buttons.Children.Add(copyDiagnosticsButton);
-        copyDiagnosticsButton.Click += (_, _) =>
-        {
-            if (!string.IsNullOrWhiteSpace(_diagnostics.Text))
-                System.Windows.Clipboard.SetText(_diagnostics.Text);
-        };
+        buttons.Children.Add(_showDiagnostics);
+        _showDiagnostics.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Visible;
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
-        controls.Children.Add(new TextBlock { Text = "Подробный журнал обработки", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 2, 0, 4) });
-        controls.Children.Add(_diagnostics);
         DockPanel.SetDock(controls, Dock.Top);
-        root.Children.Add(controls);
-        root.Children.Add(new Border
+        mainContent.Children.Add(controls);
+        mainContent.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(8),
             Background = System.Windows.Application.Current.TryFindResource("DayBellCard") as WpfBrush ?? WpfBrushes.WhiteSmoke,
             Child = _transcript
         });
+        root.Children.Add(mainContent);
+
+        // The log is a modal-looking layer inside this window: it never changes the
+        // transcription layout and can be dismissed without hiding the window.
+        _diagnostics.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellReadOnly");
+        _diagnostics.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "DayBellText");
+        _diagnostics.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "DayBellLine");
+        _diagnosticsOverlay.Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
+        var logPanel = new Border
+        {
+            Margin = new WpfThickness(18),
+            Padding = new WpfThickness(12),
+            CornerRadius = new CornerRadius(10),
+            Background = System.Windows.Application.Current.TryFindResource("DayBellSurface") as WpfBrush ?? WpfBrushes.White,
+            BorderBrush = System.Windows.Application.Current.TryFindResource("DayBellLine") as WpfBrush ?? WpfBrushes.Gray,
+            BorderThickness = new WpfThickness(1),
+            MaxWidth = 1100,
+            MaxHeight = 900,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        var logLayout = new DockPanel();
+        var logHeader = new DockPanel { LastChildFill = false, Margin = new WpfThickness(0, 0, 0, 10) };
+        var logTitle = new TextBlock { Text = "Журнал обработки", FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(logTitle, Dock.Left);
+        logHeader.Children.Add(logTitle);
+        var logActions = new StackPanel { Orientation = WpfOrientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var copyLogButton = CreateOverlayIconButton("M 5,3 H 14 V 14 H 5 Z M 2,6 H 1 V 17 H 11 V 16", "Копировать журнал");
+        copyLogButton.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_diagnostics.Text))
+                System.Windows.Clipboard.SetText(_diagnostics.Text);
+        };
+        var closeLogButton = CreateOverlayIconButton("M 3,3 L 15,15 M 15,3 L 3,15", "Закрыть журнал");
+        closeLogButton.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Collapsed;
+        logActions.Children.Add(copyLogButton);
+        logActions.Children.Add(closeLogButton);
+        logHeader.Children.Add(logActions);
+        DockPanel.SetDock(logHeader, Dock.Top);
+        logLayout.Children.Add(logHeader);
+        logLayout.Children.Add(_diagnostics);
+        logPanel.Child = logLayout;
+        _diagnosticsOverlay.Children.Add(logPanel);
+        Panel.SetZIndex(_diagnosticsOverlay, 100);
+        root.Children.Add(_diagnosticsOverlay);
         Content = root;
 
         _start.Click += Start_Click;
@@ -253,6 +274,36 @@ public sealed class LiveTranscriptionWindow : Window
             _diagnostics.Text = _diagnostics.Text[^maxCharacters..];
         _diagnostics.CaretIndex = _diagnostics.Text.Length;
         _diagnostics.ScrollToEnd();
+    }
+
+    private static WpfButton CreateOverlayIconButton(string geometry, string tooltip)
+    {
+        var icon = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(geometry),
+            Width = 17,
+            Height = 17,
+            Stretch = Stretch.Uniform,
+            StrokeThickness = 1.7,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            IsHitTestVisible = false
+        };
+        icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "DayBellText");
+        var button = new WpfButton
+        {
+            Content = icon,
+            Width = 36,
+            Height = 34,
+            Padding = new WpfThickness(8),
+            Margin = new WpfThickness(6, 0, 0, 0),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        button.ToolTip = tooltip;
+        System.Windows.Automation.AutomationProperties.SetName(button, tooltip);
+        return button;
     }
 
     private static void SetTransportIcon(WpfButton button, string geometry, string tooltip)
