@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DayBell.Windows.Runtime;
+using DayBell.Windows.Diagnostics;
 using DayBell.Windows.Sync;
 using System.IO;
 using WpfCheckBox = System.Windows.Controls.CheckBox;
@@ -320,6 +321,11 @@ public sealed class LiveTranscriptionWindow : Window
     {
         var entry = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz}] [{level}] {message}{Environment.NewLine}";
         _diagnostics.AppendText(entry);
+        // The recognition journal must survive closing/reopening the window and app.
+        // Persist every entry (including the full exception text written by LogException)
+        // to the diagnostics journal so local-processing failures remain inspectable
+        // after the automatic server fallback has started.
+        DiagnosticLog.Write($"Recognition/{level}", message);
         // Keep the in-window log bounded during long recording sessions.
         const int maxCharacters = 180_000;
         if (_diagnostics.Text.Length > maxCharacters)
