@@ -24,11 +24,12 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private const int NotesPageSize = 10;
     private readonly ObservableCollection<WorkspaceNoteItem> _notes = [];
     private readonly List<WorkspaceNoteItem> _allNotes = [];
-    private readonly ObservableCollection<PersonalHubTranscriptSegmentDto> _transcriptSegments = [];
-    private readonly List<PersonalHubTranscriptSegmentDto> _allTranscriptSegments = [];
     private int _notesPage = 1;
     private PersonalHubClient? _client;
     private PersonalHubTranscriptDto? _activeTranscript;
+    private PersonalHubTranscriptDto[] _allTranscripts = [];
+    private PersonalHubIntelligenceDto[] _allAnalyses = [];
+    private bool _suppressVersionSelection;
     private PersonalHubTranscriptSpeakerDto[] _transcriptSpeakers = [];
     private PersonalHubSpeakerProfileDto[] _speakerProfiles = [];
     private PersonalHubNoteDto? _selected;
@@ -49,7 +50,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         RetainMediaToggle.IsChecked = meeting.RetainMedia;
         _loading = false;
         NotesList.ItemsSource = _notes;
-        TranscriptSegmentsList.ItemsSource = _transcriptSegments;
         MeetingTitle.Text = meeting.Title;
         MeetingDetails.Text = $"{meeting.MeetingAt.ToLocalTime():dddd, d MMMM yyyy · HH:mm}" +
             (meetingTypeName is null ? "" : $" · {meetingTypeName}");
@@ -272,64 +272,41 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         {
             await EnsureClientAsync();
             MediaStatusText.Text = "Загружаем транскрипции и AI-анализ…";
-            var transcripts = await _client!.GetTranscriptsAsync(_meeting.Id);
-            var analyses = await _client.GetMeetingIntelligenceAsync(_meeting.Id);
+            _allTranscripts = (await _client!.GetTranscriptsAsync(_meeting.Id))
+                .OrderByDescending(x => x.Version).ToArray();
+            _allAnalyses = (await _client.GetMeetingIntelligenceAsync(_meeting.Id))
+                .OrderByDescending(x => x.Version).ToArray();
             var intelligenceJobs = await _client.GetMeetingIntelligenceJobsAsync(_meeting.Id);
             var activeIntelligenceJob = intelligenceJobs.FirstOrDefault(x =>
                 x.Status is "queued" or "running" or "waiting_for_window" or "waiting_for_capacity");
-            var latestTranscript = transcripts.OrderByDescending(x => x.Version).FirstOrDefault();
-            var latestAnalysis = analyses.OrderByDescending(x => x.Version).FirstOrDefault();
+
+            var latestTranscript = _allTranscripts.FirstOrDefault();
+            var latestAnalysis = _allAnalyses.FirstOrDefault();
             var sourceTranscript = latestAnalysis is null
                 ? latestTranscript
-                : transcripts.FirstOrDefault(x => x.Id == latestAnalysis.TranscriptId) ?? latestTranscript;
-            TranscriptInfoText.Text = sourceTranscript is null
-                ? "Транскрипция пока отсутствует."
-                : $"Транскрипция v{sourceTranscript.Version} · {sourceTranscript.Provider} / {sourceTranscript.Model}" +
-                  (string.IsNullOrWhiteSpace(sourceTranscript.Language) ? "" : $" · {sourceTranscript.Language}") +
-                  (sourceTranscript.Id != latestTranscript?.Id ? " · источник текущего AI-анализа" : "");
-            _activeTranscript = sourceTranscript;
-            _transcriptSpeakers = sourceTranscript is null
-                ? []
-                : await _client.GetTranscriptSpeakersAsync(sourceTranscript.Id);
+                : _allTranscripts.FirstOrDefault(x => x.Id == latestAnalysis.TranscriptId) ?? latestTranscript;
+
+            _suppressVersionSelection = true;
+            TranscriptVersionPicker.ItemsSource = _allTranscripts
+                .Select(x => new VersionChoice(x.Id, $"v{x.Version}")).ToArray();
+            TranscriptVersionPicker.DisplayMemberPath = nameof(VersionChoice.Label);
+            TranscriptVersionPicker.SelectedValuePath = nameof(VersionChoice.Id);
+            TranscriptVersionPicker.SelectedValue = sourceTranscript?.Id;
+            TranscriptVersionPicker.IsEnabled = _allTranscripts.Length > 0;
+
+            AnalysisVersionPicker.ItemsSource = _allAnalyses
+                .Select(x => new VersionChoice(x.Id, $"v{x.Version}")).ToArray();
+            AnalysisVersionPicker.DisplayMemberPath = nameof(VersionChoice.Label);
+            AnalysisVersionPicker.SelectedValuePath = nameof(VersionChoice.Id);
+            AnalysisVersionPicker.SelectedValue = latestAnalysis?.Id;
+            AnalysisVersionPicker.IsEnabled = _allAnalyses.Length > 0;
+            _suppressVersionSelection = false;
+
             _speakerProfiles = await _client.GetSpeakerProfilesAsync();
-            TranscriptSpeakerPicker.ItemsSource = _transcriptSpeakers;
-            TranscriptSpeakerPicker.SelectedIndex = _transcriptSpeakers.Length > 0 ? 0 : -1;
-            SpeakerProfilePicker.ItemsSource = _speakerProfiles;
-            SpeakerProfilePicker.SelectedIndex = -1;
-            SpeakerNameBox.Text = "";
-            CreateSpeakerProfileButton.IsEnabled = _transcriptSpeakers.Length > 0;
-            AddSpeakerSampleButton.IsEnabled = _transcriptSpeakers.Length > 0 && _speakerProfiles.Length > 0;
-            SpeakerProfileStatus.Text = _transcriptSpeakers.Length == 0
-                ? "Для этой транскрипции нет выделенных говорящих."
-                : "Выбери спикера, затем создай профиль или добавь образец к существующему.";
-            var segments = sourceTranscript is null
-                ? Array.Empty<PersonalHubTranscriptSegmentDto>()
-                : await _client.GetTranscriptSegmentsAsync(sourceTranscript.Id);
-            _allTranscriptSegments.Clear();
-            _allTranscriptSegments.AddRange(segments.OrderBy(x => x.Sequence));
-            _transcriptSegments.Clear();
-            foreach (var segment in _allTranscriptSegments)
-                _transcriptSegments.Add(segment);
-            TranscriptSegmentsList.SelectedItem = null;
-            TranscriptSegmentsList.Visibility = Visibility.Visible;
-            EvidenceButtonsPanel.Children.Clear();
-            _displayedAnalysis = latestAnalysis;
-            if (latestAnalysis is null)
-            {
-                AnalysisText.Text = "AI-анализ ещё не создан.";
-                ExportAnalysisButton.IsEnabled = false;
-                AnalyzeButton.IsEnabled = latestTranscript is not null;
-            }
-            else
-            {
-                AnalysisText.Text = BuildAnalysisText(latestAnalysis);
-                ExportAnalysisButton.IsEnabled = true;
-                AddEvidenceButtons("Темы", latestAnalysis.Topics);
-                AddEvidenceButtons("Решения", latestAnalysis.Decisions);
-                AddEvidenceButtons("Открытые вопросы", latestAnalysis.OpenQuestions);
-                AddEvidenceButtons("Предложения задач", latestAnalysis.ActionItems);
-                AnalyzeButton.IsEnabled = latestTranscript is not null;
-            }
+            await LoadTranscriptVersionAsync(sourceTranscript);
+            ApplyAnalysisVersion(latestAnalysis);
+            AnalyzeButton.IsEnabled = latestTranscript is not null;
+
             if (activeIntelligenceJob is not null)
             {
                 var stage = activeIntelligenceJob.StageMessage ?? activeIntelligenceJob.Stage ?? activeIntelligenceJob.Status;
@@ -343,7 +320,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 {
                     "failed" => $"Последний AI-анализ завершился с ошибкой: {latestJob.ErrorMessage ?? latestJob.ErrorCode ?? "неизвестная ошибка"}",
                     "cancelled" => "Последний AI-анализ отменён.",
-                    _ => $"Транскрипций: {transcripts.Length} · версий AI-анализа: {analyses.Length}"
+                    _ => $"Транскрипций: {_allTranscripts.Length} · версий AI-анализа: {_allAnalyses.Length}"
                 };
             }
         }
@@ -356,7 +333,58 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         }
     }
 
+    private async void TranscriptVersionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressVersionSelection || TranscriptVersionPicker.SelectedValue is not Guid transcriptId)
+            return;
+        var transcript = _allTranscripts.FirstOrDefault(x => x.Id == transcriptId);
+        if (transcript is null) return;
+        try { await LoadTranscriptVersionAsync(transcript); }
+        catch (Exception exception) { MediaStatusText.Text = $"Не удалось загрузить транскрипцию: {exception.Message}"; }
+    }
 
+    private async Task LoadTranscriptVersionAsync(PersonalHubTranscriptDto? transcript)
+    {
+        _activeTranscript = transcript;
+        TranscriptInfoText.Text = transcript is null
+            ? "Транскрипция пока отсутствует."
+            : $"Транскрипция v{transcript.Version} · {transcript.Provider} / {transcript.Model}" +
+              (string.IsNullOrWhiteSpace(transcript.Language) ? "" : $" · {transcript.Language}");
+
+        _transcriptSpeakers = transcript is null
+            ? []
+            : await _client!.GetTranscriptSpeakersAsync(transcript.Id);
+        TranscriptSpeakerPicker.ItemsSource = _transcriptSpeakers;
+        TranscriptSpeakerPicker.SelectedIndex = _transcriptSpeakers.Length > 0 ? 0 : -1;
+        SpeakerProfilePicker.ItemsSource = _speakerProfiles;
+        SpeakerProfilePicker.SelectedIndex = -1;
+        SpeakerNameBox.Text = "";
+        CreateSpeakerProfileButton.IsEnabled = _transcriptSpeakers.Length > 0;
+        AddSpeakerSampleButton.IsEnabled = _transcriptSpeakers.Length > 0 && _speakerProfiles.Length > 0;
+        SpeakerProfileStatus.Text = _transcriptSpeakers.Length == 0
+            ? "Для этой транскрипции нет выделенных говорящих."
+            : "Выбери спикера, затем создай профиль или добавь образец к существующему.";
+
+        var segments = transcript is null
+            ? Array.Empty<PersonalHubTranscriptSegmentDto>()
+            : await _client!.GetTranscriptSegmentsAsync(transcript.Id);
+        TranscriptTextBlock.Text = BuildTranscriptText(transcript?.FullText ?? "", segments);
+        TranscriptTextScrollViewer.ScrollToTop();
+    }
+
+    private void AnalysisVersionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressVersionSelection || AnalysisVersionPicker.SelectedValue is not Guid analysisId)
+            return;
+        ApplyAnalysisVersion(_allAnalyses.FirstOrDefault(x => x.Id == analysisId));
+    }
+
+    private void ApplyAnalysisVersion(PersonalHubIntelligenceDto? analysis)
+    {
+        _displayedAnalysis = analysis;
+        AnalysisText.Text = analysis is null ? "AI-анализ ещё не создан." : BuildAnalysisText(analysis);
+        ExportAnalysisButton.IsEnabled = analysis is not null;
+    }
 
     private void ObserveIntelligenceJob(Guid jobId)
     {
@@ -480,48 +508,35 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         TranscriptCard.Height = Math.Max(240, ActualHeight * 0.75);
     }
 
-    private void AddEvidenceButtons(string groupName, JsonElement items)
+    private static string BuildTranscriptText(
+        string fullText, IReadOnlyList<PersonalHubTranscriptSegmentDto> segments)
     {
-        if (items.ValueKind != JsonValueKind.Array) return;
-        foreach (var item in items.EnumerateArray())
+        if (segments.Count == 0) return fullText;
+        var turns = new List<(Guid? SpeakerId, string? SpeakerName, StringBuilder Text)>();
+        foreach (var segment in segments.OrderBy(x => x.Sequence))
         {
-            if (!item.TryGetProperty("evidence_segments", out var evidence) || evidence.ValueKind != JsonValueKind.Array)
-                continue;
-            var title = item.TryGetProperty("title", out var titleElement) ? titleElement.GetString() : groupName;
-            foreach (var sequenceElement in evidence.EnumerateArray())
-            {
-                if (!sequenceElement.TryGetInt32(out var sequence)) continue;
-                var segment = _allTranscriptSegments.FirstOrDefault(x => x.Sequence == sequence);
-                if (segment is null) continue;
-                var button = new System.Windows.Controls.Button
-                {
-                    Content = $"{groupName}: {title} · {segment.DisplayText}",
-                    Margin = new Thickness(0, 0, 6, 6),
-                    Padding = new Thickness(8, 4, 8, 4),
-                    ToolTip = segment.Text
-                };
-                button.Click += (_, _) =>
-                {
-                    TranscriptSegmentsList.Visibility = Visibility.Visible;
-                    TranscriptSegmentsList.SelectedItem = segment;
-                    TranscriptSegmentsList.ScrollIntoView(segment);
-                    TranscriptSegmentsList.Focus();
-                };
-                EvidenceButtonsPanel.Children.Add(button);
-            }
+            var text = segment.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            var sameSpeaker = turns.Count > 0 &&
+                turns[^1].SpeakerId == segment.SpeakerId &&
+                string.Equals(turns[^1].SpeakerName, segment.SpeakerName, StringComparison.Ordinal);
+            if (!sameSpeaker)
+                turns.Add((segment.SpeakerId, segment.SpeakerName, new StringBuilder()));
+            var output = turns[^1].Text;
+            if (output.Length > 0 && !char.IsPunctuation(text[0]) && !char.IsWhiteSpace(text[0]))
+                output.Append(' ');
+            output.Append(text);
         }
-    }
-
-    private void TranscriptSegmentsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (TranscriptSegmentsList.SelectedItem is PersonalHubTranscriptSegmentDto segment)
-            MediaStatusText.Text = $"Фрагмент {segment.Sequence + 1} · {segment.StartSeconds:0.0}–{segment.EndSeconds:0.0} сек.";
+        if (turns.Count == 0) return fullText;
+        return string.Join(Environment.NewLine, turns.Select(turn =>
+            string.IsNullOrWhiteSpace(turn.SpeakerName)
+                ? turn.Text.ToString()
+                : $"{turn.SpeakerName}: {turn.Text}"));
     }
 
     private static string BuildAnalysisText(PersonalHubIntelligenceDto analysis)
     {
         var output = new StringBuilder();
-        output.AppendLine($"Анализ v{analysis.Version}");
         AppendGroup(output, "Темы", analysis.Topics);
         AppendGroup(output, "Решения", analysis.Decisions);
         AppendGroup(output, "Открытые вопросы", analysis.OpenQuestions);
@@ -568,9 +583,14 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
     private static void AppendGroup(StringBuilder output, string title, JsonElement items)
     {
-        if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() == 0) return;
+        if (items.ValueKind != JsonValueKind.Array) return;
         output.AppendLine();
         output.AppendLine(title);
+        if (items.GetArrayLength() == 0)
+        {
+            output.AppendLine("—");
+            return;
+        }
         foreach (var item in items.EnumerateArray())
         {
             output.AppendLine($"• {(item.TryGetProperty("title", out var name) ? name.GetString() : "Без названия")}");
@@ -580,8 +600,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 metadata.Add($"Ответственный: {owner.GetString()}");
             if (item.TryGetProperty("due_date", out var due) && due.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(due.GetString()))
                 metadata.Add($"Срок: {due.GetString()}");
-            if (item.TryGetProperty("evidence_segments", out var evidence) && evidence.ValueKind == JsonValueKind.Array)
-                metadata.Add($"Сегменты: {string.Join(", ", evidence.EnumerateArray().Select(x => x.ToString()))}");
             if (metadata.Count > 0) output.AppendLine(string.Join(" · ", metadata));
         }
     }
