@@ -113,7 +113,8 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
     /// </summary>
     public void Abort()
     {
-        if (_stopped) return;
+        // StopAsync marks the session stopped before awaiting the worker. Abort must
+        // still be able to kill that in-flight stop request when its inference hangs.
         _stopped = true;
         try
         {
