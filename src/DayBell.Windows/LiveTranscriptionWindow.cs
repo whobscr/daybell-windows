@@ -53,7 +53,11 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfButton _start = CreateTransportButton("M 2,1 L 14,9 L 2,17 Z", "Начать запись");
     private readonly WpfButton _pause = CreateTransportButton("M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза", false);
     private readonly WpfButton _stop = CreateTransportButton("M 3,3 H 15 V 15 H 3 Z", "Завершить запись", false);
-    private readonly WpfButton _retry = new() { Content = "Повторить сохранение", MinWidth = 150, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
+    private readonly WpfButton _retry = new() { Visibility = Visibility.Collapsed, IsEnabled = false };
+    private readonly WpfButton _queueToggle = new() { Content = "Очередь (0)", MinWidth = 110, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
+    private readonly Border _queuePanel = new() { Width = 340, Padding = new WpfThickness(12), Margin = new WpfThickness(12, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly StackPanel _queueRows = new();
+    private readonly LiveRecordingQueueService _recordingQueue;
     private readonly StringBuilder _finalized = new();
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
@@ -105,7 +109,7 @@ public sealed class LiveTranscriptionWindow : Window
 
         var root = new Grid { Margin = new WpfThickness(22) };
         root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "DayBellSurface");
-        var mainContent = new DockPanel();
+        var mainLayout = new DockPanel();
         var controls = new StackPanel();
         controls.Children.Add(new TextBlock
         {
@@ -129,29 +133,58 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
         buttons.Children.Add(_stop);
-        buttons.Children.Add(_retry);
-        _retry.Click += async (_, _) =>
+        buttons.Children.Add(_queueToggle);
+        _queueToggle.Click += (_, _) => _queuePanel.Visibility = _queuePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        var copyButton = new WpfButton
         {
-            if (_recordingPath is null || _occurrenceId is null || !File.Exists(_recordingPath)) return;
-            _retry.IsEnabled = false;
-            await SubmitRecordingAsync(_occurrenceId.Value, _recordingPath);
+            Content = "Копировать",
+            MinWidth = 100,
+            Padding = new WpfThickness(14, 8, 14, 8),
+            Margin = new WpfThickness(8, 0, 0, 0)
+        };
+        buttons.Children.Add(copyButton);
+        copyButton.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
+                System.Windows.Clipboard.SetText(_finalized.ToString() + _partial);
+        };
+        var copyDiagnosticsButton = new WpfButton
+        {
+            Content = "Копировать журнал",
+            MinWidth = 130,
+            Padding = new WpfThickness(14, 8, 14, 8),
+            Margin = new WpfThickness(8, 0, 0, 0)
+        };
+        buttons.Children.Add(copyDiagnosticsButton);
+        copyDiagnosticsButton.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_diagnostics.Text))
+                System.Windows.Clipboard.SetText(_diagnostics.Text);
         };
         buttons.Children.Add(_showDiagnostics);
         _showDiagnostics.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Visible;
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
         DockPanel.SetDock(controls, Dock.Top);
-        mainContent.Children.Add(controls);
-        mainContent.Children.Add(new Border
+        mainLayout.Children.Add(controls);
+        var queueLayout = new DockPanel();
+        var queueHeader = new TextBlock { Text = "Очередь записей", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new WpfThickness(0, 0, 0, 8) };
+        DockPanel.SetDock(queueHeader, Dock.Top);
+        queueLayout.Children.Add(queueHeader);
+        queueLayout.Children.Add(new ScrollViewer { Content = _queueRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        _queuePanel.Child = queueLayout;
+        _queuePanel.SetResourceReference(Border.BackgroundProperty, "DayBellCard");
+        DockPanel.SetDock(_queuePanel, Dock.Right);
+        mainLayout.Children.Add(_queuePanel);
+        mainLayout.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(8),
             Background = System.Windows.Application.Current.TryFindResource("DayBellCard") as WpfBrush ?? WpfBrushes.WhiteSmoke,
             Child = _transcript
         });
-        root.Children.Add(mainContent);
+        root.Children.Add(mainLayout);
 
-        // The log is a modal-looking layer inside this window: it never changes the
-        // transcription layout and can be dismissed without hiding the window.
+        // Keep the diagnostic log in a dismissible overlay without taking space from the live transcript.
         _diagnostics.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellReadOnly");
         _diagnostics.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "DayBellText");
         _diagnostics.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "DayBellLine");
@@ -196,6 +229,9 @@ public sealed class LiveTranscriptionWindow : Window
         root.Children.Add(_diagnosticsOverlay);
         Content = root;
 
+        _recordingQueue = new LiveRecordingQueueService(_credentialStore);
+        _recordingQueue.Changed += RefreshQueuePanel;
+        RefreshQueuePanel();
         _start.Click += Start_Click;
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
@@ -817,15 +853,22 @@ public sealed class LiveTranscriptionWindow : Window
             if (_recordingPath is not null && File.Exists(_recordingPath) && _occurrenceId is Guid occurrenceId)
             {
                 var recording = new FileInfo(_recordingPath);
-                if (recording.Length == 0)
+                if (recording.Length <= 44)
                 {
-                    _retry.IsEnabled = true;
-                    AppendDiagnostic("ERROR", $"Записанный WAV пуст. occurrenceId={occurrenceId}; path={recording.FullName}. Файл оставлен для диагностики.");
-                    SetStatus($"Финальная обработка не запущена: записанный WAV пуст ({recording.FullName}).");
+                    _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription);
+                    _recordingPath = null;
+                    _occurrenceId = null;
+                    AppendDiagnostic("ERROR", $"Записанный WAV пуст. occurrenceId={occurrenceId}; path={recording.FullName}. Файл оставлен в очереди для диагностики.");
+                    AppendDiagnostic("WARN", "Пустой WAV оставлен в очереди для диагностики.");
+                    SetStatus("Запись остановлена. Можно начинать следующую встречу.");
                     return;
                 }
                 AppendDiagnostic("INFO", $"Запись сохранена: {recording.FullName}; размер: {recording.Length:N0} байт; длительность сессии: {DateTimeOffset.UtcNow - _sessionStartedAt}. Маршрут: {(_useLocalTranscription ? "локальный" : "серверный")}.");
-                await SubmitRecordingAsync(occurrenceId, _recordingPath);
+                _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription);
+                _recordingPath = null;
+                _occurrenceId = null;
+                AppendDiagnostic("INFO", "Завершённая запись передана в фоновую очередь; можно начинать следующую встречу.");
+                SetStatus("Запись остановлена. Можно начинать следующую встречу.");
             }
             else if (_recordingPath is not null)
             {
@@ -844,37 +887,47 @@ public sealed class LiveTranscriptionWindow : Window
         finally { _stopping = false; }
     }
 
-    private string? RecoverPendingRecordings()
-    {
-        var recordingDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DayBell", "live-recordings");
-        if (!Directory.Exists(recordingDirectory)) return null;
 
-        string? pending = null;
-        var pendingFiles = Directory.GetFiles(recordingDirectory, "live-*.wav")
-            .OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
-        foreach (var candidate in pendingFiles)
+    private void RefreshQueuePanel()
+    {
+        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.InvokeAsync(RefreshQueuePanel); return; }
+        _queueRows.Children.Clear();
+        var items = _recordingQueue.Items;
+        var active = items.Count(item => item.IsWorking);
+        var waiting = items.Count - active;
+        _queueToggle.Content = $"Очередь ({items.Count}) · {active} в работе";
+        _queueToggle.IsEnabled = items.Count > 0;
+        if (items.Count == 0)
         {
-            try
-            {
-                var recoveredBytes = LiveAudioWavRecorder.RecoverInterruptedRecording(candidate);
-                AppendDiagnostic("INFO", $"Восстановлен аварийно завершённый WAV: {candidate}; PCM bytes={recoveredBytes}.");
-                pending ??= candidate;
-            }
-            catch (Exception recoveryException)
-            {
-                LogException($"Не удалось восстановить WAV {candidate}; исходный файл оставлен без изменений.", recoveryException);
-            }
+            _queueRows.Children.Add(new TextBlock { Text = "Нет записей, требующих внимания.", TextWrapping = TextWrapping.Wrap });
+            return;
         }
-        return pending;
+        _queueRows.Children.Add(new TextBlock { Text = $"Всего: {items.Count} · обрабатывается: {active} · ожидает: {waiting}", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 0, 0, 8) });
+        foreach (var item in items.OrderByDescending(x => x.CreatedAt))
+        {
+            var row = new StackPanel { Margin = new WpfThickness(0, 0, 0, 12) };
+            row.Children.Add(new TextBlock { Text = $"{item.CreatedAt:dd.MM.yyyy HH:mm:ss} · {item.OccurrenceId.ToString("N")[..8]}", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            row.Children.Add(new TextBlock { Text = $"{item.Duration:hh\\:mm\\:ss} · {item.SizeBytes:N0} байт · {(item.UseLocal ? "локальная GPU" : "сервер")}", Foreground = WpfBrushes.Gray });
+            row.Children.Add(new TextBlock { Text = item.Status, TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 3, 0, 3) });
+            if (!string.IsNullOrWhiteSpace(item.Error)) row.Children.Add(new TextBlock { Text = item.Error, TextWrapping = TextWrapping.Wrap, Foreground = WpfBrushes.IndianRed });
+            var actions = new StackPanel { Orientation = WpfOrientation.Horizontal };
+            var retry = new WpfButton { Content = "Отправить / повторить", Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44 };
+            retry.Click += (_, _) => _recordingQueue.Retry(item);
+            actions.Children.Add(retry);
+            var remove = new WpfButton { Content = "Удалить локально", Padding = new WpfThickness(8, 4, 8, 4), Margin = new WpfThickness(6, 0, 0, 0), IsEnabled = !item.IsProcessing };
+            remove.Click += (_, _) => { if (MessageBox.Show("Удалить WAV и маркеры этой записи? Это действие нельзя отменить.", "DayBell", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) _recordingQueue.RemoveLocal(item); };
+            actions.Children.Add(remove);
+            row.Children.Add(actions);
+            row.Children.Add(new Separator { Margin = new WpfThickness(0, 8, 0, 0) });
+            _queueRows.Children.Add(row);
+        }
     }
 
     private async Task LoadMeetingsAsync()
     {
         // Repair local recordings before any network/credential dependency. Recovery
         // must still happen when PersonalHub is unavailable or not yet connected.
-        var pending = RecoverPendingRecordings();
+        await _recordingQueue.RestoreAsync();
         try
         {
             var credentials = await _credentialStore.LoadAsync()
@@ -887,39 +940,13 @@ public sealed class LiveTranscriptionWindow : Window
                 .ToArray();
             _meetingPicker.ItemsSource = options;
             if (options.Length > 0) _meetingPicker.SelectedIndex = 0;
-            if (pending is not null)
-            {
-                var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
-                if (parts.Length >= 3 && Guid.TryParse(parts[1], out var pendingOccurrence))
-                {
-                    _recordingPath = pending;
-                    _occurrenceId = pendingOccurrence;
-                    _useLocalTranscription = !File.Exists(pending + ".server");
-                    var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
-                    if (match is not null) _meetingPicker.SelectedItem = match;
-                    _retry.IsEnabled = true;
-                    SetStatus("Найдена незавершённая live-запись. Нажмите «Повторить сохранение», чтобы отправить её и запустить обработку.");
-                    return;
-                }
-            }
+            RefreshQueuePanel();
             SetStatus(options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.");
         }
         catch (Exception exception)
         {
-            if (pending is not null)
-            {
-                var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
-                if (parts.Length >= 3 && Guid.TryParse(parts[1], out var pendingOccurrence))
-                {
-                    _recordingPath = pending;
-                    _occurrenceId = pendingOccurrence;
-                    _useLocalTranscription = !File.Exists(pending + ".server");
-                    _retry.IsEnabled = true;
-                }
-            }
             LogException("Не удалось загрузить встречи из PersonalHub.", exception);
-            SetStatus($"Не удалось загрузить встречи из PersonalHub: {exception.Message}" +
-                (pending is not null ? $" Незавершённая запись восстановлена: {pending}" : string.Empty));
+            SetStatus($"Не удалось загрузить встречи из PersonalHub: {exception.Message}. Локальная очередь сохранена и продолжит повторы после восстановления соединения.");
             _start.IsEnabled = false;
         }
     }
