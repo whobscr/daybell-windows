@@ -236,28 +236,6 @@ def _normalise(vector: list[float]) -> list[float]:
     return [value / norm for value in vector]
 
 
-def _match_profile(embedding: list[float], profiles: list[dict]) -> str | None:
-    ranked = []
-    for profile in profiles:
-        vector = profile.get("embedding")
-        profile_id = profile.get("id")
-        if (profile.get("embedding_model") != ECAPA_MODEL
-                or profile.get("embedding_model_version") != ECAPA_MODEL
-                or profile.get("embedding_preprocessing") != ECAPA_PREPROCESSING
-                or not isinstance(vector, list) or len(vector) != len(embedding) or not profile_id):
-            continue
-        try:
-            score = sum(float(a) * float(b) for a, b in zip(embedding, vector, strict=True))
-        except (TypeError, ValueError):
-            continue
-        if math.isfinite(score):
-            ranked.append((score, str(profile_id)))
-    ranked.sort(key=lambda item: item[0], reverse=True)
-    if not ranked or ranked[0][0] < MATCH_THRESHOLD:
-        return None
-    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < MATCH_MARGIN:
-        return None
-    return ranked[0][1]
 
 
 def _load_diarization_pipeline(model_path: Path, token: str, device: str):
@@ -540,7 +518,6 @@ def transcribe(params: dict[str, Any]) -> dict:
     if stream_indices is not None:
         if not isinstance(stream_indices, list) or any(not isinstance(item, int) for item in stream_indices):
             raise ValueError("stream_indices должен быть списком целых индексов аудиодорожек.")
-    profiles = params.get("profiles") if isinstance(params.get("profiles"), list) else []
     final_device = str(params.get("final_asr_device") or "auto").lower()
     diarization_device = str(params.get("diarization_device") or "auto").lower()
     embedding_device = str(params.get("speaker_embedding_device") or "cpu").lower()
@@ -620,7 +597,7 @@ def transcribe(params: dict[str, Any]) -> dict:
             first_seen = min((turn["start"] for turn in own_turns), default=0.0)
             last_seen = max((turn["end"] for turn in own_turns), default=first_seen)
             embedding = embeddings.get(raw_speaker)
-            profile_id = _match_profile(embedding, profiles) if embedding is not None else None
+            profile_id = None
             speakers.append({
                 "speaker_key": speaker_key,
                 "profile_id": profile_id,
