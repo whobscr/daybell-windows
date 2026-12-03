@@ -5,6 +5,7 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 from fractions import Fraction
+from enum import Flag, auto
 from types import SimpleNamespace
 import sys
 
@@ -30,17 +31,13 @@ class AudioPipelineTests(unittest.TestCase):
         self.assertEqual(audio_pipeline._container_start_seconds(container, av), 2.5)
 
     def test_inspect_audio_uses_pyav_default_disposition_enum(self):
-        default_flag = object()
-
-        class FakeDisposition:
-            def __and__(self, other):
-                if other is not default_flag:
-                    raise TypeError("Disposition must be compared with its enum flag")
-                return True
+        # PyAV 16 exposes lowercase members on a stdlib enum.Flag subclass.
+        class FakeDisposition(Flag):
+            default = auto()
 
         stream = SimpleNamespace(
             index=0,
-            disposition=FakeDisposition(),
+            disposition=FakeDisposition.default,
             duration=16000,
             time_base=Fraction(1, 16000),
             start_time=0,
@@ -65,7 +62,7 @@ class AudioPipelineTests(unittest.TestCase):
             open=lambda *_args, **_kwargs: FakeContainer(),
             time_base=Fraction(1, 1_000_000),
             stream=SimpleNamespace(
-                Disposition=SimpleNamespace(DEFAULT=default_flag),
+                Disposition=SimpleNamespace(default=default_flag),
             ),
         )
         with tempfile.TemporaryDirectory() as temporary:
