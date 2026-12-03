@@ -211,6 +211,13 @@ public sealed class LiveTranscriptionWindow : Window
 
         _recordingQueue = new LiveRecordingQueueService(_credentialStore);
         _recordingQueue.Changed += RefreshQueuePanel;
+        _recordingQueue.Diagnostic += (level, message) =>
+        {
+            if (!Dispatcher.CheckAccess())
+                _ = Dispatcher.InvokeAsync(() => AppendDiagnostic(level, message, persist: false));
+            else
+                AppendDiagnostic(level, message, persist: false);
+        };
         RefreshQueuePanel();
         _meetingPicker.SelectionChanged += (_, _) =>
         {
@@ -317,7 +324,7 @@ public sealed class LiveTranscriptionWindow : Window
         AppendDiagnostic("ERROR", details);
     }
 
-    private void AppendDiagnostic(string level, string message)
+    private void AppendDiagnostic(string level, string message, bool persist = true)
     {
         var entry = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz}] [{level}] {message}{Environment.NewLine}";
         _diagnostics.AppendText(entry);
@@ -325,7 +332,8 @@ public sealed class LiveTranscriptionWindow : Window
         // Persist every entry (including the full exception text written by LogException)
         // to the diagnostics journal so local-processing failures remain inspectable
         // after the automatic server fallback has started.
-        DiagnosticLog.Write($"Recognition/{level}", message);
+        if (persist)
+            DiagnosticLog.Write($"Recognition/{level}", message);
         // Keep the in-window log bounded during long recording sessions.
         const int maxCharacters = 180_000;
         if (_diagnostics.Text.Length > maxCharacters)
@@ -904,11 +912,14 @@ public sealed class LiveTranscriptionWindow : Window
                 try
                 {
                     var stopTask = session.StopAsync();
-                    if (await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(5))) != stopTask)
+                    // T-one runs on CPU and may need longer than a short UI timeout
+                    // to flush its final decoding window. The independent WAV recorder
+                    // remains authoritative, but give live.stop enough time to finish.
+                    if (await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(30))) != stopTask)
                     {
                         session.Abort();
                         await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(2)));
-                        throw new TimeoutException("Local live.stop did not finish within 5 seconds; the worker was terminated and the WAV remains available.");
+                        throw new TimeoutException("Local live.stop did not finish within 30 seconds; the worker was terminated and the WAV remains available for final processing.");
                     }
                     var final = await stopTask;
                     if (!string.IsNullOrWhiteSpace(final))
