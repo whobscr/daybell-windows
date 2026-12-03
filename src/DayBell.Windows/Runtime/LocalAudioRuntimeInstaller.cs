@@ -77,7 +77,7 @@ public sealed class LocalAudioRuntimeInstaller
             if (!File.Exists(stagedExecutable) || !File.Exists(pythonPathConfig))
                 throw new InvalidDataException("В архиве Python отсутствуют обязательные python.exe или python311._pth.");
 
-            ConfigureEmbeddedPython(pythonPathConfig, stagingDirectory);
+            ConfigureEmbeddedPython(pythonPathConfig);
             Directory.CreateDirectory(Path.Combine(stagingDirectory, "Lib", "site-packages"));
 
             await DownloadFileAsync(PipBootstrapUrl, bootstrapPath, MaximumBootstrapBytes,
@@ -185,7 +185,7 @@ public sealed class LocalAudioRuntimeInstaller
         }
     }
 
-    private static void ConfigureEmbeddedPython(string pathFile, string runtimeDirectory)
+    private static void ConfigureEmbeddedPython(string pathFile)
     {
         var lines = File.ReadAllLines(pathFile).ToList();
         if (!lines.Any(line => string.Equals(line.Trim(), "Lib\\site-packages", StringComparison.OrdinalIgnoreCase)))
@@ -279,21 +279,24 @@ public sealed class LocalAudioRuntimeInstaller
 
     private static async Task<bool> HasPipAsync(string executable, CancellationToken cancellationToken)
     {
-        try
+        using var process = Process.Start(new ProcessStartInfo
         {
-            await RunPythonAsync(executable, new[] { "-m", "pip", "--version" },
-                Path.Combine(Path.GetTempPath(), $"daybell-pip-check-{Guid.NewGuid():N}.log"), cancellationToken);
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (
-            exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
+            FileName = executable,
+            ArgumentList = { "-m", "pip", "--version" },
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetDirectoryName(executable)!
+        });
+        if (process is null)
             return false;
-        }
+
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        await Task.WhenAll(stdoutTask, stderrTask);
+        return process.ExitCode == 0;
     }
 
     private static async Task<string> ReadPythonVersionAsync(string executable, CancellationToken cancellationToken)
