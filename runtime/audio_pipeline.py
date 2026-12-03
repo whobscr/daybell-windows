@@ -137,7 +137,7 @@ def _extract_stream(source_path: str, stream_index: int, destination: Path) -> t
                     frame_count += int(samples.size)
             for converted in resampler.resample(None):
                 samples = converted.to_ndarray().reshape(-1)
-                output.writeframesraw(samples.astype("<i2", copy=False).tobytes())
+                output.writeframes(samples.astype("<i2", copy=False).tobytes())
                 frame_count += int(samples.size)
     if frame_count == 0:
         raise ValueError(f"Аудиодорожка {stream_index} не содержит декодируемого звука.")
@@ -285,7 +285,7 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str, requested_d
         return raw_turns, "cpu-fallback"
 
 
-def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, requested_device: str, allow_cpu_fallback: bool) -> dict[str, list[float]]:
+def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, requested_device: str, allow_cpu_fallback: bool) -> tuple[dict[str, list[float]], str]:
     import torch
     from speechbrain.inference.speaker import EncoderClassifier
 
@@ -294,23 +294,21 @@ def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, r
         if (audio.getnchannels(), audio.getframerate(), audio.getsampwidth()) != (1, SAMPLE_RATE, 2):
             raise ValueError("ECAPA input must be mono 16 kHz PCM16 WAV.")
         frame_count = audio.getnframes()
-        pcm = bytearray(audio.readframes(frame_count))
-    samples = torch.frombuffer(pcm, dtype=torch.int16).to(dtype=torch.float32).div_(32768.0)
     for turn in turns:
         speaker = str(turn["speaker"])
         start = max(0, int(float(turn["start"]) * SAMPLE_RATE))
         end = min(frame_count, int(float(turn["end"]) * SAMPLE_RATE))
         if end - start >= int(MIN_SEGMENT_SECONDS * SAMPLE_RATE):
             grouped[speaker].append((start, end))
+    device = "cuda" if requested_device in ("auto", "cuda") and torch.cuda.is_available() else "cpu"
+    if requested_device == "cuda" and device != "cuda" and not allow_cpu_fallback:
+        raise RuntimeError("Для ECAPA запрошена CUDA, но PyTorch не видит совместимый GPU.")
     if not grouped:
-        return {}
+        return {}, device
 
     cache_root = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")))
     savedir = cache_root / "speaker-embedding-ecapa"
     savedir.mkdir(parents=True, exist_ok=True)
-    device = "cuda" if requested_device in ("auto", "cuda") and torch.cuda.is_available() else "cpu"
-    if requested_device == "cuda" and device != "cuda" and not allow_cpu_fallback:
-        raise RuntimeError("Для ECAPA запрошена CUDA, но PyTorch не видит совместимый GPU.")
 
     def encode_on(target_device: str) -> dict[str, list[float]]:
         encoder = EncoderClassifier.from_hparams(
@@ -318,50 +316,52 @@ def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, r
         )
         result: dict[str, list[float]] = {}
         try:
-            for speaker, intervals in grouped.items():
-                chunks = []
-                remaining = int(MAX_SPEAKER_SECONDS * SAMPLE_RATE)
-                for start, end in sorted(intervals, key=lambda pair: pair[1] - pair[0], reverse=True):
-                    if remaining <= 0:
-                        break
-                    stop = min(end, start + remaining)
-                    crop = samples[start:stop]
-                    if crop.numel() == 0:
+            with wave.open(str(audio_path), "rb") as audio:
+                for speaker, intervals in grouped.items():
+                    chunks = []
+                    remaining = int(MAX_SPEAKER_SECONDS * SAMPLE_RATE)
+                    for start, end in sorted(intervals, key=lambda pair: pair[1] - pair[0], reverse=True):
+                        if remaining <= 0:
+                            break
+                        stop = min(end, start + remaining)
+                        audio.setpos(start)
+                        pcm = bytearray(audio.readframes(stop - start))
+                        crop = torch.frombuffer(pcm, dtype=torch.int16).to(dtype=torch.float32).div_(32768.0)
+                        if crop.numel() == 0:
+                            continue
+                        chunks.append(crop)
+                        remaining -= crop.numel()
+                    if not chunks:
                         continue
-                    chunks.append(crop)
-                    remaining -= crop.numel()
-                if not chunks:
-                    continue
-                speech = torch.cat(chunks)
-                if speech.numel() < int(MIN_TURN_SECONDS * SAMPLE_RATE):
-                    continue
-                vectors = []
-                chunk_size = 8 * SAMPLE_RATE
-                for offset in range(0, speech.numel(), chunk_size):
-                    crop = speech[offset:offset + chunk_size]
-                    if crop.numel() < int(MIN_TURN_SECONDS * SAMPLE_RATE):
+                    speech = torch.cat(chunks)
+                    if speech.numel() < int(MIN_TURN_SECONDS * SAMPLE_RATE):
                         continue
-                    with torch.inference_mode():
-                        encoded = encoder.encode_batch(crop.unsqueeze(0))
-                    vector = encoded.detach().cpu().reshape(-1).tolist()
-                    vectors.append(_normalise([float(value) for value in vector]))
-                if vectors:
-                    width = len(vectors[0])
-                    mean = [sum(vector[i] for vector in vectors) / len(vectors) for i in range(width)]
-                    result[speaker] = _normalise(mean)
+                    vectors = []
+                    chunk_size = 8 * SAMPLE_RATE
+                    for offset in range(0, speech.numel(), chunk_size):
+                        crop = speech[offset:offset + chunk_size]
+                        if crop.numel() < int(MIN_TURN_SECONDS * SAMPLE_RATE):
+                            continue
+                        with torch.inference_mode():
+                            encoded = encoder.encode_batch(crop.unsqueeze(0))
+                        vector = encoded.detach().cpu().reshape(-1).tolist()
+                        vectors.append(_normalise([float(value) for value in vector]))
+                    if vectors:
+                        width = len(vectors[0])
+                        mean = [sum(vector[i] for vector in vectors) / len(vectors) for i in range(width)]
+                        result[speaker] = _normalise(mean)
         finally:
             del encoder
         return result
 
     try:
-        return encode_on(device)
+        return encode_on(device), device
     except Exception:
         if device != "cuda" or not allow_cpu_fallback:
             raise
         torch.cuda.empty_cache()
         gc.collect()
-        return encode_on("cpu")
-
+        return encode_on("cpu"), "cpu-fallback"
 
 def _assign_speakers(segments: list[dict], turns: list[dict]) -> None:
     for segment in segments:
@@ -537,6 +537,11 @@ def transcribe(params: dict[str, Any]) -> dict:
         })["device"]
     compute_type = str(params.get("compute_type") or model_status.get("compute_type") or "int8_float16")
     cpu_threads = int(params.get("cpu_threads") or max(1, (os.cpu_count() or 2) // 2))
+    try:
+        import torch
+        torch.set_num_threads(max(1, cpu_threads))
+    except Exception:
+        pass
     language = str(params.get("language") or "ru")
     beam_size = int(params.get("beam_size") or 5)
     word_timestamps = bool(params.get("word_timestamps", True))
@@ -567,7 +572,14 @@ def transcribe(params: dict[str, Any]) -> dict:
         for segment in segments:
             segment["start"] += timeline_offset
             segment["end"] += timeline_offset
-        embeddings = _extract_embeddings(
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+        embeddings, embedding_device_used = _extract_embeddings(
             prepared_audio, raw_turns, Path(embedding_status["path"]),
             embedding_device, allow_cpu_fallback,
         )
@@ -606,7 +618,7 @@ def transcribe(params: dict[str, Any]) -> dict:
                 "asr_model": model_id,
                 "asr_device": whisper_device,
                 "diarization_device": diarization_device_used,
-                "speaker_embedding_device": embedding_device,
+                "speaker_embedding_device": embedding_device_used,
                 "sample_rate_hz": SAMPLE_RATE,
                 "channels": CHANNELS,
                 "selected_stream_indices": _selected_streams(str(path), stream_indices),
