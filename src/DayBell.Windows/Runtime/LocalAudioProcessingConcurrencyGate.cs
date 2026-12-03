@@ -1,56 +1,64 @@
 namespace DayBell.Windows.Runtime;
 
 /// <summary>
-/// Limits simultaneous local transcription jobs across all processor instances.
-/// A limit of one reserves both slots; a limit of two reserves one slot per job.
-/// The short reservation lock makes each reservation atomic and prevents mixed
-/// settings from allowing a second job into an exclusive (limit-one) run.
+/// Coordinates local transcription jobs using the user-configured concurrency limit.
+/// Zero means unlimited. There is deliberately no application-defined upper ceiling.
 /// </summary>
 internal static class LocalAudioProcessingConcurrencyGate
 {
-    private static readonly SemaphoreSlim ReservationLock = new(1, 1);
-    private static readonly SemaphoreSlim Capacity = new(2, 2);
+    private static readonly object Sync = new();
+    private static int _activeJobs;
+    private static TaskCompletionSource _capacityChanged = CreateSignal();
 
     public static async Task<IDisposable> AcquireAsync(
-        int maxConcurrentModels,
+        int maxConcurrentJobs,
         CancellationToken cancellationToken = default)
     {
-        var limit = Math.Clamp(maxConcurrentModels, 1, 2);
-        await ReservationLock.WaitAsync(cancellationToken);
-        var reservedSlots = 0;
-        try
+        if (maxConcurrentJobs < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxConcurrentJobs));
+
+        while (true)
         {
-            await Capacity.WaitAsync(cancellationToken);
-            reservedSlots++;
-            if (limit == 1)
+            Task waitTask;
+            lock (Sync)
             {
-                await Capacity.WaitAsync(cancellationToken);
-                reservedSlots++;
+                if (maxConcurrentJobs == 0 || _activeJobs < maxConcurrentJobs)
+                {
+                    checked { _activeJobs++; }
+                    return new CapacityLease();
+                }
+
+                waitTask = _capacityChanged.Task;
             }
 
-            return new CapacityLease(reservedSlots);
-        }
-        catch
-        {
-            if (reservedSlots > 0)
-                Capacity.Release(reservedSlots);
-            throw;
-        }
-        finally
-        {
-            ReservationLock.Release();
+            await waitTask.WaitAsync(cancellationToken);
         }
     }
 
-    private sealed class CapacityLease(int reservedSlots) : IDisposable
+    private static TaskCompletionSource CreateSignal() =>
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed class CapacityLease : IDisposable
     {
-        private int _reservedSlots = reservedSlots;
+        private int _released;
 
         public void Dispose()
         {
-            var slots = Interlocked.Exchange(ref _reservedSlots, 0);
-            if (slots > 0)
-                Capacity.Release(slots);
+            if (Interlocked.Exchange(ref _released, 1) != 0)
+                return;
+
+            TaskCompletionSource changed;
+            lock (Sync)
+            {
+                if (_activeJobs <= 0)
+                    throw new InvalidOperationException("Local processing concurrency counter is unbalanced.");
+
+                _activeJobs--;
+                changed = _capacityChanged;
+                _capacityChanged = CreateSignal();
+            }
+
+            changed.TrySetResult();
         }
     }
 }
