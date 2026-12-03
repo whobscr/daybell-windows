@@ -337,7 +337,9 @@ def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, r
 
     def encode_on(target_device: str) -> dict[str, list[float]]:
         encoder = EncoderClassifier.from_hparams(
-            source=str(model_path), savedir=str(savedir), run_opts={"device": target_device}
+            source=str(model_path), savedir=str(savedir),
+            overrides={"pretrained_path": str(model_path)},
+            run_opts={"device": target_device},
         )
         result: dict[str, list[float]] = {}
         try:
