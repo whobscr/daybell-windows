@@ -103,10 +103,12 @@ internal static class VideoAudioTrackExtractor
         for (var i = 0; i < selectedTracks.Count; i++)
         {
             var label = $"a{i}";
-            filters.Add($"[0:{selectedTracks[i].StreamIndex}]aresample=16000:async=1:first_pts=0[{label}]");
+            filters.Add($"[0:{selectedTracks[i].StreamIndex}]aresample=16000:async=1[{label}]");
             mixInputs.Append($"[{label}]");
         }
-        filters.Add($"{mixInputs}amix=inputs={selectedTracks.Count}:duration=longest:dropout_transition=2:normalize=0[out]");
+        // Keep source PTS so delayed tracks stay aligned. A limiter prevents summed
+        // tracks from clipping; Python's final pipeline applies its own global gain.
+        filters.Add($"{mixInputs}amix=inputs={selectedTracks.Count}:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=0.95[out]");
 
         startInfo.ArgumentList.Add("-filter_complex");
         startInfo.ArgumentList.Add(string.Join(";", filters));
