@@ -42,6 +42,16 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
         _systemDeviceId = systemDeviceId;
     }
 
+    public static string? GetDefaultCaptureDeviceId() => GetDefaultDeviceId(DataFlow.Capture, Role.Communications);
+    public static string? GetDefaultRenderDeviceId() => GetDefaultDeviceId(DataFlow.Render, Role.Multimedia);
+
+    private static string? GetDefaultDeviceId(DataFlow flow, Role role)
+    {
+        using var enumerator = new MMDeviceEnumerator();
+        try { return enumerator.GetDefaultAudioEndpoint(flow, role).ID; }
+        catch (Exception) { return null; }
+    }
+
     public static IReadOnlyList<AudioEndpointInfo> EnumerateCaptureDevices() => Enumerate(DataFlow.Capture);
     public static IReadOnlyList<AudioEndpointInfo> EnumerateRenderDevices() => Enumerate(DataFlow.Render);
 
