@@ -7,6 +7,9 @@ import model_manager
 import dependency_manager
 import audio_pipeline
 dependency_manager.configure_dll_search()
+from live_transcriber import LiveTranscriber
+
+LIVE_SESSIONS = {}
 PROTOCOL_VERSION = "1"
 RUNTIME_VERSION = "0.4.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
@@ -165,6 +168,25 @@ def dispatch(message):
             model_id = str(params.get("model_id", "small"))
             if not model_id.startswith("faster-whisper-"): model_id = "faster-whisper-" + model_id
             result = model_manager.remove_model(model_id)
+        elif method == "live.start":
+            if not model_status()["installed"]:
+                raise RuntimeError("Russian streaming model is not installed")
+            from uuid import uuid4
+            session_id = uuid4().hex
+            LIVE_SESSIONS[session_id] = LiveTranscriber(str(safe_model_path(MODEL_ID)))
+            result = {"session_id": session_id, "sample_rate_hz": 16000, "provider": "CPU"}
+        elif method == "live.audio":
+            session_id = str(params.get("session_id", ""))
+            session = LIVE_SESSIONS.get(session_id)
+            if session is None:
+                raise ValueError("Unknown live transcription session")
+            result = session.accept_base64(
+                str(params.get("samples_base64", "")),
+                int(params.get("sample_rate_hz", 0)))
+        elif method == "live.stop":
+            session_id = str(params.get("session_id", ""))
+            session = LIVE_SESSIONS.pop(session_id, None)
+            result = session.finish() if session is not None else {"final_text": ""}
         elif method == "audio.inspect":
             result = audio_pipeline.inspect_audio(str(params.get("source_path") or ""))
         elif method == "audio.transcribe":
