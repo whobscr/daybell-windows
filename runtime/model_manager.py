@@ -168,9 +168,8 @@ def install_model(model_id: str, token: str | None = None) -> dict:
     target = _model_path(model_id)
     staging = root / (model_id + ".installing")
     backup = root / (model_id + ".backup")
-    if staging.exists():
-        shutil.rmtree(staging)
-    staging.mkdir(parents=True)
+    # Keep an interrupted staging directory so Hugging Face can resume partial files.
+    staging.mkdir(parents=True, exist_ok=True)
     try:
         snapshot_download(
             repo_id=entry["repository"],
@@ -204,14 +203,16 @@ def install_model(model_id: str, token: str | None = None) -> dict:
         if backup.exists():
             shutil.rmtree(backup)
     except Exception:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        # Keep partial downloads; snapshot_download can resume them on the next attempt.
         raise
     return model_status(model_id)
 
 
 def remove_model(model_id: str) -> dict:
     target = _model_path(model_id)
+    staging = models_root() / (model_id + ".installing")
     if target.exists():
         shutil.rmtree(target)
+    if staging.exists():
+        shutil.rmtree(staging)
     return {"id": model_id, "removed": True, "path": str(target)}
