@@ -692,8 +692,8 @@ def gpu_plan(params: dict[str, Any]) -> dict:
     total = status.get("total_vram_mb") or 0
     free = status.get("free_vram_mb") or 0
     budget = int(total * target_percent / 100) if total else 0
-    minimum_free = max(required_mb, 512)
-    enough = status["available"] and free >= minimum_free and budget >= minimum_free
+    minimum_free = max(required_mb, int(total * target_percent / 100) if total else 512)
+    enough = status["available"] and free >= minimum_free and budget >= required_mb
     prefer_gpu = bool(params.get("prefer_gpu", True))
     if enough and prefer_gpu:
         device, reason = "cuda", "CUDA доступна; фактическая загрузка модели всё равно проверяется при запуске."
