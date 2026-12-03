@@ -133,9 +133,12 @@ def status() -> dict:
         }
     probe = _environment_probe(target)
     versions = probe.get("versions", {})
-    complete = probe.get("imports_ok", False) and all(
-        package in versions for package in ENVIRONMENT_PACKAGES
-    )
+    version_mismatches = {
+        package: {"expected": expected, "actual": versions.get(package)}
+        for package, expected in ENVIRONMENT_PACKAGES.items()
+        if versions.get(package) != expected
+    }
+    complete = probe.get("imports_ok", False) and not version_mismatches
     return {
         "installed": bool(complete),
         "python_executable": sys.executable,
@@ -143,7 +146,7 @@ def status() -> dict:
         "cuda_available": probe.get("cuda_available"),
         "torch_version": probe.get("torch_version"),
         "gpu_name": probe.get("gpu_name"),
-        "error": probe.get("error") or probe.get("import_errors") or probe.get("cuda_error"),
+        "error": probe.get("error") or probe.get("import_errors") or probe.get("cuda_error") or version_mismatches or None,
         "message": "ML-окружение готово." if complete else
                    "ML-окружение установлено частично или требует исправления.",
     }
