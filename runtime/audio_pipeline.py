@@ -268,6 +268,20 @@ def _load_diarization_pipeline(model_path: Path, token: str, device: str):
     return pipeline
 
 
+def _diarization_annotation(output):
+    if isinstance(output, dict):
+        annotation = output.get("exclusive_speaker_diarization")
+        if annotation is None:
+            annotation = output.get("speaker_diarization")
+    else:
+        annotation = getattr(output, "exclusive_speaker_diarization", None)
+        if annotation is None:
+            annotation = getattr(output, "speaker_diarization", output)
+    if annotation is None or not hasattr(annotation, "itertracks"):
+        raise RuntimeError("pyannote не вернул разметку говорящих.")
+    return annotation
+
+
 def _run_diarization(audio_path: Path, model_path: Path, token: str, requested_device: str, allow_cpu_fallback: bool):
     import torch
     device = "cuda" if requested_device in ("auto", "cuda") and torch.cuda.is_available() else "cpu"
@@ -279,9 +293,7 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str, requested_d
             output = pipeline(str(audio_path))
         finally:
             del pipeline
-        diarization = getattr(output, "speaker_diarization", output)
-        if isinstance(diarization, dict):
-            diarization = diarization.get("speaker_diarization")
+        diarization = _diarization_annotation(output)
         raw_turns = []
         for segment, _track, speaker in diarization.itertracks(yield_label=True):
             start, end = float(segment.start), float(segment.end)
@@ -299,9 +311,7 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str, requested_d
             output = pipeline(str(audio_path))
         finally:
             del pipeline
-        diarization = getattr(output, "speaker_diarization", output)
-        if isinstance(diarization, dict):
-            diarization = diarization.get("speaker_diarization")
+        diarization = _diarization_annotation(output)
         raw_turns = []
         for segment, _track, speaker in diarization.itertracks(yield_label=True):
             start, end = float(segment.start), float(segment.end)
