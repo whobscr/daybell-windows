@@ -88,6 +88,9 @@ public static class ThemeManager
         Set("DayBellDropdownSurface",dark?"#242735":"#FFFFFF");
         Set("DayBellDropdownText",dark?"#F1F2F8":"#20212A");
         Set("DayBellDropdownBorder",dark?"#50586D":"#BFC3D0");
+        Set("DayBellScrollTrack",dark?"#303545":"#E4E6ED");
+        Set("DayBellScrollThumb",dark?"#70798F":"#9298A8");
+        Set("DayBellScrollThumbHover",dark?"#A8B1C7":"#606A82");
     }
     private static string Normalize(string s)=>"#"+s.TrimStart('#').ToUpperInvariant();
     private static void Set(string key,string color)
