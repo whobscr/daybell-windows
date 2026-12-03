@@ -896,7 +896,7 @@ public sealed class LiveTranscriptionWindow : Window
         var active = items.Count(item => item.IsWorking);
         var waiting = items.Count - active;
         _queueToggle.Content = $"Очередь ({items.Count}) · {active} в работе";
-        _queueToggle.IsEnabled = items.Count > 0;
+        // The queue button also controls panel visibility, so it must remain usable when the queue is empty.
         if (items.Count == 0)
         {
             _queueRows.Children.Add(new TextBlock { Text = "Нет записей, требующих внимания.", TextWrapping = TextWrapping.Wrap });
