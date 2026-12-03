@@ -1087,20 +1087,31 @@ public sealed class LiveTranscriptionWindow : Window
             if (state is null)
                 return;
 
-            _trackedOccurrenceId = state.OccurrenceId;
-            _trackedTranscriptionJobId = state.TranscriptionJobId;
-            _trackedIntelligenceJobId = state.IntelligenceJobId;
-            _trackedTranscriptId = state.TranscriptId;
-
-            if (_recordingPath is null && !string.IsNullOrWhiteSpace(state.Status))
+            if (_recordingPath is null)
             {
-                SetStatus(state.Status);
-                AppendDiagnostic($"Восстановлено состояние, сохранённое {state.UpdatedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}.");
-            }
-            else if (_recordingPath is not null)
-                AppendDiagnostic("INFO", "Обнаружена незавершённая локальная WAV-запись; её состояние приоритетнее старого статуса.");
+                _trackedOccurrenceId = state.OccurrenceId;
+                _trackedTranscriptionJobId = state.TranscriptionJobId;
+                _trackedIntelligenceJobId = state.IntelligenceJobId;
+                _trackedTranscriptId = state.TranscriptId;
 
-            if (state.OccurrenceId is Guid occurrenceId &&
+                if (!string.IsNullOrWhiteSpace(state.Status))
+                {
+                    SetStatus(state.Status);
+                    AppendDiagnostic($"Восстановлено состояние, сохранённое {state.UpdatedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}.");
+                }
+            }
+            else
+            {
+                // A pending WAV is a newer, actionable item. Do not let an older job
+                // snapshot replace its status or start tracking the wrong meeting.
+                _trackedOccurrenceId = null;
+                _trackedTranscriptionJobId = null;
+                _trackedIntelligenceJobId = null;
+                _trackedTranscriptId = null;
+                AppendDiagnostic("INFO", "Обнаружена незавершённая локальная WAV-запись; её состояние приоритетнее старого статуса.");
+            }
+
+            if (_recordingPath is null && state.OccurrenceId is Guid occurrenceId &&
                 (state.TranscriptionJobId is not null || state.IntelligenceJobId is not null))
             {
                 AppendDiagnostic("INFO", "Восстанавливаем отслеживание серверной обработки из сохранённого состояния.");
