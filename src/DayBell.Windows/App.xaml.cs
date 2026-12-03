@@ -3,6 +3,8 @@ using System.IO;
 using System.IO.Pipes;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using WpfApplication = System.Windows.Application;
 
@@ -29,6 +31,11 @@ public partial class App : WpfApplication
         }
 
         base.OnStartup(e);
+        EventManager.RegisterClassHandler(
+            typeof(ComboBox),
+            UIElement.PreviewMouseLeftButtonDownEvent,
+            new MouseButtonEventHandler(ComboBox_PreviewMouseLeftButtonDown),
+            handledEventsToo: true);
         ScrollChainingBehavior.Register();
         ThemeManager.Apply(ThemeManager.LoadMode());
         if (!WindowsStartupRegistration.HasSetting())
@@ -40,6 +47,18 @@ public partial class App : WpfApplication
         window.Show();
         _activationCancellation = new CancellationTokenSource();
         _ = ListenForActivationAsync(_activationCancellation.Token);
+    }
+
+    private static void ComboBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not ComboBox comboBox || !comboBox.IsEnabled || e.ChangedButton != MouseButton.Left)
+            return;
+
+        // The popup is a separate presentation source, so this handler only runs for
+        // clicks on the ComboBox field itself (selected value, blank space, or edges).
+        comboBox.Focus();
+        comboBox.IsDropDownOpen = !comboBox.IsDropDownOpen;
+        e.Handled = true;
     }
 
     protected override void OnExit(ExitEventArgs e)
