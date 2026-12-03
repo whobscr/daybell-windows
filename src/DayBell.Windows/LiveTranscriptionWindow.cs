@@ -182,7 +182,7 @@ public sealed class LiveTranscriptionWindow : Window
             return;
         }
 
-        SetStatus(message);
+        _status.Text = message;
         AppendDiagnostic("INFO", message);
     }
 
@@ -667,7 +667,7 @@ public sealed class LiveTranscriptionWindow : Window
         {
             try { await _captureTask; }
             catch (OperationCanceledException) { }
-            catch (Exception exception) { _status.Text = $"Ошибка обработки аудиопотока: {exception.Message}"; }
+            catch (Exception exception) { LogException("Ошибка при завершении фоновой задачи аудиозахвата.", exception); SetStatus($"Ошибка обработки аудиопотока: {exception.Message}"); }
         }
         _captureTask = null;
         _captureCancellation?.Cancel();
@@ -767,7 +767,7 @@ public sealed class LiveTranscriptionWindow : Window
             }
             SetStatus(options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.");
         }
-        catch (Exception exception) { _status.Text = $"Не удалось загрузить встречи из PersonalHub: {exception.Message}"; _start.IsEnabled = false; }
+        catch (Exception exception) { LogException("Не удалось загрузить встречи из PersonalHub.", exception); SetStatus($"Не удалось загрузить встречи из PersonalHub: {exception.Message}"); _start.IsEnabled = false; }
     }
 
     private async Task SubmitRecordingAsync(Guid occurrenceId, string audioPath)
