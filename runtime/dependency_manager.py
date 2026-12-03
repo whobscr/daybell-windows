@@ -1,4 +1,4 @@
-"""Pinned, isolated ML dependencies for DayBell's embedded Python runtime."""
+"""Pinned, independently installable dependency profiles for DayBell's audio runtime."""
 from __future__ import annotations
 
 import json
@@ -22,20 +22,37 @@ NUMPY_VERSION = "2.2.6"
 SHERPA_ONNX_VERSION = "1.12.28"
 CUDA_WHEEL_INDEX = "https://download.pytorch.org/whl/cu126"
 PYPI_INDEX = "https://pypi.org/simple"
-ENVIRONMENT_PACKAGES = {
-    "torch": TORCH_VERSION,
-    "torchaudio": TORCHAUDIO_VERSION,
-    "torchvision": TORCHVISION_VERSION,
-    "faster-whisper": FASTER_WHISPER_VERSION,
-    "av": PYAV_VERSION,
-    "pyannote-audio": PYANNOTE_AUDIO_VERSION,
-    "speechbrain": SPEECHBRAIN_VERSION,
-    "torchcodec": TORCHCODEC_VERSION,
-    "torchcodec-ffmpeg": TORCHCODEC_FFMPEG_VERSION,
-    "numpy": NUMPY_VERSION,
-    "sherpa-onnx": SHERPA_ONNX_VERSION,
+
+# Live ASR deliberately excludes the heavyweight final-inference stack.
+PROFILES = {
+    "live": {
+        "label": "Live-транскрибация",
+        "packages": {"numpy": NUMPY_VERSION, "sherpa-onnx": SHERPA_ONNX_VERSION},
+        "modules": {"numpy": "numpy", "sherpa-onnx": "sherpa_onnx"},
+    },
+    "asr": {
+        "label": "Распознавание аудио",
+        "packages": {"numpy": NUMPY_VERSION, "av": PYAV_VERSION, "faster-whisper": FASTER_WHISPER_VERSION},
+        "modules": {"numpy": "numpy", "av": "av", "faster-whisper": "faster_whisper"},
+    },
+    "speaker": {
+        "label": "Анализ спикеров",
+        "packages": {
+            "numpy": NUMPY_VERSION, "torch": TORCH_VERSION,
+            "torchaudio": TORCHAUDIO_VERSION, "torchvision": TORCHVISION_VERSION,
+            "pyannote-audio": PYANNOTE_AUDIO_VERSION, "speechbrain": SPEECHBRAIN_VERSION,
+            "torchcodec": TORCHCODEC_VERSION, "torchcodec-ffmpeg": TORCHCODEC_FFMPEG_VERSION,
+        },
+        "modules": {
+            "numpy": "numpy", "torch": "torch", "torchaudio": "torchaudio",
+            "torchvision": "torchvision", "pyannote-audio": "pyannote.audio",
+            "speechbrain": "speechbrain", "torchcodec": "torchcodec",
+            "torchcodec-ffmpeg": "torchcodec_ffmpeg",
+        },
+    },
 }
 _DLL_HANDLES = []
+_VALID_PROFILES = tuple(PROFILES)
 
 
 def data_root() -> Path:
@@ -47,36 +64,43 @@ def runtime_root() -> Path:
     return data_root() / "runtime"
 
 
+def profiles_root() -> Path:
+    return runtime_root() / "dependency-profiles"
+
+
+def _validate_profile(profile: str) -> str:
+    if profile not in PROFILES:
+        raise ValueError(f"Неизвестный профиль зависимостей: {profile!r}.")
+    return profile
+
+
+def profile_root(profile: str) -> Path:
+    return profiles_root() / _validate_profile(profile)
+
+
+def profile_staging_root(profile: str) -> Path:
+    return profiles_root() / (_validate_profile(profile) + ".installing")
+
+
+def profile_backup_root(profile: str) -> Path:
+    return profiles_root() / (_validate_profile(profile) + ".backup")
+
+
 def packages_root() -> Path:
+    """Legacy monolithic package directory, retained for in-place upgrades."""
     return runtime_root() / "inference-packages"
 
 
-def staging_root() -> Path:
-    return runtime_root() / "inference-packages.installing"
+def _matches_expected_version(actual: str | None, expected: str) -> bool:
+    if not actual:
+        return False
+    if "+" in expected:
+        return actual == expected
+    return actual.split("+", 1)[0] == expected
 
 
-def backup_root() -> Path:
-    return runtime_root() / "inference-packages.backup"
-
-
-def _add_dll_directories(package_path: Path) -> None:
-    candidates = [
-        package_path / "torch" / "lib",
-        package_path / "nvidia" / "cublas" / "bin",
-        package_path / "nvidia" / "cudnn" / "bin",
-        package_path / "nvidia" / "cuda_runtime" / "bin",
-        package_path / "nvidia" / "cuda_nvrtc" / "bin",
-    ]
-    if os.name == "nt" and hasattr(os, "add_dll_directory"):
-        for directory in candidates:
-            if directory.is_dir():
-                try:
-                    _DLL_HANDLES.append(os.add_dll_directory(str(directory)))
-                except OSError:
-                    pass
-
-
-def _environment_probe(package_path: Path) -> dict:
+def _probe(profile: str, package_path: Path) -> dict:
+    definition = PROFILES[_validate_profile(profile)]
     script = r"""
 import importlib
 import importlib.metadata as metadata
@@ -86,112 +110,116 @@ import sys
 from pathlib import Path
 packages = Path(sys.argv[1])
 sys.path.insert(0, str(packages))
-import torchcodec_ffmpeg
-torchcodec_ffmpeg.install()
+profile = json.loads(sys.argv[2])
 dll_handles = []
-if os.name == "nt" and hasattr(os, "add_dll_directory"):
-    for relative in (
-        "torch/lib", "nvidia/cublas/bin", "nvidia/cudnn/bin",
-        "nvidia/cuda_runtime/bin", "nvidia/cuda_nvrtc/bin"
-    ):
+if os.name == "nt" and profile == "speaker" and hasattr(os, "add_dll_directory"):
+    for relative in ("torch/lib", "nvidia/cublas/bin", "nvidia/cudnn/bin",
+                     "nvidia/cuda_runtime/bin", "nvidia/cuda_nvrtc/bin"):
         directory = packages / relative
         if directory.is_dir():
             dll_handles.append(os.add_dll_directory(str(directory)))
-result = {"versions": {}, "imports_ok": True, "cuda_available": None,
-          "torch_version": None, "cuda_error": None}
-for package, module in {
-    "torch": "torch", "torchaudio": "torchaudio", "torchvision": "torchvision",
-    "faster-whisper": "faster_whisper", "av": "av", "pyannote-audio": "pyannote.audio",
-    "speechbrain": "speechbrain", "torchcodec": "torchcodec",
-    "torchcodec-ffmpeg": "torchcodec_ffmpeg", "numpy": "numpy",
-    "sherpa-onnx": "sherpa_onnx"
-}.items():
+if profile == "speaker":
+    try:
+        import torchcodec_ffmpeg
+        torchcodec_ffmpeg.install()
+    except Exception:
+        pass
+result = {"versions": {}, "imports_ok": True, "cuda_available": None, "torch_version": None}
+for package, module in json.loads(sys.argv[3]).items():
     try:
         result["versions"][package] = metadata.version(package)
         importlib.import_module(module)
     except Exception as exc:
         result["imports_ok"] = False
         result.setdefault("import_errors", {})[package] = f"{type(exc).__name__}: {exc}"
-try:
-    import torch
-    result["torch_version"] = str(torch.__version__)
-    result["cuda_available"] = bool(torch.cuda.is_available())
-    if result["cuda_available"]:
-        result["gpu_name"] = torch.cuda.get_device_name(0)
-except Exception as exc:
-    result["cuda_error"] = f"{type(exc).__name__}: {exc}"
+if profile == "speaker":
+    try:
+        import torch
+        result["torch_version"] = str(torch.__version__)
+        result["cuda_available"] = bool(torch.cuda.is_available())
+        if result["cuda_available"]:
+            result["gpu_name"] = torch.cuda.get_device_name(0)
+    except Exception as exc:
+        result["cuda_error"] = f"{type(exc).__name__}: {exc}"
 print(json.dumps(result))
 """
     completed = subprocess.run(
-        [sys.executable, "-c", script, str(package_path)],
-        capture_output=True, text=True, timeout=240, check=False,
+        [sys.executable, "-c", script, str(package_path), profile, json.dumps(definition["modules"])],
+        capture_output=True, text=True, timeout=300, check=False,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if completed.returncode != 0:
-        return {"versions": {}, "imports_ok": False,
-                "error": (completed.stderr or completed.stdout)[-4000:]}
+        return {"versions": {}, "imports_ok": False, "error": (completed.stderr or completed.stdout)[-4000:]}
     try:
         return json.loads(completed.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        return {"versions": {}, "imports_ok": False,
-                "error": "Не удалось разобрать результат проверки ML-окружения."}
+        return {"versions": {}, "imports_ok": False, "error": "Не удалось разобрать результат проверки профиля."}
 
 
-def _matches_expected_version(actual: str | None, expected: str) -> bool:
-    """Match the pinned release while allowing a PEP 440 local build suffix.
-
-    For packages pinned to a specific local build (for example torch +cu126),
-    the local suffix remains significant. For plain upstream pins such as
-    torchcodec 0.17.0, a wheel suffix like +cu126 does not change the release.
-    """
-    if not actual:
-        return False
-    if "+" in expected:
-        return actual == expected
-    return actual.split("+", 1)[0] == expected
-
-
-def status() -> dict:
-    target = packages_root()
-    if not target.is_dir():
-        return {
-            "installed": False, "python_executable": sys.executable,
-            "versions": {}, "cuda_available": None, "torch_version": None,
-            "message": "ML-зависимости ещё не установлены.",
-        }
-    probe = _environment_probe(target)
+def _status_from_path(profile: str, path: Path, source: str) -> dict:
+    definition = PROFILES[profile]
+    probe = _probe(profile, path)
     versions = probe.get("versions", {})
-    version_mismatches = {
+    mismatches = {
         package: {"expected": expected, "actual": versions.get(package)}
-        for package, expected in ENVIRONMENT_PACKAGES.items()
+        for package, expected in definition["packages"].items()
         if not _matches_expected_version(versions.get(package), expected)
     }
-    complete = probe.get("imports_ok", False) and not version_mismatches
+    installed = probe.get("imports_ok", False) and not mismatches
     return {
-        "installed": bool(complete),
-        "python_executable": sys.executable,
-        "versions": versions,
-        "cuda_available": probe.get("cuda_available"),
-        "torch_version": probe.get("torch_version"),
-        "gpu_name": probe.get("gpu_name"),
-        "error": probe.get("error") or probe.get("import_errors") or probe.get("cuda_error") or version_mismatches or None,
-        "message": "ML-окружение готово." if complete else
-                   "ML-окружение установлено частично или требует исправления.",
+        "profile": profile, "label": definition["label"], "installed": bool(installed),
+        "path": str(path), "source": source, "versions": versions,
+        "cuda_available": probe.get("cuda_available"), "torch_version": probe.get("torch_version"),
+        "error": probe.get("error") or probe.get("import_errors") or probe.get("cuda_error") or mismatches or None,
     }
 
 
-def install() -> dict:
-    if os.name != "nt":
-        raise RuntimeError("Установка ML-зависимостей DayBell поддерживается только в Windows.")
-    if sys.version_info[:2] != (3, 11):
-        raise RuntimeError("Для ML-зависимостей требуется приватный Python 3.11 DayBell.")
-    if status()["installed"]:
-        return status()
+def status(profile: str) -> dict:
+    profile = _validate_profile(profile)
+    target = profile_root(profile)
+    if target.is_dir():
+        result = _status_from_path(profile, target, "profile")
+        if result["installed"]:
+            return result
+    legacy = packages_root()
+    if legacy.is_dir():
+        legacy_result = _status_from_path(profile, legacy, "legacy")
+        if legacy_result["installed"]:
+            return legacy_result
+        if target.is_dir():
+            return result
+        return legacy_result
+    return {
+        "profile": profile, "label": PROFILES[profile]["label"], "installed": False,
+        "path": str(target), "source": None, "versions": {}, "cuda_available": None,
+        "torch_version": None, "error": result.get("error") if target.is_dir() else None,
+    }
 
-    runtime_root().mkdir(parents=True, exist_ok=True)
-    staging = staging_root()
-    target = packages_root()
-    backup = backup_root()
+
+def status_all() -> dict:
+    profiles = {name: status(name) for name in _VALID_PROFILES}
+    return {
+        "installed": all(item["installed"] for item in profiles.values()),
+        "python_executable": sys.executable, "profiles": profiles,
+        "versions": {key: value for item in profiles.values() for key, value in item["versions"].items()},
+        "cuda_available": profiles["speaker"]["cuda_available"],
+        "torch_version": profiles["speaker"]["torch_version"], "error": None,
+    }
+
+
+def install(profile: str) -> dict:
+    profile = _validate_profile(profile)
+    current = status(profile)
+    if current["installed"]:
+        return current
+    if os.name != "nt":
+        raise RuntimeError("Установка зависимостей DayBell поддерживается только в Windows.")
+    if sys.version_info[:2] != (3, 11):
+        raise RuntimeError("Для зависимостей требуется приватный Python 3.11 DayBell.")
+
+    root = profiles_root()
+    root.mkdir(parents=True, exist_ok=True)
+    staging, target, backup = profile_staging_root(profile), profile_root(profile), profile_backup_root(profile)
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir(parents=True)
@@ -200,39 +228,31 @@ def install() -> dict:
     environment["PIP_CACHE_DIR"] = str(runtime_root() / "pip-cache")
     environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     command = [
-        sys.executable, "-m", "pip", "install",
-        "--disable-pip-version-check", "--no-warn-script-location", "--upgrade",
-        "--target", str(staging),
-        "--index-url", PYPI_INDEX, "--extra-index-url", CUDA_WHEEL_INDEX,
-        f"torch=={TORCH_VERSION}",
-        f"torchvision=={TORCHVISION_VERSION}",
-        f"torchaudio=={TORCHAUDIO_VERSION}",
-        f"faster-whisper=={FASTER_WHISPER_VERSION}",
-        f"av=={PYAV_VERSION}",
-        f"pyannote.audio=={PYANNOTE_AUDIO_VERSION}",
-        f"speechbrain=={SPEECHBRAIN_VERSION}",
-        f"torchcodec=={TORCHCODEC_VERSION}",
-        f"torchcodec-ffmpeg=={TORCHCODEC_FFMPEG_VERSION}",
-        f"numpy=={NUMPY_VERSION}",
-        f"sherpa-onnx=={SHERPA_ONNX_VERSION}",
+        sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+        "--no-warn-script-location", "--upgrade", "--target", str(staging),
+        "--index-url", PYPI_INDEX,
     ]
+    if profile == "speaker":
+        command.extend(["--extra-index-url", CUDA_WHEEL_INDEX])
+    command.extend(f"{package}=={version}" for package, version in PROFILES[profile]["packages"].items())
     completed = subprocess.run(
         command, capture_output=True, text=True, timeout=5400, check=False,
         env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if completed.returncode != 0:
         details = (completed.stderr or completed.stdout)[-7000:]
-        raise RuntimeError(
-            f"Не удалось установить ML-зависимости (код {completed.returncode}): {details}"
-        )
+        raise RuntimeError(f"Не удалось установить профиль {profile} (код {completed.returncode}): {details}")
 
-    probe = _environment_probe(staging)
-    if not probe.get("imports_ok") or not all(
-        package in probe.get("versions", {}) for package in ENVIRONMENT_PACKAGES
-    ):
+    probe = _probe(profile, staging)
+    versions = probe.get("versions", {})
+    missing = [
+        package for package, expected in PROFILES[profile]["packages"].items()
+        if not _matches_expected_version(versions.get(package), expected)
+    ]
+    if not probe.get("imports_ok") or missing:
         raise RuntimeError(
-            "Пакеты скачаны, но проверка импортов не пройдена: " +
-            json.dumps(probe.get("import_errors") or probe.get("error") or probe,
+            f"Профиль {profile} скачан, но проверка не пройдена: " +
+            json.dumps(probe.get("import_errors") or probe.get("error") or {"missing": missing},
                        ensure_ascii=False)[:5000]
         )
 
@@ -250,44 +270,72 @@ def install() -> dict:
         shutil.rmtree(backup)
 
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2, "profile": profile,
         "python_version": ".".join(map(str, sys.version_info[:3])),
-        "packages": probe["versions"],
-        "cuda_available": probe.get("cuda_available"),
+        "packages": versions, "cuda_available": probe.get("cuda_available"),
         "gpu_name": probe.get("gpu_name"),
         "installed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "cuda_wheel_index": CUDA_WHEEL_INDEX,
     }
-    (target / "daybell-ml-environment.json").write_text(
+    (target / "daybell-dependency-profile.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    return status()
+    return status(profile)
 
 
-def remove() -> dict:
-    target = packages_root()
-    staging = staging_root()
-    backup = backup_root()
-    for path in (target, staging, backup):
+def remove(profile: str) -> dict:
+    profile = _validate_profile(profile)
+    for path in (profile_root(profile), profile_staging_root(profile), profile_backup_root(profile)):
         if path.exists():
             shutil.rmtree(path)
-    return {"removed": True, "path": str(target)}
+    return {"profile": profile, "removed": True}
 
 
-def configure_dll_search() -> None:
-    """Load packages and CUDA DLLs only from DayBell's private package directory."""
-    target = packages_root()
-    if target.is_dir():
-        package_path = str(target)
-        if package_path not in sys.path:
-            sys.path.insert(0, package_path)
-        _add_dll_directories(target)
-        # Must run before pyannote/torchaudio import TorchCodec.
+def install_all() -> dict:
+    for profile in _VALID_PROFILES:
+        install(profile)
+    return status_all()
+
+
+def remove_all() -> dict:
+    for profile in _VALID_PROFILES:
+        remove(profile)
+    if packages_root().exists():
+        shutil.rmtree(packages_root())
+    return {"removed": True, "path": str(profiles_root())}
+
+
+def configure_dll_search(profiles: tuple[str, ...] | list[str] = ()) -> None:
+    """Expose requested profiles and their private DLL directories to this worker only."""
+    selected = [_validate_profile(item) for item in profiles]
+    legacy = packages_root()
+    candidates = ([legacy] if legacy.is_dir() else []) + [
+        profile_root(item) for item in selected if profile_root(item).is_dir()
+    ]
+    for path in candidates:
+        value = str(path)
+        if value not in sys.path:
+            sys.path.insert(0, value)
+
+    if "speaker" in selected:
+        speaker_path = profile_root("speaker")
+        if not speaker_path.is_dir() and legacy.is_dir():
+            speaker_path = legacy
+        directories = [
+            speaker_path / "torch" / "lib", speaker_path / "nvidia" / "cublas" / "bin",
+            speaker_path / "nvidia" / "cudnn" / "bin", speaker_path / "nvidia" / "cuda_runtime" / "bin",
+            speaker_path / "nvidia" / "cuda_nvrtc" / "bin",
+        ]
+        if os.name == "nt" and hasattr(os, "add_dll_directory"):
+            for directory in directories:
+                if directory.is_dir():
+                    try:
+                        _DLL_HANDLES.append(os.add_dll_directory(str(directory)))
+                    except OSError:
+                        pass
         try:
             import torchcodec_ffmpeg
             torchcodec_ffmpeg.install()
         except ImportError:
             pass
         except Exception:
-            # Keep the worker available so environment.status can report the failure.
             pass

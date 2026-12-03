@@ -48,7 +48,9 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertIn("error", response)
 
     def test_live_start_is_exposed_through_protocol(self):
-        with patch.object(worker, "model_status", return_value={"installed": True}), \
+        with patch.object(worker.dependency_manager, "configure_dll_search"), \
+             patch.object(worker.dependency_manager, "status", return_value={"installed": True}) as profile_status, \
+             patch.object(worker, "model_status", return_value={"installed": True}), \
              patch.object(worker, "safe_model_path", return_value=Path("model")), \
              patch.object(worker, "LiveTranscriber") as transcriber:
             transcriber.return_value = object()
@@ -59,6 +61,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertNotIn("error", response)
         self.assertTrue(response["result"]["session_id"])
         self.assertIn(response["result"]["session_id"], worker.LIVE_SESSIONS)
+        profile_status.assert_called_once_with("live")
 
     def test_live_audio_and_stop_are_exposed_through_protocol(self):
         session = types.SimpleNamespace(
@@ -81,7 +84,9 @@ class LocalAudioWorkerTests(unittest.TestCase):
 
     def test_audio_inspection_is_exposed_through_protocol(self):
         expected = {"streams": [], "default_stream_index": 0}
-        with patch.object(worker.audio_pipeline, "inspect_audio", return_value=expected) as inspect:
+        with patch.object(worker.dependency_manager, "configure_dll_search"), \
+             patch.object(worker.dependency_manager, "status", return_value={"installed": True}) as profile_status, \
+             patch.object(worker.audio_pipeline, "inspect_audio", return_value=expected) as inspect:
             response = worker.dispatch({
                 "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
                 "method": "audio.inspect", "params": {"source_path": "recording.mkv"},
@@ -89,10 +94,13 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertNotIn("error", response)
         self.assertEqual(response["result"], expected)
         inspect.assert_called_once_with("recording.mkv")
+        profile_status.assert_called_once_with("asr")
 
     def test_local_transcription_handler_is_exposed_through_protocol(self):
         expected = {"text": "hello", "segments": [], "speakers": [], "turns": []}
-        with patch.object(worker.audio_pipeline, "transcribe", return_value=expected) as transcribe:
+        with patch.object(worker.dependency_manager, "configure_dll_search"), \
+             patch.object(worker.dependency_manager, "status", return_value={"installed": True}) as profile_status, \
+             patch.object(worker.audio_pipeline, "transcribe", return_value=expected) as transcribe:
             response = worker.dispatch({
                 "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
                 "method": "audio.transcribe", "params": {"source_path": "recording.wav"},
@@ -100,6 +108,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertNotIn("error", response)
         self.assertEqual(response["result"], expected)
         transcribe.assert_called_once_with({"source_path": "recording.wav"})
+        self.assertEqual([call.args[0] for call in profile_status.call_args_list], ["asr", "speaker"])
 
     def test_gpu_handlers_are_exposed_through_protocol(self):
         status = {"available": False, "name": None, "total_vram_mb": None,
@@ -116,6 +125,26 @@ class LocalAudioWorkerTests(unittest.TestCase):
             })
         self.assertEqual(plan["result"]["device"], "cpu")
 
+    def test_single_dependency_profile_status_is_exposed(self):
+        with patch.object(worker.dependency_manager, "status", return_value={"profile": "live", "installed": True}) as status:
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "dependencies.profile.status", "params": {"profile": "live"},
+            })
+        self.assertNotIn("error", response)
+        self.assertTrue(response["result"]["installed"])
+        status.assert_called_once_with("live")
+
+    def test_dependency_profiles_are_reported_independently(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
+        ):
+            response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "dependencies.status"})
+            self.assertNotIn("error", response)
+            self.assertEqual(set(response["result"]["profiles"]), {"live", "asr", "speaker"})
+            self.assertFalse(response["result"]["profiles"]["live"]["installed"])
+
     def test_environment_status_reports_not_installed_without_creating_environment(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
@@ -130,14 +159,16 @@ class LocalAudioWorkerTests(unittest.TestCase):
             worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
         ):
             root = Path(temporary) / "runtime"
-            env = root / "inference-packages"
-            env.mkdir(parents=True)
+            profiles = root / "dependency-profiles"
+            profiles.mkdir(parents=True)
+            live = profiles / "live"
+            live.mkdir()
             base_runtime = root / "python311"
             base_runtime.mkdir()
             response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
-                                        "method": "environment.remove"})
+                                        "method": "dependencies.remove", "params": {"profile": "live"}})
             self.assertNotIn("error", response)
-            self.assertFalse(env.exists())
+            self.assertFalse(live.exists())
             self.assertTrue(base_runtime.exists())
 
     def test_archive_extraction_rejects_parent_traversal(self):

@@ -33,12 +33,10 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         string? pythonExecutable = null, CancellationToken cancellationToken = default)
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
-        var mlPython = Path.Combine(root, "runtime", "ml-env", "Scripts", "python.exe");
-        var executable = File.Exists(mlPython) ? mlPython :
-            pythonExecutable ?? Path.Combine(root, "runtime", "python311", "python.exe");
+        var executable = pythonExecutable ?? Path.Combine(root, "runtime", "python311", "python.exe");
         var worker = Path.Combine(AppContext.BaseDirectory, "runtime", "local_audio_worker.py");
         if (!File.Exists(executable))
-            throw new FileNotFoundException("Изолированное ML-окружение DayBell не установлено.", executable);
+            throw new FileNotFoundException("Приватный Python Runtime DayBell не установлен.", executable);
         if (!File.Exists(worker))
             throw new FileNotFoundException("Файл локального audio worker не найден.", worker);
 
