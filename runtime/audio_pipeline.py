@@ -160,60 +160,65 @@ def _mix_wav_tracks(track_paths: list[Path], offsets: list[float], destination: 
         total_frames = max(ends)
         if total_frames <= 0 or total_frames / SAMPLE_RATE > MAX_AUDIO_DURATION_SECONDS:
             raise ValueError("Длительность подготовленной записи превышает допустимый предел 8 часов.")
+        chunk_size = SAMPLE_RATE * 10
+
+        def sum_chunk(chunk_start: int, chunk_end: int):
+            length = chunk_end - chunk_start
+            accumulator = np.zeros(length, dtype=np.int32) if np is not None else [0] * length
+            for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
+                overlap_start = max(chunk_start, track_start)
+                overlap_end = min(chunk_end, track_end)
+                if overlap_end <= overlap_start:
+                    continue
+                reader.setpos(overlap_start - track_start)
+                raw = reader.readframes(overlap_end - overlap_start)
+                target_start = overlap_start - chunk_start
+                if np is not None:
+                    samples = np.frombuffer(raw, dtype="<i2").astype(np.int32)
+                    target_end = target_start + samples.size
+                    accumulator[target_start:target_end] += samples
+                else:
+                    samples = array.array("h")
+                    samples.frombytes(raw)
+                    for sample_index, sample in enumerate(samples):
+                        accumulator[target_start + sample_index] += sample
+            return accumulator
+
+        # Find a single gain for the whole recording. This keeps a lone active
+        # track at its original level even when the other selected tracks are silent,
+        # while preventing clipping when multiple sources speak simultaneously.
+        peak = 0
+        for chunk_start in range(0, total_frames, chunk_size):
+            chunk_end = min(total_frames, chunk_start + chunk_size)
+            accumulator = sum_chunk(chunk_start, chunk_end)
+            chunk_peak = int(np.max(np.abs(accumulator))) if np is not None else max(
+                (abs(sample) for sample in accumulator), default=0
+            )
+            peak = max(peak, chunk_peak)
+        gain = min(1.0, 31_000.0 / peak) if peak else 1.0
+        for reader in readers:
+            reader.setpos(0)
+
         with wave.open(str(destination), "wb") as output:
             output.setnchannels(1)
             output.setsampwidth(2)
             output.setframerate(SAMPLE_RATE)
-            chunk_size = SAMPLE_RATE * 10
             for chunk_start in range(0, total_frames, chunk_size):
                 chunk_end = min(total_frames, chunk_start + chunk_size)
-                length = chunk_end - chunk_start
+                accumulator = sum_chunk(chunk_start, chunk_end)
                 if np is not None:
-                    accumulator = np.zeros(length, dtype=np.float32)
-                    counts = np.zeros(length, dtype=np.float32)
-                    for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
-                        overlap_start = max(chunk_start, track_start)
-                        overlap_end = min(chunk_end, track_end)
-                        if overlap_end <= overlap_start:
-                            continue
-                        reader.setpos(overlap_start - track_start)
-                        samples = np.frombuffer(
-                            reader.readframes(overlap_end - overlap_start), dtype="<i2"
-                        ).astype(np.float32)
-                        target_start = overlap_start - chunk_start
-                        target_end = target_start + samples.size
-                        accumulator[target_start:target_end] += samples
-                        counts[target_start:target_end] += 1.0
-                    present = counts > 0
-                    accumulator[present] /= counts[present]
-                    mixed = np.clip(accumulator, -32768, 32767).astype("<i2")
+                    mixed = np.clip(np.rint(accumulator.astype(np.float32) * gain),
+                                    -32768, 32767).astype("<i2")
                     output.writeframes(mixed.tobytes())
                 else:
-                    accumulator = [0.0] * length
-                    counts = [0] * length
-                    for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
-                        overlap_start = max(chunk_start, track_start)
-                        overlap_end = min(chunk_end, track_end)
-                        if overlap_end <= overlap_start:
-                            continue
-                        reader.setpos(overlap_start - track_start)
-                        samples = array.array("h")
-                        samples.frombytes(reader.readframes(overlap_end - overlap_start))
-                        target_start = overlap_start - chunk_start
-                        for sample_index, sample in enumerate(samples):
-                            index = target_start + sample_index
-                            accumulator[index] += sample
-                            counts[index] += 1
                     mixed = array.array("h")
-                    for sample, count in zip(accumulator, counts, strict=True):
-                        value = sample / count if count else 0.0
-                        mixed.append(max(-32768, min(32767, int(round(value)))))
+                    for sample in accumulator:
+                        mixed.append(max(-32768, min(32767, int(round(sample * gain)))))
                     output.writeframes(mixed.tobytes())
         return origin
     finally:
         for reader in readers:
             reader.close()
-
 
 def prepare_audio(source_path: str, stream_indices: list[int] | None, work_dir: Path) -> tuple[Path, float]:
     selected = _selected_streams(source_path, stream_indices)
