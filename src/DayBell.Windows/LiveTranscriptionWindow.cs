@@ -457,7 +457,8 @@ public sealed class LiveTranscriptionWindow : Window
         }
         catch (Exception exception)
         {
-            await StopSessionAsync();
+            try { await StopSessionAsync(); }
+            catch (Exception cleanupException) { LogException("Не удалось выполнить очистку после ошибки запуска.", cleanupException); }
             _start.IsEnabled = true;
             SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
             _microphone.IsEnabled = true;
@@ -710,6 +711,7 @@ public sealed class LiveTranscriptionWindow : Window
         _stopping = true;
         try
         {
+            SetStatus("Останавливаем аудиозахват, сохраняем WAV и завершаем обработку…");
             await StopCaptureAsync();
             if (_recorder is not null)
             {
