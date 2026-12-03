@@ -1,4 +1,6 @@
 import base64
+import math
+import struct
 import sys
 import tempfile
 import types
@@ -6,10 +8,37 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live_transcriber import LiveTranscriber
+
+
+class FakeArray(list):
+    @property
+    def size(self):
+        return len(self)
+
+    def tobytes(self):
+        return struct.pack(f"{len(self)}f", *self)
+
+
+class FakeNumpy:
+    float32 = "float32"
+
+    @staticmethod
+    def zeros(count, dtype=None):
+        return FakeArray([0.0] * count)
+
+    @staticmethod
+    def frombuffer(raw, dtype=None):
+        return FakeArray(struct.unpack(f"{len(raw) // 4}f", raw))
+
+    @staticmethod
+    def array(values, dtype=None):
+        return FakeArray(values)
+
+    @staticmethod
+    def isfinite(values):
+        return types.SimpleNamespace(all=lambda: all(math.isfinite(value) for value in values))
 
 
 class FakeStream:
@@ -57,7 +86,10 @@ class LiveTranscriberTests(unittest.TestCase):
                 from_t_one_ctc=lambda **kwargs: self.recognizer
             )
         )
-        self.module_patch = patch.dict(sys.modules, {"sherpa_onnx": self.sherpa})
+        self.module_patch = patch.dict(sys.modules, {
+            "sherpa_onnx": self.sherpa,
+            "numpy": FakeNumpy,
+        })
         self.module_patch.start()
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
@@ -70,7 +102,7 @@ class LiveTranscriberTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_accepts_incremental_audio_and_returns_partial(self):
-        samples = np.zeros(1600, dtype=np.float32)
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
         result = self.transcriber.accept_base64(
             base64.b64encode(samples.tobytes()).decode("ascii"), 16000
         )
@@ -79,7 +111,7 @@ class LiveTranscriberTests(unittest.TestCase):
 
     def test_endpoint_emits_final_text_and_resets_stream(self):
         self.recognizer.endpoint = True
-        samples = np.zeros(1600, dtype=np.float32)
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
         result = self.transcriber.accept_base64(
             base64.b64encode(samples.tobytes()).decode("ascii"), 16000
         )
@@ -89,7 +121,7 @@ class LiveTranscriberTests(unittest.TestCase):
         self.assertFalse(self.recognizer.endpoint)
 
     def test_rejects_non_finite_samples(self):
-        samples = np.array([float("nan")], dtype=np.float32)
+        samples = FakeNumpy.array([float("nan")], dtype=FakeNumpy.float32)
         with self.assertRaises(ValueError):
             self.transcriber.accept_base64(
                 base64.b64encode(samples.tobytes()).decode("ascii"), 16000
@@ -101,7 +133,7 @@ class LiveTranscriberTests(unittest.TestCase):
         self.assertTrue(self.recognizer.stream.finished)
         with self.assertRaises(RuntimeError):
             self.transcriber.accept_base64(
-                base64.b64encode(np.zeros(10, dtype=np.float32).tobytes()).decode("ascii"), 16000
+                base64.b64encode(FakeNumpy.zeros(10).tobytes()).decode("ascii"), 16000
             )
 
 
