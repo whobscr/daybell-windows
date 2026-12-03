@@ -20,7 +20,7 @@ class DependencyManagerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
         ):
-            expected = Path(temporary) / "runtime" / "ml-env" / "Scripts" / "python.exe"
+            expected = Path(temporary) / "runtime" / "inference-packages" / "inference-packages"
             self.assertEqual(dependency_manager.environment_python(), expected)
 
     def test_remove_only_deletes_managed_environment(self):
@@ -28,7 +28,7 @@ class DependencyManagerTests(unittest.TestCase):
             dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
         ):
             root = Path(temporary) / "runtime"
-            env = root / "ml-env"
+            env = root / "inference-packages"
             env.mkdir(parents=True)
             marker = env / "marker.txt"
             marker.write_text("managed", encoding="utf-8")
