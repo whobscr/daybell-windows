@@ -86,6 +86,7 @@ public sealed class LiveTranscriptionWindow : Window
     private Guid? _trackedIntelligenceJobId;
     private Guid? _trackedTranscriptId;
     private CancellationTokenSource? _jobTrackingCancellation;
+    private Task? _jobTrackingTask;
     private bool _windowInitialized;
     private bool _processingStateRestored;
 
@@ -199,7 +200,25 @@ public sealed class LiveTranscriptionWindow : Window
             }
             _audioDeviceRefreshTimer.Start();
         };
-        Closing += (_, _) => _audioDeviceRefreshTimer.Stop();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible)
+            {
+                _audioDeviceRefreshTimer.Stop();
+                return;
+            }
+
+            _audioDeviceRefreshTimer.Start();
+            if (_windowInitialized && _processingStateRestored &&
+                _trackedOccurrenceId is Guid occurrenceId &&
+                (_trackedTranscriptionJobId is not null || _trackedIntelligenceJobId is not null) &&
+                (_jobTrackingTask is null || _jobTrackingTask.IsCompleted))
+            {
+                AppendDiagnostic("INFO", "Окно снова открыто; проверяем актуальный статус серверных задач.");
+                StartProcessingJobTracking(
+                    occurrenceId, _trackedTranscriptionJobId, _trackedIntelligenceJobId, _trackedTranscriptId);
+            }
+        };
         Closing += Window_Closing;
     }
 
@@ -1103,7 +1122,7 @@ public sealed class LiveTranscriptionWindow : Window
         _trackedIntelligenceJobId = intelligenceJobId;
         _trackedTranscriptId = transcriptId;
         PersistProcessingState();
-        _ = TrackProcessingJobsAsync(
+        _jobTrackingTask = TrackProcessingJobsAsync(
             occurrenceId, transcriptionJobId, intelligenceJobId, transcriptId,
             _jobTrackingCancellation.Token);
     }
