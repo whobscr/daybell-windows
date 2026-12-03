@@ -194,7 +194,7 @@ public sealed class LiveRecordingQueueService
 
         if (item.UseLocal)
         {
-            await SetStatusAsync(item, "Локальная GPU-обработка: проверка runtime и моделей…");
+            await SetStatusAsync(item, "Локальная GPU-обработка на этом ПК: Whisper, диаризация и определение голосов…");
             try
             {
                 var outcome = await new LocalAudioRecordingProcessor().ProcessAsync(item.OccurrenceId, item.AudioPath, client);
