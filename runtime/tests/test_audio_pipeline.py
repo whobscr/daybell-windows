@@ -30,10 +30,10 @@ class AudioPipelineTests(unittest.TestCase):
             self._write_wav(first, [1000, 1000, 1000])
             self._write_wav(second, [3000, 3000])
             origin = audio_pipeline._mix_wav_tracks(
-                [first, second], [0.0, 1 / audio_pipeline.SAMPLE_RATE], mixed
+                [first, second], [0.0, 2 / audio_pipeline.SAMPLE_RATE], mixed
             )
             self.assertEqual(origin, 0.0)
-            self.assertEqual(self._read_wav(mixed), [1000, 2000, 2000, 3000])
+            self.assertEqual(self._read_wav(mixed), [1000, 1000, 2000, 3000])
 
     def test_mix_tracks_preserves_delayed_track_start(self):
         with tempfile.TemporaryDirectory() as temporary:
