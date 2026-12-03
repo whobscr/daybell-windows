@@ -33,7 +33,31 @@ class AudioPipelineTests(unittest.TestCase):
                 [first, second], [0.0, 2 / audio_pipeline.SAMPLE_RATE], mixed
             )
             self.assertEqual(origin, 0.0)
-            self.assertEqual(self._read_wav(mixed), [1000, 1000, 2000, 3000])
+            self.assertEqual(self._read_wav(mixed), [1000, 1000, 4000, 3000])
+
+    def test_mix_does_not_attenuate_one_track_when_another_is_silent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first.wav"
+            second = root / "second.wav"
+            mixed = root / "mixed.wav"
+            self._write_wav(first, [1000, 1000])
+            self._write_wav(second, [0, 0])
+            audio_pipeline._mix_wav_tracks([first, second], [0.0, 0.0], mixed)
+            self.assertEqual(self._read_wav(mixed), [1000, 1000])
+
+    def test_mix_uses_one_peak_gain_to_prevent_clipping(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first.wav"
+            second = root / "second.wav"
+            mixed = root / "mixed.wav"
+            self._write_wav(first, [30000, 30000])
+            self._write_wav(second, [30000, 30000])
+            audio_pipeline._mix_wav_tracks([first, second], [0.0, 0.0], mixed)
+            samples = self._read_wav(mixed)
+            self.assertEqual(samples[0], samples[1])
+            self.assertLessEqual(max(abs(sample) for sample in samples), 31000)
 
     def test_mix_tracks_preserves_delayed_track_start(self):
         with tempfile.TemporaryDirectory() as temporary:
