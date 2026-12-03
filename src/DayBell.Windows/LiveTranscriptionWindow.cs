@@ -832,7 +832,7 @@ public sealed class LiveTranscriptionWindow : Window
             row.Children.Add(new TextBlock { Text = item.Status, TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 3, 0, 3) });
             if (!string.IsNullOrWhiteSpace(item.Error)) row.Children.Add(new TextBlock { Text = item.Error, TextWrapping = TextWrapping.Wrap, Foreground = WpfBrushes.IndianRed });
             var actions = new StackPanel { Orientation = WpfOrientation.Horizontal };
-            var retry = new WpfButton { Content = "Отправить / повторить", Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) };
+            var retry = new WpfButton { Content = "Отправить / повторить", Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44 };
             retry.Click += (_, _) => _recordingQueue.Retry(item);
             actions.Children.Add(retry);
             var remove = new WpfButton { Content = "Удалить локально", Padding = new WpfThickness(8, 4, 8, 4), Margin = new WpfThickness(6, 0, 0, 0), IsEnabled = !item.IsProcessing };
