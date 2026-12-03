@@ -13,7 +13,7 @@ namespace DayBell.Windows;
 
 public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserControl
 {
-    private sealed record VersionChoice(Guid Id, string Label);
+    public sealed record VersionChoice(Guid Id, string Label);
 
     private Meeting _meeting;
     private readonly Action? _onBack;
@@ -350,7 +350,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         _activeTranscript = transcript;
         TranscriptInfoText.Text = transcript is null
             ? "Транскрипция пока отсутствует."
-            : $"Транскрипция v{transcript.Version} · {transcript.Provider} / {transcript.Model}" +
+            : $"{transcript.Provider} / {transcript.Model}" +
               (string.IsNullOrWhiteSpace(transcript.Language) ? "" : $" · {transcript.Language}");
 
         _transcriptSpeakers = transcript is null
