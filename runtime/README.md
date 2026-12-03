@@ -31,6 +31,37 @@ shared Hugging Face cache is modified. Only exact catalog IDs can be installed o
 removed. Model status checks verify the required weight/config files, not just folder
 existence.
 
+## Isolated ML dependency environment
+
+The optional inference stack is installed only after the user clicks the explicit
+**Install ML dependencies** action. It is isolated at
+`%LOCALAPPDATA%\\DayBell\\runtime\\ml-env`; the embedded Python runtime and
+system Python are not modified.
+
+Pinned initial stack for Python 3.11 / Windows x64:
+
+- PyTorch 2.11.0 + TorchAudio 2.11.0 + TorchVision 0.26.0 from the official
+  CUDA 12.6 wheel index.
+- faster-whisper 1.2.1 (CTranslate2).
+- pyannote.audio 4.1.1.
+- SpeechBrain 1.1.2.
+
+The CUDA 12.6 PyTorch build is selected explicitly for the GTX 1650 (Turing) target.
+The worker adds only DayBell's private PyTorch/CUDA DLL directories to its own process
+DLL search path. It does not modify the global PATH. A successful package install
+does not guarantee that the current NVIDIA driver or device can execute every model;
+the environment status reports whether PyTorch actually sees CUDA.
+
+The three inference families share one isolated environment so pyannote and
+SpeechBrain use the same PyTorch/TorchAudio ABI. Whisper uses CTranslate2 in that
+environment; its CUDA execution still requires the NVIDIA CUDA/cuDNN DLLs to load
+successfully on the target machine. CPU fallback remains the safe option until
+hardware validation is complete.
+
+The dependency environment can be checked or removed independently. Removing it
+does not delete model weights, the private base Python runtime, Hugging Face token,
+or user data. Installation is retryable after a failed/partial pip operation.
+
 ## Important implementation boundary
 
 This manager downloads and inventories model weights. It does not by itself install
