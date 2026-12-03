@@ -46,6 +46,43 @@ class LocalAudioWorkerTests(unittest.TestCase):
                                     "method": "models.remove", "params": {"model_id": "../outside"}})
         self.assertIn("error", response)
 
+    def test_audio_inspection_is_exposed_through_protocol(self):
+        expected = {"streams": [], "default_stream_index": 0}
+        with patch.object(worker.audio_pipeline, "inspect_audio", return_value=expected) as inspect:
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "audio.inspect", "params": {"source_path": "recording.mkv"},
+            })
+        self.assertNotIn("error", response)
+        self.assertEqual(response["result"], expected)
+        inspect.assert_called_once_with("recording.mkv")
+
+    def test_local_transcription_handler_is_exposed_through_protocol(self):
+        expected = {"text": "hello", "segments": [], "speakers": [], "turns": []}
+        with patch.object(worker.audio_pipeline, "transcribe", return_value=expected) as transcribe:
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "audio.transcribe", "params": {"source_path": "recording.wav"},
+            })
+        self.assertNotIn("error", response)
+        self.assertEqual(response["result"], expected)
+        transcribe.assert_called_once_with({"source_path": "recording.wav"})
+
+    def test_gpu_handlers_are_exposed_through_protocol(self):
+        status = {"available": False, "name": None, "total_vram_mb": None,
+                  "free_vram_mb": None, "used_vram_mb": None, "cuda_version": None, "error": None}
+        with patch.object(worker.audio_pipeline, "gpu_status", return_value=status):
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION, "method": "gpu.status",
+            })
+        self.assertEqual(response["result"], status)
+        with patch.object(worker.audio_pipeline, "gpu_plan", return_value={"device": "cpu"}):
+            plan = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "gpu.plan", "params": {"model_role": "whisper"},
+            })
+        self.assertEqual(plan["result"]["device"], "cpu")
+
     def test_environment_status_reports_not_installed_without_creating_environment(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
