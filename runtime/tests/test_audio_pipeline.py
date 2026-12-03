@@ -117,6 +117,46 @@ class AudioPipelineTests(unittest.TestCase):
         self.assertIsNone(segments[0]["speaker_key"])
         self.assertIsNone(segments[0]["speaker_overlap_ratio"])
 
+    def test_gpu_plan_reserves_only_configured_percentage_and_prefers_cuda(self):
+        status = {
+            "available": True, "name": "GTX 1650", "total_vram_mb": 4096,
+            "free_vram_mb": 1000, "used_vram_mb": 3096, "cuda_version": "12.1", "error": None,
+        }
+        with patch.object(audio_pipeline, "gpu_status", return_value=status):
+            plan = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 5})
+        self.assertEqual(plan["device"], "cuda")
+        self.assertEqual(plan["available_budget_mb"], 795)
+        self.assertIn("5%", plan["reason"])
+
+    def test_gpu_plan_uses_cpu_only_when_configured_reserve_cannot_be_kept(self):
+        status = {
+            "available": True, "name": "GTX 1650", "total_vram_mb": 4096,
+            "free_vram_mb": 100, "used_vram_mb": 3996, "cuda_version": "12.1", "error": None,
+        }
+        with patch.object(audio_pipeline, "gpu_status", return_value=status):
+            plan = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 5})
+        self.assertEqual(plan["device"], "cpu")
+        self.assertIn("резерва 5%", plan["reason"])
+
+    def test_gpu_plan_does_not_reject_cuda_when_wddm_hides_free_memory(self):
+        status = {
+            "available": True, "name": "GTX 1650", "total_vram_mb": None,
+            "free_vram_mb": None, "used_vram_mb": None, "cuda_version": "12.1", "error": None,
+        }
+        with patch.object(audio_pipeline, "gpu_status", return_value=status):
+            plan = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 5})
+        self.assertEqual(plan["device"], "cuda")
+        self.assertIn("не сообщил свободную VRAM", plan["reason"])
+
+    def test_gpu_plan_converts_legacy_limit_to_reserve(self):
+        status = {
+            "available": True, "name": "GTX 1650", "total_vram_mb": 4096,
+            "free_vram_mb": 1000, "used_vram_mb": 3096, "cuda_version": "12.1", "error": None,
+        }
+        with patch.object(audio_pipeline, "gpu_status", return_value=status):
+            plan = audio_pipeline.gpu_plan({"gpu_memory_limit_percent": 95})
+        self.assertEqual(plan["device"], "cuda")
+        self.assertEqual(plan["available_budget_mb"], 795)
 
 
 if __name__ == "__main__":

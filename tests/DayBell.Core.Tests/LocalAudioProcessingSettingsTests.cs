@@ -64,7 +64,7 @@ public sealed class LocalAudioProcessingSettingsTests
                 DiarizationDevice = "cpu",
                 SpeakerEmbeddingDevice = "cuda",
                 CpuThreads = 6,
-                GpuMemoryLimitPercent = 68,
+                GpuMemoryReservePercent = 5,
                 WhisperBatchSize = 2,
                 MaxConcurrentModels = 1,
                 WhisperComputeType = "int8_float16",
@@ -96,7 +96,9 @@ public sealed class LocalAudioProcessingSettingsTests
             Assert.True(actual.Enabled);
             Assert.Equal("cpu", actual.LiveAsrDevice);
             Assert.Equal("auto", actual.FinalAsrDevice);
+            Assert.Equal(5, actual.GpuMemoryReservePercent);
             Assert.Equal(1, actual.MaxConcurrentModels);
+            Assert.Equal(5, actual.GpuMemoryReservePercent);
             Assert.True(actual.AllowCpuFallback);
         }
         finally
