@@ -68,14 +68,14 @@ public sealed class LocalAudioRecordingProcessor
         }
         var hasDurableResult = !string.IsNullOrWhiteSpace(resultPath) && File.Exists(resultPath);
 
+        if (!settings.Enabled && !hasDurableResult)
+            throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
+
         // Reserve capacity before starting a sidecar process so concurrent recordings
         // cannot load more heavy model stacks than the user configured.
         using var concurrencyLease = hasDurableResult
             ? null
             : await LocalAudioProcessingConcurrencyGate.AcquireAsync(settings.MaxConcurrentModels, cancellationToken);
-
-        if (!settings.Enabled && !hasDurableResult)
-            throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
 
         LocalAudioRuntimeClient? runtime = null;
         if (!hasDurableResult)
