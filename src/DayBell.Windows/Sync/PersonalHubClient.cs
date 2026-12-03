@@ -545,12 +545,6 @@ public sealed record PersonalHubTranscriptSegmentDto(
     string Text,
     [property: JsonPropertyName("speaker_id")] Guid? SpeakerId,
     [property: JsonPropertyName("speaker_name")] string? SpeakerName)
-{
-    public string DisplayText =>
-        $"— Часть {Sequence + 1} · {(int)StartSeconds / 60:00}:{(int)StartSeconds % 60:00} —" +
-        Environment.NewLine +
-        (string.IsNullOrWhiteSpace(SpeakerName) ? "" : $"{SpeakerName}: ") + Text;
-}
 
 
 public sealed record PersonalHubSpeakerProfileCacheDto(
