@@ -48,9 +48,18 @@ public partial class MainWindow : Window
         _trayIcon = new TrayIconService(
             onOpen: RestoreFromTray,
             onOpenTranscription: OpenLiveTranscriptionFromTray,
-            onExit: () => { _allowExit = true; Close(); });
+            onExit: () =>
+            {
+                _allowExit = true;
+                Close();
+                System.Windows.Application.Current.Shutdown();
+            });
         Closing += MainWindow_Closing;
-        System.Windows.Application.Current.SessionEnding += (_, _) => _allowExit = true;
+        System.Windows.Application.Current.SessionEnding += (_, _) =>
+        {
+            _allowExit = true;
+            System.Windows.Application.Current.Shutdown();
+        };
         StateChanged += (_, _) =>
         {
             if (WindowState == WindowState.Minimized) Hide();
