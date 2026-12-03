@@ -21,7 +21,7 @@ class AudioPipelineTests(unittest.TestCase):
         with wave.open(str(path), "rb") as source:
             return list(array.array("h", source.readframes(source.getnframes())))
 
-    def test_mix_tracks_aligns_and_averages_overlapping_audio(self):
+    def test_mix_tracks_aligns_and_combines_overlapping_audio(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             first = root / "first.wav"
