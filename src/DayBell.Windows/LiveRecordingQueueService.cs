@@ -28,6 +28,7 @@ public sealed class LiveRecordingQueueItem
     public string Status { get; internal set; } = "В очереди";
     public string? Error { get; internal set; }
     public bool IsProcessing { get; internal set; }
+    public bool IsWorking { get; internal set; }
 }
 
 public sealed class LiveRecordingQueueService
@@ -113,6 +114,7 @@ public sealed class LiveRecordingQueueService
     {
         if (item.IsProcessing || !File.Exists(item.AudioPath) || new FileInfo(item.AudioPath).Length <= 44) return;
         item.IsProcessing = true;
+        item.IsWorking = false;
         item.Error = null;
         item.Status = "Подготовка записи…";
         Changed?.Invoke();
@@ -128,6 +130,7 @@ public sealed class LiveRecordingQueueService
             {
                 try
                 {
+                    await SetWorkingAsync(item, true);
                     await ProcessOnceAsync(item);
                     var cleaned = Cleanup(item.AudioPath);
                     await _dispatcher.InvokeAsync(() =>
@@ -156,6 +159,7 @@ public sealed class LiveRecordingQueueService
                 catch (Exception exception)
                 {
                     attempt++;
+                    await SetWorkingAsync(item, false);
                     var seconds = Math.Min(300, Math.Pow(2, Math.Min(attempt, 8)));
                     await _dispatcher.InvokeAsync(() =>
                     {
@@ -172,6 +176,7 @@ public sealed class LiveRecordingQueueService
             await _dispatcher.InvokeAsync(() =>
             {
                 item.IsProcessing = false;
+                item.IsWorking = false;
                 Changed?.Invoke();
             });
         }
@@ -224,7 +229,10 @@ public sealed class LiveRecordingQueueService
         }
 
         Guid serverJobId;
+        await SetWorkingAsync(item, false);
+        await SetStatusAsync(item, "Ожидает свободного канала загрузки в PersonalHub…");
         await _serverUploadGate.WaitAsync();
+        await SetWorkingAsync(item, true);
         try
         {
             var assetPath = item.AudioPath + ".asset-id";
@@ -316,6 +324,11 @@ public sealed class LiveRecordingQueueService
         var transcripts = await client.GetTranscriptsAsync(item.OccurrenceId);
         if (transcripts.Length == 0)
             throw new InvalidOperationException("Локальная обработка завершилась, но транскрипт не найден в PersonalHub.");
+    }
+
+    private async Task SetWorkingAsync(LiveRecordingQueueItem item, bool isWorking)
+    {
+        await _dispatcher.InvokeAsync(() => { item.IsWorking = isWorking; Changed?.Invoke(); });
     }
 
     private async Task SetStatusAsync(LiveRecordingQueueItem item, string status)
