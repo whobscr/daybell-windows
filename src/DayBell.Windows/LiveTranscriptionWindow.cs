@@ -479,7 +479,6 @@ public sealed class LiveTranscriptionWindow : Window
             await client.EnqueueTranscriptionAsync(assetId, assetId);
             File.Delete(assetIdPath);
             File.Delete(audioPath + ".server");
-            File.Delete(audioPath + ".server");
             File.Delete(audioPath);
             _recordingPath = null;
             _retry.IsEnabled = false;
