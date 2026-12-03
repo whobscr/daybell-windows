@@ -93,7 +93,8 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 microphone.DataAvailable += (_, args) =>
                 {
                     EnqueueConverted(args.Buffer, args.BytesRecorded, microphone.WaveFormat, _microphoneChunks);
-                    Interlocked.Exchange(ref _lastMicrophoneCallback, Stopwatch.GetTimestamp());
+                    if (args.BytesRecorded > 0)
+                        Interlocked.Exchange(ref _lastMicrophoneCallback, Stopwatch.GetTimestamp());
                 };
                 microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
                 microphone.StartRecording();
@@ -109,7 +110,8 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 system.DataAvailable += (_, args) =>
                 {
                     EnqueueConverted(args.Buffer, args.BytesRecorded, system.WaveFormat, _systemChunks);
-                    Interlocked.Exchange(ref _lastSystemCallback, Stopwatch.GetTimestamp());
+                    if (args.BytesRecorded > 0)
+                        Interlocked.Exchange(ref _lastSystemCallback, Stopwatch.GetTimestamp());
                 };
                 system.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
                 system.StartRecording();
@@ -212,6 +214,15 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                     (now - Interlocked.Read(ref _lastSystemCallback)) / (double)Stopwatch.Frequency >= starvationGraceSeconds;
                 var enoughMicrophone = !_captureMicrophone || _microphoneBuffer.Count >= FrameSamples + 16 || microphoneStarved;
                 var enoughSystem = !_captureSystemAudio || _systemBuffer.Count >= FrameSamples + 16 || systemStarved;
+                // If every selected endpoint is starved and there is no buffered tail,
+                // wait for real input instead of manufacturing an unlimited stream of
+                // silent frames (which would inflate the WAV and spin the mixer).
+                if (microphoneStarved && systemStarved &&
+                    _microphoneBuffer.Count == 0 && _systemBuffer.Count == 0)
+                {
+                    await Task.Delay(5, cancellationToken);
+                    continue;
+                }
                 if (!enoughMicrophone || !enoughSystem)
                 {
                     await Task.Delay(5, cancellationToken);
