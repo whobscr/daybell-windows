@@ -34,6 +34,12 @@ jobs:
         run: dotnet restore src/DayBell.Windows/DayBell.Windows.csproj --runtime win-x64
       - name: Publish self-contained Windows application
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
+      - name: Verify live transcription module is packaged
+        run: |
+          if not exist artifacts\\publish\\runtime\\live_transcriber.py (
+            echo runtime\\live_transcriber.py is missing from the published application.
+            exit /b 1
+          )
       - name: Install Inno Setup
         run: |
           set "INNO_INSTALLER=%RUNNER_TEMP%\\innosetup-installer.exe"
