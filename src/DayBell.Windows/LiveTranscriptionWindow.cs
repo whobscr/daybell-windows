@@ -1093,7 +1093,10 @@ public sealed class LiveTranscriptionWindow : Window
             _trackedTranscriptId = state.TranscriptId;
 
             if (_recordingPath is null && !string.IsNullOrWhiteSpace(state.Status))
-                SetStatus($"Последнее состояние ({state.UpdatedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}): {state.Status}");
+            {
+                SetStatus(state.Status);
+                AppendDiagnostic($"Восстановлено состояние, сохранённое {state.UpdatedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}.");
+            }
             else if (_recordingPath is not null)
                 AppendDiagnostic("INFO", "Обнаружена незавершённая локальная WAV-запись; её состояние приоритетнее старого статуса.");
 
