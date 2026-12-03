@@ -13,6 +13,7 @@ TORCH_VERSION = "2.11.0+cu126"
 TORCHAUDIO_VERSION = "2.11.0+cu126"
 TORCHVISION_VERSION = "0.26.0+cu126"
 FASTER_WHISPER_VERSION = "1.2.1"
+PYAV_VERSION = "16.0.1"
 PYANNOTE_AUDIO_VERSION = "4.1.1"
 SPEECHBRAIN_VERSION = "1.1.2"
 TORCHCODEC_VERSION = "0.17.0"
@@ -24,6 +25,7 @@ ENVIRONMENT_PACKAGES = {
     "torchaudio": TORCHAUDIO_VERSION,
     "torchvision": TORCHVISION_VERSION,
     "faster-whisper": FASTER_WHISPER_VERSION,
+    "av": PYAV_VERSION,
     "pyannote-audio": PYANNOTE_AUDIO_VERSION,
     "speechbrain": SPEECHBRAIN_VERSION,
     "torchcodec": TORCHCODEC_VERSION,
@@ -95,7 +97,7 @@ result = {"versions": {}, "imports_ok": True, "cuda_available": None,
           "torch_version": None, "cuda_error": None}
 for package, module in {
     "torch": "torch", "torchaudio": "torchaudio", "torchvision": "torchvision",
-    "faster-whisper": "faster_whisper", "pyannote-audio": "pyannote.audio",
+    "faster-whisper": "faster_whisper", "av": "av", "pyannote-audio": "pyannote.audio",
     "speechbrain": "speechbrain", "torchcodec": "torchcodec",
     "torchcodec-ffmpeg": "torchcodec_ffmpeg"
 }.items():
@@ -187,6 +189,7 @@ def install() -> dict:
         f"torchvision=={TORCHVISION_VERSION}",
         f"torchaudio=={TORCHAUDIO_VERSION}",
         f"faster-whisper=={FASTER_WHISPER_VERSION}",
+        f"av=={PYAV_VERSION}",
         f"pyannote.audio=={PYANNOTE_AUDIO_VERSION}",
         f"speechbrain=={SPEECHBRAIN_VERSION}",
         f"torchcodec=={TORCHCODEC_VERSION}",
