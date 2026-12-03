@@ -1,7 +1,4 @@
-using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Media;
 using DayBell.Windows;
 
 namespace DayBell.Core.Tests;
@@ -18,21 +15,6 @@ public sealed class ComboBoxMouseBehaviorTests
             comboBox.Items.Add(item);
 
             Assert.True(App.IsDropDownItemSource(comboBox, item));
-        });
-    }
-
-    [Fact]
-    public void Nested_element_of_dropdown_item_is_recognized_as_item_content()
-    {
-        RunOnSta(() =>
-        {
-            var comboBox = new ComboBox();
-            var item = new ComboBoxItem { Content = "Second option" };
-            comboBox.Items.Add(item);
-
-            // ContainerFromElement must resolve descendants of an item to its
-            // ComboBoxItem container; this is the path used for text/icon clicks.
-            Assert.True(App.IsDropDownItemSource(comboBox, item.Content as DependencyObject ?? item));
         });
     }
 
