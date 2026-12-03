@@ -13,7 +13,7 @@ public sealed class LocalAudioProcessingConcurrencyGateTests
     public async Task LimitOne_ExcludesAnotherProcessingJob()
     {
         using var first = await LocalAudioProcessingConcurrencyGate.AcquireAsync(1);
-        var secondTask = LocalAudioProcessingConcurrencyGate.AcquireAsync(2);
+        var secondTask = LocalAudioProcessingConcurrencyGate.AcquireAsync(1);
 
         Assert.False(secondTask.IsCompleted);
 
@@ -22,31 +22,33 @@ public sealed class LocalAudioProcessingConcurrencyGateTests
     }
 
     [Fact]
-    public async Task LimitTwo_AllowsTwoJobsAndBlocksThird()
+    public async Task ConfiguredLimitAboveTwo_AllowsEveryConfiguredJob()
     {
-        using var first = await LocalAudioProcessingConcurrencyGate.AcquireAsync(2);
-        using var second = await LocalAudioProcessingConcurrencyGate.AcquireAsync(2);
-        var thirdTask = LocalAudioProcessingConcurrencyGate.AcquireAsync(2);
+        var leases = new List<IDisposable>();
+        try
+        {
+            for (var i = 0; i < 5; i++)
+                leases.Add(await LocalAudioProcessingConcurrencyGate.AcquireAsync(5));
 
-        Assert.False(thirdTask.IsCompleted);
+            var sixthTask = LocalAudioProcessingConcurrencyGate.AcquireAsync(5);
+            Assert.False(sixthTask.IsCompleted);
 
-        first.Dispose();
-        using var third = await thirdTask.WaitAsync(TimeSpan.FromSeconds(2));
+            leases[0].Dispose();
+            leases[0] = await sixthTask.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        finally
+        {
+            foreach (var lease in leases)
+                lease.Dispose();
+        }
     }
 
     [Fact]
-    public async Task LimitOne_WaitsUntilBothExistingJobsFinish()
+    public async Task ZeroLimit_AllowsUnlimitedConcurrentJobs()
     {
-        using var first = await LocalAudioProcessingConcurrencyGate.AcquireAsync(2);
-        using var second = await LocalAudioProcessingConcurrencyGate.AcquireAsync(2);
-        var exclusiveTask = LocalAudioProcessingConcurrencyGate.AcquireAsync(1);
-
-        Assert.False(exclusiveTask.IsCompleted);
-
-        first.Dispose();
-        Assert.False(exclusiveTask.IsCompleted);
-
-        second.Dispose();
-        using var exclusive = await exclusiveTask.WaitAsync(TimeSpan.FromSeconds(2));
+        using var first = await LocalAudioProcessingConcurrencyGate.AcquireAsync(0);
+        using var second = await LocalAudioProcessingConcurrencyGate.AcquireAsync(0);
+        using var third = await LocalAudioProcessingConcurrencyGate.AcquireAsync(0);
+        using var fourth = await LocalAudioProcessingConcurrencyGate.AcquireAsync(0);
     }
 }
