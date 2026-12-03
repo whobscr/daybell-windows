@@ -140,7 +140,7 @@ public sealed class LiveTranscriptionWindow : Window
 
     private static void SetTransportIcon(WpfButton button, string geometry, string tooltip)
     {
-        button.Content = new System.Windows.Shapes.Path
+        var path = new System.Windows.Shapes.Path
         {
             Data = Geometry.Parse(geometry),
             Width = 18,
@@ -330,6 +330,7 @@ public sealed class LiveTranscriptionWindow : Window
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (ReferenceEquals(_session, failedSession)) _session = null;
+                        _pause.IsEnabled = false;
                         _status.Text = $"Потоковое распознавание остановилось: {exception.Message}. Запись аудио продолжается и будет сохранена для финальной обработки после завершения.";
                     });
                     try { await failedSession.DisposeAsync(); } catch { }
@@ -458,9 +459,9 @@ public sealed class LiveTranscriptionWindow : Window
         _stop.IsEnabled = false;
         await StopSessionAsync();
         _start.IsEnabled = true;
-        _start.Content = "Начать";
+        SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
         _pause.IsEnabled = false;
-        _pause.Content = "Пауза";
+        SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
         _microphone.IsEnabled = true;
         _microphoneDevicePicker.IsEnabled = true;
         _systemAudio.IsEnabled = true;
