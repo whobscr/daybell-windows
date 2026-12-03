@@ -82,7 +82,12 @@
                         Checked="RetainMedia_Changed" Unchecked="RetainMedia_Changed"/>
             </StackPanel>
             <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8" TextWrapping="Wrap"/>
-            <TextBlock Text="Транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
+            <DockPanel LastChildFill="False" Margin="0,0,0,2">
+              <TextBlock Text="Транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
+              <ComboBox x:Name="TranscriptVersionPicker" DockPanel.Dock="Right" Width="112" Height="28"
+                        Margin="10,0,0,0" FontSize="11" SelectionChanged="TranscriptVersionPicker_SelectionChanged"
+                        ToolTip="Версия транскрипции"/>
+            </DockPanel>
             <TextBlock x:Name="TranscriptInfoText" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
             <Border Background="{DynamicResource DayBellStatusSurface}" BorderBrush="{DynamicResource DayBellLine}"
                     BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
@@ -113,36 +118,25 @@
                 <TextBlock x:Name="SpeakerProfileStatus" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
               </StackPanel>
             </Border>
-            <ListBox x:Name="TranscriptSegmentsList" Margin="0,4,0,10"
-                     SelectionChanged="TranscriptSegmentsList_SelectionChanged"
-                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     ScrollViewer.CanContentScroll="False"
-                     VirtualizingPanel.IsVirtualizing="False"
-                     HorizontalContentAlignment="Stretch"
-                     Background="Transparent" Foreground="{DynamicResource DayBellText}"
-                     BorderThickness="0">
-              <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                  <Setter Property="Padding" Value="0,8"/>
-                  <Setter Property="Margin" Value="0"/>
-                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                  <Setter Property="Background" Value="Transparent"/>
-                  <Setter Property="BorderThickness" Value="0"/>
-                  <Setter Property="Focusable" Value="False"/>
-                </Style>
-              </ListBox.ItemContainerStyle>
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap"
-                             Foreground="{DynamicResource DayBellText}" />
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-            <TextBlock Text="Переходы к источникам AI-выводов" FontWeight="SemiBold"
-                       Foreground="{DynamicResource DayBellText}"/>
-            <WrapPanel x:Name="EvidenceButtonsPanel" Margin="0,4,0,10"/>
-            <TextBlock Text="AI-результат" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}"/>
+            <ScrollViewer x:Name="TranscriptTextScrollViewer" Height="320"
+                          VerticalScrollBarVisibility="Visible"
+                          HorizontalScrollBarVisibility="Disabled"
+                          CanContentScroll="False"
+                          PanningMode="VerticalOnly"
+                          Focusable="True">
+              <TextBlock x:Name="TranscriptTextBlock"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource DayBellText}"
+                         FontSize="13"
+                         LineHeight="20"
+                         Padding="2,4,10,8" />
+            </ScrollViewer>
+            <DockPanel LastChildFill="False" Margin="0,8,0,0">
+              <TextBlock Text="AI-результат" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
+              <ComboBox x:Name="AnalysisVersionPicker" DockPanel.Dock="Right" Width="112" Height="28"
+                        Margin="10,0,0,0" FontSize="11" SelectionChanged="AnalysisVersionPicker_SelectionChanged"
+                        ToolTip="Версия AI-анализа"/>
+            </DockPanel>
             <TextBlock x:Name="AnalysisText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,4,0,0"/>
           </StackPanel>
       </ScrollViewer>
