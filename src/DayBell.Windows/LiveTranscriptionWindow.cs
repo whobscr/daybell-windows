@@ -852,8 +852,22 @@ public sealed class LiveTranscriptionWindow : Window
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             if (Directory.Exists(recordingDirectory))
             {
-                var pending = Directory.GetFiles(recordingDirectory, "live-*.wav")
-                    .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                var pendingFiles = Directory.GetFiles(recordingDirectory, "live-*.wav")
+                    .OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
+                string? pending = null;
+                foreach (var candidate in pendingFiles)
+                {
+                    try
+                    {
+                        var recoveredBytes = LiveAudioWavRecorder.RecoverInterruptedRecording(candidate);
+                        AppendDiagnostic("INFO", $"Восстановлен аварийно завершённый WAV: {candidate}; PCM bytes={recoveredBytes}.");
+                        pending ??= candidate;
+                    }
+                    catch (Exception recoveryException)
+                    {
+                        LogException($"Не удалось восстановить WAV {candidate}; исходный файл оставлен без изменений.", recoveryException);
+                    }
+                }
                 if (pending is not null)
                 {
                     var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
@@ -1024,6 +1038,9 @@ public sealed class LiveTranscriptionWindow : Window
         catch (LocalAudioFallbackAllowedException exception)
         {
             _useLocalTranscription = false;
+            // Persist the selected route before attempting network I/O so a crash
+            // during fallback cannot cause the same WAV to be retried locally.
+            await File.WriteAllTextAsync(audioPath + ".server", "1");
             LogException("Локальная обработка недоступна или завершилась ошибкой; переключаемся на серверный маршрут.", exception);
             SetStatus($"{exception.Message} Для завершения обработки отправляем исходную запись в PersonalHub…");
             await SubmitRecordingAsync(occurrenceId, audioPath);
