@@ -25,7 +25,7 @@ CATALOG = {
         "repository": "Systran/faster-whisper-medium",
         "estimated_size_gb": 1.5,
         "requires_token": False,
-        "required_files": ("model.bin", "config.json"),
+        "required_files": ("model.bin", "config.json", "tokenizer.json"),
         "language": "multilingual",
         "provider": "CTranslate2",
         "compute_type": "int8_float16",
@@ -35,7 +35,7 @@ CATALOG = {
         "repository": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
         "estimated_size_gb": 1.6,
         "requires_token": False,
-        "required_files": ("model.bin", "config.json"),
+        "required_files": ("model.bin", "config.json", "tokenizer.json"),
         "language": "multilingual",
         "provider": "CTranslate2",
         "compute_type": "int8_float16",
@@ -216,9 +216,13 @@ def install_model(model_id: str, token: str | None = None) -> dict:
 
 def remove_model(model_id: str) -> dict:
     target = _model_path(model_id)
-    staging = models_root() / (model_id + ".installing")
+    root = models_root()
+    staging = root / (model_id + ".installing")
+    backup = root / (model_id + ".backup")
     if target.exists():
         shutil.rmtree(target)
     if staging.exists():
         shutil.rmtree(staging)
+    if backup.exists():
+        shutil.rmtree(backup)
     return {"id": model_id, "removed": True, "path": str(target)}

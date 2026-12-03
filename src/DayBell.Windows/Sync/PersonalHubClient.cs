@@ -221,8 +221,11 @@ public sealed class PersonalHubClient : IDisposable
             ".mp3" => "audio/mpeg",
             ".wav" => "audio/wav",
             ".m4a" => "audio/mp4",
+            ".aac" => "audio/aac",
+            ".flac" => "audio/flac",
+            ".ogg" => "audio/ogg",
             ".mkv" => "application/octet-stream",
-            _ => throw new InvalidOperationException("Поддерживаются MKV, MP4, MOV, WebM, MP3, WAV и M4A.")
+            _ => throw new InvalidOperationException("Поддерживаются MKV, MP4, MOV, WebM, MP3, WAV, M4A, AAC, FLAC и OGG.")
         };
         if (_credentialStore is not null)
             _credentials = await _credentialStore.LoadAsync(cancellationToken) ?? _credentials;
@@ -234,16 +237,18 @@ public sealed class PersonalHubClient : IDisposable
         fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         multipart.Add(fileContent, "file", Path.GetFileName(filePath));
 
-        using var uploadClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var uploadTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        uploadTimeout.CancelAfter(TimeSpan.FromMinutes(30));
+        using var uploadClient = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
         using var request = new HttpRequestMessage(HttpMethod.Post,
             _baseUrl + $"/v1/media/meetings/{occurrenceId}/assets") { Content = multipart };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _credentials.Token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
         DiagnosticLog.Write("Media", $"Uploading meeting recording; occurrence={occurrenceId}; file={Path.GetFileName(filePath)}; bytes={stream.Length}.");
-        using var response = await uploadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, cancellationToken);
+        using var response = await uploadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, uploadTimeout.Token);
+        await EnsureSuccessAsync(response, uploadTimeout.Token);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, uploadTimeout.Token);
         DiagnosticLog.Write("Media", $"Meeting recording uploaded; occurrence={occurrenceId}.");
         return result;
     }

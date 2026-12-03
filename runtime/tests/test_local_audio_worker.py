@@ -17,6 +17,15 @@ SPEC.loader.exec_module(worker)
 
 
 class LocalAudioWorkerTests(unittest.TestCase):
+    def test_streaming_model_status_reports_the_live_audio_rate(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            worker, "safe_model_path", return_value=Path(temporary)
+        ):
+            for name in worker.REQUIRED_MODEL_FILES:
+                (Path(temporary) / name).write_bytes(b"x")
+            status = worker.model_status()
+        self.assertEqual(status["sample_rate_hz"], 16000)
+
     def test_protocol_rejects_unknown_version(self):
         response = worker.dispatch({"id": "test", "protocol_version": "999", "method": "health"})
         self.assertEqual(response["id"], "test")

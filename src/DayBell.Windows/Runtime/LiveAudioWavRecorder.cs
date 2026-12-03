@@ -14,6 +14,7 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
     private readonly FileStream _stream;
     private readonly object _gate = new();
     private uint _dataBytes;
+    private uint _lastCheckpointBytes;
     private bool _disposed;
 
     public LiveAudioWavRecorder(string path)
@@ -45,10 +46,17 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
                 throw new IOException("Live recording exceeded the WAV RIFF size limit.");
             _stream.Position = HeaderSize + _dataBytes;
             _stream.Write(bytes);
-            _stream.Flush(flushToDisk: true);
             _dataBytes += (uint)bytes.Length;
-            WriteLengthFields(_stream, _dataBytes);
-            _stream.Flush(flushToDisk: true);
+            // Keep the OS cache flowing per frame, but perform durable disk flushes
+            // periodically rather than twice for every 100 ms frame. Recovery uses
+            // the actual file length, so uncheckpointed payload remains recoverable.
+            _stream.Flush(flushToDisk: false);
+            if (_dataBytes - _lastCheckpointBytes >= WasapiLiveAudioCapture.OutputSampleRate * 2)
+            {
+                WriteLengthFields(_stream, _dataBytes);
+                _stream.Flush(flushToDisk: true);
+                _lastCheckpointBytes = _dataBytes;
+            }
         }
     }
 
@@ -119,6 +127,7 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         {
             if (_disposed) return ValueTask.CompletedTask;
             _disposed = true;
+            WriteLengthFields(_stream, _dataBytes);
             _stream.Flush(flushToDisk: true);
             _stream.Dispose();
         }

@@ -659,14 +659,36 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 uploadPath = temporaryAudioPath;
             }
 
-            MediaStatusText.Text = $"Отправляем аудио «{Path.GetFileName(dialog.FileName)}» на PersonalHub…";
-            var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, uploadPath);
-            if (!uploaded.TryGetProperty("id", out var assetElement))
-                throw new InvalidOperationException("PersonalHub не вернул идентификатор загруженной записи.");
-            if (!Guid.TryParse(assetElement.GetString(), out var assetId))
-                throw new InvalidOperationException("PersonalHub вернул некорректный идентификатор загруженной записи.");
+            // Persist the uploaded asset id beside the original source file. A retry
+            // after a network/UI failure reuses the same asset and idempotency key.
+            var sourceInfo = new FileInfo(dialog.FileName);
+            var assetMarkerPath = dialog.FileName + ".daybell-asset";
+            Guid assetId;
+            var markerParts = File.Exists(assetMarkerPath)
+                ? (await File.ReadAllTextAsync(assetMarkerPath)).Split('|')
+                : [];
+            if (markerParts.Length == 3 &&
+                long.TryParse(markerParts[1], out var savedLength) &&
+                long.TryParse(markerParts[2], out var savedWriteTicks) &&
+                savedLength == sourceInfo.Length && savedWriteTicks == sourceInfo.LastWriteTimeUtc.Ticks &&
+                Guid.TryParse(markerParts[0], out var savedAssetId))
+            {
+                assetId = savedAssetId;
+                MediaStatusText.Text = $"Повторно используем ранее загруженный материал {assetId}…";
+            }
+            else
+            {
+                MediaStatusText.Text = $"Отправляем аудио «{Path.GetFileName(dialog.FileName)}» на PersonalHub…";
+                var uploaded = await _client!.UploadMeetingAssetAsync(_meeting.Id, uploadPath);
+                if (!uploaded.TryGetProperty("id", out var assetElement))
+                    throw new InvalidOperationException("PersonalHub не вернул идентификатор загруженной записи.");
+                if (!Guid.TryParse(assetElement.GetString(), out assetId))
+                    throw new InvalidOperationException("PersonalHub вернул некорректный идентификатор загруженной записи.");
+                await File.WriteAllTextAsync(assetMarkerPath,
+                    $"{assetId}|{sourceInfo.Length}|{sourceInfo.LastWriteTimeUtc.Ticks}");
+            }
             MediaStatusText.Text = "Аудио загружено. Ставим распознавание в очередь…";
-            var queued = await _client.EnqueueTranscriptionAsync(assetId, Guid.NewGuid());
+            var queued = await _client.EnqueueTranscriptionAsync(assetId, assetId);
             if (!queued.TryGetProperty("job_id", out var jobElement) || !Guid.TryParse(jobElement.GetString(), out var jobId))
                 throw new InvalidOperationException("PersonalHub не вернул идентификатор задачи распознавания.");
             _activeTranscriptionJobId = jobId;

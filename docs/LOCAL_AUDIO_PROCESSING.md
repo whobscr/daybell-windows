@@ -33,12 +33,14 @@ If local processing is disabled, unavailable, or fails before a valid final resu
 
 A network outage after local processing must not discard local transcript or speaker results. Persist them locally and retry result submission idempotently when connectivity returns. The server must not receive the original audio in this successful local route.
 
-## 3. Shared local audio engine
+## 3. Shared audio primitives, distinct execution routes
 
-Both supported client workflows use the same local processing engine:
+The workflows share audio formats and server contracts, but they do not currently use one identical local execution route:
 
-1. **Live capture:** capture selected microphone input and/or Windows system audio using WASAPI loopback, feed audio to a streaming ASR engine, and progressively update the transcription window.
-2. **Post-recording processing:** open a completed recording (including OBS MKV with multiple audio tracks), inspect/extract/synchronize tracks with FFmpeg/FFprobe, then run final transcription and speaker analysis.
+1. **Live capture:** the transcription window captures selected microphone input and/or Windows system audio using WASAPI loopback. Live ASR is best-effort; the original mixed WAV is persisted on an independent recording queue.
+2. **Post-recording processing:** a live recording can be finalized locally when local processing is enabled. The Meeting Workspace import workflow currently uploads imported recordings to PersonalHub, where the server pipeline performs transcription.
+
+Do not describe Meeting Workspace import as local GPU processing unless that workflow is explicitly routed through the local processor.
 
 Keep capture, media preparation, ASR, diarization, speaker embedding, profile matching, persistence, and PersonalHub upload independently testable. Do not put Python model execution inside the WPF process.
 
@@ -67,10 +69,9 @@ The client must not invent a global identity from a recording-local diarization 
 
 ### Local profile cache and matching
 
-- PersonalHub is authoritative for owner-scoped speaker profiles.
-- Windows obtains the profile data required for local matching through an authorized, versioned synchronization contract. Cache only the minimum required data and protect it at rest.
-- Match locally using compatible ECAPA embeddings and preprocessing metadata.
-- Include match confidence, model/version and policy version in the result.
+- PersonalHub is authoritative for owner-scoped speaker profiles and currently performs canonical profile matching.
+- The Windows client computes recording-local diarization and ECAPA embeddings; it does not currently download a profile cache or perform local canonical profile matching.
+- Do not claim local profile matching is implemented until an authorized synchronization contract, local matcher, policy-version handling and tests exist.
 - Manual corrections must be represented explicitly and must not silently enroll or rewrite a global profile.
 
 ### New profiles created by Windows
@@ -118,7 +119,7 @@ Windows settings must expose an opt-in local processing checkbox, selectable liv
 
 Store DayBell-owned model weights under a dedicated directory such as %LOCALAPPDATA%\\DayBell\\models, not in a shared Hugging Face cache that could contain files owned by other applications.
 
-Disabling local processing stops accepting new local jobs, allows active work to reach a safe checkpoint or be cancelled cleanly, and removes DayBell-managed model weights. It must not delete user transcripts, speaker-profile data, local job history, or the shared Python/runtime installation. Validate model files before activation; downloading a replacement must not destroy the currently usable model until the new copy passes integrity checks.
+Disabling local processing stops accepting new local jobs; it does not currently remove downloaded model weights. Model weights must be removed explicitly through model management. Disabling must not delete user transcripts, speaker-profile data, local job history, or the shared Python/runtime installation. Validate model files before activation; downloading a replacement must not destroy the currently usable model until the new copy passes integrity checks.
 
 Store Hugging Face credentials using Windows-protected secret storage (DPAPI). Model terms and gated access requirements must be accepted by the user where applicable.
 
@@ -161,7 +162,7 @@ Live diarization may lag behind live ASR. Speaker labels are provisional until r
 
 ## 11. Implementation status
 
-Implemented in code: persisted opt-in preference (disabled by default), isolated Python sidecar, JSON-lines protocol v1, private Python bootstrap, allowlisted model downloader, isolated pinned ML dependency manager, local media inspection and synchronized multi-track mixing, final faster-whisper ASR, pyannote Community-1 diarization, SpeechBrain ECAPA embeddings, conservative local profile matching, GPU diagnostics/planning, and protected/idempotent PersonalHub result submission. The worker processes Whisper, diarization and ECAPA sequentially rather than keeping all heavy models resident. The result is protected with DPAPI before network submission; a failed submission retries the same structured result and does not upload the original audio. SQLite job recovery and the existing server-route fallback remain in place. Python tests and Windows CI cover the protocol, media mixing, timestamp/speaker assignment and packaging. Physical Windows validation is still required for actual PyAV/FFmpeg decoding, CTranslate2 CUDA DLL compatibility, pyannote/SpeechBrain imports and execution, GTX 1650 4 GB memory pressure, long recordings, Russian word error rate and diarization quality. Live WASAPI capture/streaming, richer checkpointing and production-grade GPU resource budgeting remain separate work.
+Implemented in code: persisted opt-in preference (disabled by default), isolated Python sidecar, JSON-lines protocol v1, private Python bootstrap, allowlisted model downloader, isolated pinned ML dependency manager, local media inspection and synchronized multi-track mixing, final faster-whisper ASR, pyannote Community-1 diarization, SpeechBrain ECAPA embeddings, GPU diagnostics/planning, and protected/idempotent PersonalHub result submission. PersonalHub performs authoritative speaker-profile matching; local profile matching is not implemented. Batched Whisper now processes long recordings as timestamp-offset chunks, and PyAV container offsets use the correct time base. Live WASAPI capture uses a separate non-dropping recording queue and a best-effort bounded ASR queue; source mixing is paced from available samples rather than a fixed 100 ms timer. Interrupted WAVs are repaired during startup recovery. Physical Windows validation is still required for actual WASAPI device behavior, PyAV/FFmpeg decoding, CTranslate2 CUDA DLL compatibility, pyannote/SpeechBrain execution, GTX 1650 4 GB memory pressure, long recordings, Russian word error rate and diarization quality. Live capture recovery and production-grade GPU resource budgeting still need end-to-end hardware validation.
 
 ## 12. Suggested implementation order
 

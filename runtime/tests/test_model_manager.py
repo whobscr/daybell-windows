@@ -19,6 +19,24 @@ class ModelManagerTests(unittest.TestCase):
             self.assertIn("speechbrain-spkrec-ecapa-voxceleb", ids)
             self.assertTrue(all(not model["installed"] for model in models))
 
+    def test_all_whisper_models_require_the_tokenizer_file(self):
+        for model_id in ("faster-whisper-small", "faster-whisper-medium", "faster-whisper-large-v3-turbo"):
+            self.assertIn("tokenizer.json", model_manager.CATALOG[model_id]["required_files"])
+
+    def test_remove_model_cleans_stale_backup(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            model_manager, "models_root", return_value=Path(temporary) / "models"
+        ):
+            root = Path(temporary) / "models"
+            root.mkdir()
+            backup = root / "faster-whisper-small.backup"
+            backup.mkdir()
+            (backup / "partial.bin").write_bytes(b"partial")
+
+            model_manager.remove_model("faster-whisper-small")
+
+            self.assertFalse(backup.exists())
+
     def test_pyannote_requires_token_before_any_download(self):
         with self.assertRaisesRegex(ValueError, "Hugging Face token"):
             model_manager.install_model("pyannote-speaker-diarization-community-1")

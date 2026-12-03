@@ -68,7 +68,7 @@ def model_status():
     installed = target.is_dir() and all((target / name).is_file() for name in REQUIRED_MODEL_FILES)
     files = {name: {"size_bytes": (target / name).stat().st_size} for name in REQUIRED_MODEL_FILES} if installed else {}
     return {"id": MODEL_ID, "installed": installed, "path": str(target), "files": files,
-            "streaming": True, "language": "ru", "provider": "CPU", "sample_rate_hz": 8000}
+            "streaming": True, "language": "ru", "provider": "CPU", "sample_rate_hz": 16000}
 
 def safe_extract(archive, destination):
     root = destination.resolve()
@@ -126,13 +126,25 @@ def install_model(model_id):
             "archive_size_bytes": size,
             "installed_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
         }, indent=2), encoding="utf-8")
-        if target.exists(): shutil.rmtree(target)
-        staging.replace(target)
+        backup = models_root / (MODEL_ID + ".backup")
+        if backup.exists(): shutil.rmtree(backup)
+        if target.exists(): target.replace(backup)
+        try:
+            staging.replace(target)
+        except Exception:
+            if backup.exists() and not target.exists():
+                backup.replace(target)
+            raise
+        if backup.exists(): shutil.rmtree(backup)
     return model_status()
 
 def remove_model(model_id):
     target = safe_model_path(model_id)
     if target.exists(): shutil.rmtree(target)
+    if model_id == MODEL_ID:
+        for suffix in (".backup", ".installing"):
+            leftover = target.parent / (model_id + suffix)
+            if leftover.exists(): shutil.rmtree(leftover)
     return {"id": model_id, "removed": True, "path": str(target)}
 
 def health():
@@ -225,6 +237,11 @@ def dispatch(message):
         return {"id": request_id, "error": f"{type(exc).__name__}: {exc}"}
 
 def main():
+    # The worker protocol is UTF-8 regardless of the Windows system ANSI code page.
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="strict")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="strict")
     if "--stdio" not in sys.argv:
         print("DayBell audio worker requires --stdio", file=sys.stderr); return 2
     for line in sys.stdin:
