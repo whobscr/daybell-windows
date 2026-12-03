@@ -520,7 +520,11 @@ public sealed class LiveTranscriptionWindow : Window
                         LogException("Потоковое распознавание остановилось; запись аудио продолжается.", exception);
                         SetStatus($"Потоковое распознавание остановилось: {exception.Message}. Запись аудио продолжается и будет сохранена для финальной обработки после завершения.");
                     });
-                    try { await failedSession.DisposeAsync(); } catch { }
+                    try { await failedSession.DisposeAsync(); }
+                    catch (Exception disposeException)
+                    {
+                        await Dispatcher.InvokeAsync(() => LogException("Не удалось освободить ресурсы завершившейся live-сессии.", disposeException));
+                    }
                 }
             }
         }, cancellation);
@@ -679,7 +683,15 @@ public sealed class LiveTranscriptionWindow : Window
         // receive its matching sidecar response before sending live.stop. Cancelling an
         // in-flight JSON-lines request could leave an unread response and desynchronize
         // the request/response stream.
-        if (capture is not null) await capture.DisposeAsync();
+        if (capture is not null)
+        {
+            try { await capture.DisposeAsync(); }
+            catch (Exception exception)
+            {
+                LogException("Не удалось корректно завершить WASAPI аудиозахват.", exception);
+                throw;
+            }
+        }
         if (_captureTask is not null)
         {
             try { await _captureTask; }
@@ -725,7 +737,14 @@ public sealed class LiveTranscriptionWindow : Window
                     LogException("Не удалось выполнить live.stop.", exception);
                     SetStatus($"Не удалось завершить live-сессию: {exception.Message}");
                 }
-                finally { await session.DisposeAsync(); }
+                finally
+                {
+                    try { await session.DisposeAsync(); }
+                    catch (Exception disposeException)
+                    {
+                        LogException("Не удалось освободить ресурсы live-сессии после остановки.", disposeException);
+                    }
+                }
             }
             if (_recordingPath is not null && File.Exists(_recordingPath) && _occurrenceId is Guid occurrenceId)
             {
