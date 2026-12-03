@@ -73,7 +73,7 @@ or user data. Installation is retryable after a failed/partial pip operation.
 The worker now exposes `audio.inspect`, `audio.transcribe`, `gpu.status`, and
 `gpu.plan`. Media inspection and preparation use PyAV (the FFmpeg-backed dependency
 installed with faster-whisper): selected audio streams are decoded to mono 16 kHz PCM,
-kept aligned by their stream timestamps, and averaged into one waveform before inference.
+kept aligned by their stream timestamps, and mixed into one waveform with a recording-wide peak limiter before inference.
 If no stream selection is supplied, the default audio stream is used.
 
 The final pass runs the selected faster-whisper model, then pyannote Community-1
