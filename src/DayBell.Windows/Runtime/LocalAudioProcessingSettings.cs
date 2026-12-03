@@ -126,7 +126,8 @@ public sealed record LocalAudioMlEnvironmentStatus(
     [property: JsonPropertyName("python_executable")] string PythonExecutable,
     [property: JsonPropertyName("versions")] Dictionary<string, string>? Versions,
     [property: JsonPropertyName("cuda_available")] bool? CudaAvailable,
-    [property: JsonPropertyName("torch_version")] string? TorchVersion);
+    [property: JsonPropertyName("torch_version")] string? TorchVersion,
+    [property: JsonPropertyName("error")] JsonElement? Error);
 
 public sealed record LocalAudioStreamInfo(
     [property: JsonPropertyName("stream_index")] int StreamIndex,
