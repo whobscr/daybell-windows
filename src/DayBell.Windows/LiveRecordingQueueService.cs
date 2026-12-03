@@ -93,6 +93,7 @@ public sealed class LiveRecordingQueueService
         TryDelete(item.AudioPath);
         TryDelete(item.AudioPath + ".asset-id");
         TryDelete(item.AudioPath + ".job-id");
+        TryDelete(item.AudioPath + ".job-key");
         TryDelete(item.AudioPath + ".server");
         _items.Remove(item);
         Changed?.Invoke();
@@ -103,12 +104,13 @@ public sealed class LiveRecordingQueueService
         if (_items.Any(x => string.Equals(x.AudioPath, item.AudioPath, StringComparison.OrdinalIgnoreCase))) return;
         _items.Add(item);
         Changed?.Invoke();
-        if (File.Exists(item.AudioPath)) Start(item);
+        if (File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44) Start(item);
+        else if (File.Exists(item.AudioPath)) item.Status = "WAV пуст — оставлен локально для диагностики";
     }
 
     private void Start(LiveRecordingQueueItem item)
     {
-        if (item.IsProcessing || item.Worker is { IsCompleted: false }) return;
+        if (item.IsProcessing || !File.Exists(item.AudioPath) || new FileInfo(item.AudioPath).Length <= 44) return;
         item.IsProcessing = true;
         item.Error = null;
         item.Status = "Подготовка записи…";
