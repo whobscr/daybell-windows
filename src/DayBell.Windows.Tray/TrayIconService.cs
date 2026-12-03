@@ -15,9 +15,10 @@ public sealed class TrayIconService : IDisposable
     private readonly NotifyIcon _notifyIcon;
     private bool _disposed;
 
-    public TrayIconService(Action onOpen, Action onExit)
+    public TrayIconService(Action onOpen, Action onOpenTranscription, Action onExit)
     {
         ArgumentNullException.ThrowIfNull(onOpen);
+        ArgumentNullException.ThrowIfNull(onOpenTranscription);
         ArgumentNullException.ThrowIfNull(onExit);
 
         using var process = Process.GetCurrentProcess();
@@ -28,6 +29,8 @@ public sealed class TrayIconService : IDisposable
 
         _contextMenu = new ContextMenuStrip();
         _contextMenu.Items.Add("Открыть DayBell", null, (_, _) => onOpen());
+        _contextMenu.Items.Add("Транскрибация", null, (_, _) => onOpenTranscription());
+        _contextMenu.Items.Add(new ToolStripSeparator());
         _contextMenu.Items.Add("Выйти", null, (_, _) => onExit());
 
         _notifyIcon = new NotifyIcon
