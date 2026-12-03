@@ -783,6 +783,7 @@ public sealed class LiveTranscriptionWindow : Window
                     _occurrenceId = null;
                     AppendDiagnostic("ERROR", $"Записанный WAV пуст. occurrenceId={occurrenceId}; path={recording.FullName}. Файл оставлен в очереди для диагностики.");
                     AppendDiagnostic("WARN", "Пустой WAV оставлен в очереди для диагностики.");
+                    SetStatus("Запись остановлена. Можно начинать следующую встречу.");
                     return;
                 }
                 AppendDiagnostic("INFO", $"Запись сохранена: {recording.FullName}; размер: {recording.Length:N0} байт; длительность сессии: {DateTimeOffset.UtcNow - _sessionStartedAt}. Маршрут: {(_useLocalTranscription ? "локальный" : "серверный")}.");
@@ -790,6 +791,7 @@ public sealed class LiveTranscriptionWindow : Window
                 _recordingPath = null;
                 _occurrenceId = null;
                 AppendDiagnostic("INFO", "Завершённая запись передана в фоновую очередь; можно начинать следующую встречу.");
+                SetStatus("Запись остановлена. Можно начинать следующую встречу.");
             }
             else if (_recordingPath is not null)
             {
