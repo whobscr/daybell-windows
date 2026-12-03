@@ -20,7 +20,7 @@ public sealed record LocalAudioProcessingSettings(
     public string SpeakerEmbeddingModel { get; init; } = "speechbrain-spkrec-ecapa-voxceleb";
     public string SpeakerEmbeddingDevice { get; init; } = "cpu";
     public int CpuThreads { get; init; } = Math.Max(1, Environment.ProcessorCount / 2);
-    public int GpuMemoryLimitPercent { get; init; } = 75;
+    public int GpuMemoryReservePercent { get; init; } = 5;
     public int WhisperBatchSize { get; init; } = 1;
     public int MaxConcurrentModels { get; init; } = 1;
     public string WhisperComputeType { get; init; } = "int8_float16";
@@ -286,7 +286,7 @@ public sealed class LocalAudioRuntimeClient
         IReadOnlyList<int>? streamIndices = null,
         string finalAsrDevice = "auto", string diarizationDevice = "auto",
         string speakerEmbeddingDevice = "cpu", string computeType = "int8_float16",
-        int cpuThreads = 0, bool allowCpuFallback = true, int gpuMemoryLimitPercent = 75,
+        int cpuThreads = 0, bool allowCpuFallback = true, int gpuMemoryReservePercent = 5,
         int whisperBatchSize = 1, string diarizationModelId = "pyannote-speaker-diarization-community-1",
         string speakerEmbeddingModelId = "speechbrain-spkrec-ecapa-voxceleb")
     {
@@ -299,7 +299,7 @@ public sealed class LocalAudioRuntimeClient
                   final_asr_device = finalAsrDevice, diarization_device = diarizationDevice,
                   speaker_embedding_device = speakerEmbeddingDevice, compute_type = computeType,
                   cpu_threads = cpuThreads, allow_cpu_fallback = allowCpuFallback,
-                  gpu_memory_limit_percent = gpuMemoryLimitPercent, batch_size = whisperBatchSize,
+                  gpu_memory_reserve_percent = gpuMemoryReservePercent, batch_size = whisperBatchSize,
                   diarization_model_id = diarizationModelId,
                   speaker_embedding_model_id = speakerEmbeddingModelId },
             cancellationToken, operationTimeout: TimeSpan.FromHours(6));

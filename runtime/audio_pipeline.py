@@ -530,12 +530,12 @@ def transcribe(params: dict[str, Any]) -> dict:
     diarization_device = str(params.get("diarization_device") or "auto").lower()
     embedding_device = str(params.get("speaker_embedding_device") or "cpu").lower()
     allow_cpu_fallback = bool(params.get("allow_cpu_fallback", True))
-    gpu_memory_limit_percent = max(10, min(95, int(params.get("gpu_memory_limit_percent", 75))))
+    gpu_memory_reserve_percent = max(0, min(50, int(params.get("gpu_memory_reserve_percent", 5))))
     if final_device == "auto":
         final_device = gpu_plan({
             "model_role": "whisper", "prefer_gpu": True,
             "allow_cpu_fallback": allow_cpu_fallback,
-            "gpu_memory_limit_percent": gpu_memory_limit_percent,
+            "gpu_memory_reserve_percent": gpu_memory_reserve_percent,
         })["device"]
     if diarization_device == "auto":
         diarization_device = gpu_plan({
@@ -691,28 +691,52 @@ def gpu_plan(params: dict[str, Any]) -> dict:
     allow_cpu_fallback = bool(params.get("allow_cpu_fallback", True))
     required = params.get("required_vram_mb")
     required_mb = max(0, int(required)) if required is not None else 0
-    target_percent = max(10, min(95, int(params.get("gpu_memory_limit_percent", 75))))
-    total = status.get("total_vram_mb") or 0
-    free = status.get("free_vram_mb") or 0
-    budget = int(total * target_percent / 100) if total else 0
-    minimum_free = max(required_mb, int(total * target_percent / 100) if total else 512)
-    enough = status["available"] and free >= minimum_free and budget >= required_mb
+
+    # New setting is a reserve, not a minimum-free-memory percentage. Keep a
+    # compatibility path for older clients that still send the former limit.
+    if "gpu_memory_reserve_percent" in params:
+        reserve_percent = max(0, min(50, int(params["gpu_memory_reserve_percent"])))
+    elif "gpu_memory_limit_percent" in params:
+        legacy_limit = max(10, min(95, int(params["gpu_memory_limit_percent"])))
+        reserve_percent = 100 - legacy_limit
+    else:
+        reserve_percent = 5
+
+    total_value = status.get("total_vram_mb")
+    free_value = status.get("free_vram_mb")
+    total = int(total_value) if total_value is not None else 0
+    free = int(free_value) if free_value is not None else None
+    reserve_mb = math.ceil(total * reserve_percent / 100) if total else 0
+    available_budget = max(0, free - reserve_mb) if free is not None else 0
+
+    # If the driver does not report memory (common with Windows WDDM), do not
+    # force CPU solely because telemetry is unavailable. Try CUDA and let the
+    # model loader handle real allocation failures.
+    enough = status["available"] and (
+        free is None or free - reserve_mb >= required_mb
+    )
     prefer_gpu = bool(params.get("prefer_gpu", True))
     if enough and prefer_gpu:
-        device, reason = "cuda", "CUDA доступна; фактическая загрузка модели всё равно проверяется при запуске."
+        device = "cuda"
+        reason = (
+            f"CUDA доступна; резерв для других приложений: {reserve_percent}% ({reserve_mb} MB)."
+            if free is not None else
+            f"CUDA доступна; драйвер не сообщил свободную VRAM, резерв {reserve_percent}% будет проверен при запуске."
+        )
     elif not allow_cpu_fallback and status["available"]:
         device, reason = "cuda", "CPU fallback отключён; запуск на CUDA будет проверен самим обработчиком."
     elif allow_cpu_fallback:
         device, reason = "cpu", (
-            "Нет подтверждённого запаса VRAM для выбранного этапа; используется CPU."
-            if status["available"] else "CUDA недоступна; используется CPU."
+            f"Свободной VRAM недостаточно для резерва {reserve_percent}% и этапа модели; используется CPU."
+            if status["available"] else "CUDA недоступна для PyTorch; используется CPU."
         )
     else:
         device, reason = "cuda", status.get("error") or "CUDA требуется, но её доступность не подтверждена."
+
     return {
         "device": device,
         "model_role": str(params.get("model_role") or "unknown"),
         "estimated_vram_mb": required_mb,
-        "available_budget_mb": min(free, budget) if total else 0,
+        "available_budget_mb": available_budget,
         "reason": reason,
     }
