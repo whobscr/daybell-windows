@@ -79,7 +79,7 @@ If no stream selection is supplied, the default audio stream is used.
 The final pass runs the selected faster-whisper model, then pyannote Community-1
 diarization, then SpeechBrain ECAPA embeddings. Heavy models are loaded sequentially;
 the Whisper model is released before diarization and the diarization pipeline is released
-before ECAPA. CUDA is attempted only when PyTorch reports it available; failed CUDA
+before ECAPA. CUDA is attempted only when PyTorch reports it available and the configured percentage of total VRAM is free; failed CUDA
 execution can fall back to CPU when the saved setting allows it. The default ECAPA
 execution is CPU to match PersonalHub's `personalhub-ecapa-v1` preprocessing contract.
 
