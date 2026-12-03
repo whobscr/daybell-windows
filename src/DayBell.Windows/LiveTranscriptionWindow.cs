@@ -1097,7 +1097,7 @@ public sealed class LiveTranscriptionWindow : Window
                 if (!string.IsNullOrWhiteSpace(state.Status))
                 {
                     SetStatus(state.Status);
-                    AppendDiagnostic($"Восстановлено состояние, сохранённое {state.UpdatedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}.");
+                    AppendDiagnostic("INFO", $"Восстановлено состояние, сохранённое {state.UpdatedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}.");
                 }
             }
             else
