@@ -13,6 +13,8 @@ namespace DayBell.Windows;
 
 public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserControl
 {
+    private sealed record VersionChoice(Guid Id, string Label);
+
     private Meeting _meeting;
     private readonly Action? _onBack;
     private readonly Func<Meeting, Task> _saveMeeting;
