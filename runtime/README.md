@@ -6,6 +6,7 @@ versioned JSON-lines protocol over redirected standard input/output.
 ## Data layout
 
 - Worker entry point: `runtime/local_audio_worker.py`
+- Media and inference handlers: `runtime/audio_pipeline.py`
 - Allowlisted model downloader: `runtime/model_manager.py`
 - Private interpreter: `%LOCALAPPDATA%\DayBell\runtime\python311`
 - DayBell-owned model weights: `%LOCALAPPDATA%\DayBell\models`
