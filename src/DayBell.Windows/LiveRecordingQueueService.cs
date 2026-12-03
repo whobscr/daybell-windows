@@ -1,0 +1,346 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using DayBell.Windows.Runtime;
+using DayBell.Windows.Sync;
+
+namespace DayBell.Windows;
+
+public sealed class LiveRecordingQueueItem
+{
+    internal LiveRecordingQueueItem(Guid occurrenceId, string audioPath, bool useLocal)
+    {
+        OccurrenceId = occurrenceId;
+        AudioPath = audioPath;
+        UseLocal = useLocal;
+        var info = new FileInfo(audioPath);
+        SizeBytes = info.Exists ? info.Length : 0;
+        Duration = TimeSpan.FromSeconds(Math.Max(0, SizeBytes - 44) / 32000d);
+        CreatedAt = info.Exists ? info.CreationTime : DateTime.Now;
+    }
+
+    public Guid OccurrenceId { get; }
+    public string AudioPath { get; }
+    public bool UseLocal { get; internal set; }
+    public long SizeBytes { get; }
+    public TimeSpan Duration { get; }
+    public DateTime CreatedAt { get; }
+    public string Status { get; internal set; } = "В очереди";
+    public string? Error { get; internal set; }
+    public bool IsProcessing { get; internal set; }
+    internal Task? Worker { get; set; }
+}
+
+public sealed class LiveRecordingQueueService
+{
+    private readonly PersonalHubCredentialStore _credentialStore;
+    private readonly ObservableCollection<LiveRecordingQueueItem> _items = new();
+    private readonly SemaphoreSlim _serverUploadGate = new(1, 1);
+    private readonly System.Windows.Threading.Dispatcher _dispatcher;
+
+    public LiveRecordingQueueService(PersonalHubCredentialStore credentialStore)
+    {
+        _credentialStore = credentialStore;
+        _dispatcher = System.Windows.Application.Current.Dispatcher;
+    }
+
+    public ReadOnlyObservableCollection<LiveRecordingQueueItem> Items { get; private set; } = null!;
+    public event Action? Changed;
+
+    public void InitializeCollection()
+    {
+        Items = new ReadOnlyObservableCollection<LiveRecordingQueueItem>(_items);
+    }
+
+    public async Task RestoreAsync()
+    {
+        var directory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DayBell", "live-recordings");
+        if (!Directory.Exists(directory)) return;
+
+        foreach (var path in Directory.GetFiles(directory, "live-*.wav").OrderBy(File.GetCreationTime))
+        {
+            try
+            {
+                LiveAudioWavRecorder.RecoverInterruptedRecording(path);
+                var parts = Path.GetFileNameWithoutExtension(path).Split('-');
+                if (parts.Length < 3 || !Guid.TryParse(parts[1], out var occurrenceId)) continue;
+                var item = new LiveRecordingQueueItem(occurrenceId, path, !File.Exists(path + ".server"));
+                await _dispatcher.InvokeAsync(() => AddItem(item));
+            }
+            catch
+            {
+                // Keep damaged/unrecognized WAV files untouched for manual inspection.
+            }
+        }
+    }
+
+    public void Enqueue(Guid occurrenceId, string audioPath, bool useLocal)
+    {
+        var item = new LiveRecordingQueueItem(occurrenceId, audioPath, useLocal);
+        AddItem(item);
+        Start(item);
+    }
+
+    public void Retry(LiveRecordingQueueItem item)
+    {
+        if (item.IsProcessing || !File.Exists(item.AudioPath)) return;
+        Start(item);
+    }
+
+    public void RemoveLocal(LiveRecordingQueueItem item)
+    {
+        if (item.IsProcessing) return;
+        TryDelete(item.AudioPath);
+        TryDelete(item.AudioPath + ".asset-id");
+        TryDelete(item.AudioPath + ".job-id");
+        TryDelete(item.AudioPath + ".server");
+        _items.Remove(item);
+        Changed?.Invoke();
+    }
+
+    private void AddItem(LiveRecordingQueueItem item)
+    {
+        if (_items.Any(x => string.Equals(x.AudioPath, item.AudioPath, StringComparison.OrdinalIgnoreCase))) return;
+        _items.Add(item);
+        Changed?.Invoke();
+        if (File.Exists(item.AudioPath)) Start(item);
+    }
+
+    private void Start(LiveRecordingQueueItem item)
+    {
+        if (item.IsProcessing || item.Worker is { IsCompleted: false }) return;
+        item.IsProcessing = true;
+        item.Error = null;
+        item.Status = "Подготовка записи…";
+        Changed?.Invoke();
+        item.Worker = Task.Run(() => ProcessWithRetryAsync(item));
+    }
+
+    private async Task ProcessWithRetryAsync(LiveRecordingQueueItem item)
+    {
+        var attempt = 0;
+        try
+        {
+            while (File.Exists(item.AudioPath))
+            {
+                try
+                {
+                    await ProcessOnceAsync(item);
+                    await _dispatcher.InvokeAsync(() =>
+                    {
+                        item.Status = "Готово — результат сохранён в PersonalHub";
+                        item.IsProcessing = false;
+                        Changed?.Invoke();
+                        _items.Remove(item);
+                        Changed?.Invoke();
+                    });
+                    return;
+                }
+                catch (TerminalQueueException exception)
+                {
+                    await _dispatcher.InvokeAsync(() =>
+                    {
+                        item.Error = exception.Message;
+                        item.Status = "Ошибка обработки — требуется ручной повтор";
+                        item.IsProcessing = false;
+                        Changed?.Invoke();
+                    });
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    attempt++;
+                    var seconds = Math.Min(300, Math.Pow(2, Math.Min(attempt, 8)));
+                    await _dispatcher.InvokeAsync(() =>
+                    {
+                        item.Error = exception.Message;
+                        item.Status = $"Нет соединения. Повтор №{attempt} через {seconds:0} сек.";
+                        Changed?.Invoke();
+                    });
+                    await Task.Delay(TimeSpan.FromSeconds(seconds));
+                }
+            }
+        }
+        finally
+        {
+            await _dispatcher.InvokeAsync(() =>
+            {
+                item.IsProcessing = false;
+                Changed?.Invoke();
+            });
+        }
+    }
+
+    private async Task ProcessOnceAsync(LiveRecordingQueueItem item)
+    {
+        var credentials = await _credentialStore.LoadAsync()
+            ?? throw new InvalidOperationException("Сначала подключите PersonalHub в настройках DayBell.");
+        using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+
+        if (item.UseLocal)
+        {
+            await SetStatusAsync(item, "Локальная GPU-обработка: проверка runtime и моделей…");
+            try
+            {
+                var outcome = await new LocalAudioRecordingProcessor().ProcessAsync(item.OccurrenceId, item.AudioPath, client);
+                await SetStatusAsync(item, outcome.AlreadyCompleted
+                    ? "Локальная обработка уже завершена; проверяем результат в PersonalHub…"
+                    : "Локальная GPU-обработка завершена; результат сохранён в PersonalHub.");
+                await ConfirmTranscriptAsync(item, client, outcome.TranscriptId);
+                Cleanup(item.AudioPath);
+                return;
+            }
+            catch (LocalAudioSubmissionPendingException)
+            {
+                // The processor stores its DPAPI-protected result and retries submission
+                // idempotently. Never switch this case to server audio upload.
+                throw;
+            }
+            catch (LocalAudioFallbackAllowedException exception)
+            {
+                item.UseLocal = false;
+                await File.WriteAllTextAsync(item.AudioPath + ".server", "1");
+                await SetStatusAsync(item, $"Локальный маршрут недоступен ({exception.Message}); переключаемся на сервер.");
+            }
+        }
+
+        await _serverUploadGate.WaitAsync();
+        try
+        {
+            var assetPath = item.AudioPath + ".asset-id";
+            var jobPath = item.AudioPath + ".job-id";
+            Guid assetId;
+            if (File.Exists(assetPath) && Guid.TryParse(await File.ReadAllTextAsync(assetPath), out var savedAsset))
+                assetId = savedAsset;
+            else
+            {
+                await SetStatusAsync(item, "Загружаем WAV в PersonalHub…");
+                var uploaded = await client.UploadMeetingAssetAsync(item.OccurrenceId, item.AudioPath);
+                assetId = ReadGuid(uploaded, "asset_id") ?? ReadGuid(uploaded, "id")
+                    ?? throw new InvalidOperationException("PersonalHub не вернул asset_id.");
+                await File.WriteAllTextAsync(assetPath, assetId.ToString());
+            }
+
+            Guid jobId;
+            if (File.Exists(jobPath) && Guid.TryParse(await File.ReadAllTextAsync(jobPath), out var savedJob))
+                jobId = savedJob;
+            else
+            {
+                await SetStatusAsync(item, "WAV загружен; ставим транскрибацию в очередь PersonalHub…");
+                var queued = await client.EnqueueTranscriptionAsync(assetId, assetId);
+                jobId = ReadGuid(queued, "job_id")
+                    ?? throw new InvalidOperationException("PersonalHub не вернул job_id транскрибации.");
+                await File.WriteAllTextAsync(jobPath, jobId.ToString());
+            }
+            await _serverUploadGate.ReleaseAsync();
+            await TrackServerJobsAsync(item, client, jobId);
+        }
+        catch
+        {
+            _serverUploadGate.Release();
+            throw;
+        }
+    }
+
+    private async Task TrackServerJobsAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId)
+    {
+        while (true)
+        {
+            var job = await client.GetMediaJobAsync(jobId);
+            await SetStatusAsync(item, FormatJob("Серверная транскрибация", job));
+            if (IsTerminal(job.Status))
+            {
+                if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
+                    throw new TerminalQueueException(job.ErrorMessage ?? job.ErrorCode ?? $"Задача завершилась: {job.Status}");
+                break;
+            }
+            await Task.Delay(TimeSpan.FromSeconds(3));
+        }
+
+        var transcripts = await client.GetTranscriptsAsync(item.OccurrenceId);
+        var transcriptId = transcripts.OrderByDescending(x => x.Version).FirstOrDefault()?.Id
+            ?? throw new InvalidOperationException("Задача завершилась, но транскрипт пока не появился в PersonalHub.");
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var intelligenceJobs = await client.GetMeetingIntelligenceJobsAsync(item.OccurrenceId);
+            var intelligenceJob = intelligenceJobs.FirstOrDefault(x => x.TranscriptId == transcriptId)
+                ?? intelligenceJobs.FirstOrDefault();
+            if (intelligenceJob is null)
+            {
+                await SetStatusAsync(item, "Транскрипт сохранён; ожидаем появления задачи AI-анализа…");
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                continue;
+            }
+
+            while (true)
+            {
+                var job = await client.GetMediaJobAsync(intelligenceJob.Id);
+                await SetStatusAsync(item, FormatJob("AI-анализ встречи", job));
+                if (IsTerminal(job.Status))
+                {
+                    if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
+                        throw new TerminalQueueException(job.ErrorMessage ?? job.ErrorCode ?? $"AI-анализ завершился: {job.Status}");
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(3));
+            }
+        }
+        await SetStatusAsync(item, "Транскрипт сохранён; задача AI-анализа пока не появилась.");
+    }
+
+    private async Task ConfirmTranscriptAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid? transcriptId)
+    {
+        if (transcriptId is not null) return;
+        var transcripts = await client.GetTranscriptsAsync(item.OccurrenceId);
+        if (transcripts.Length == 0)
+            throw new InvalidOperationException("Локальная обработка завершилась, но транскрипт не найден в PersonalHub.");
+    }
+
+    private async Task SetStatusAsync(LiveRecordingQueueItem item, string status)
+    {
+        await _dispatcher.InvokeAsync(() => { item.Status = status; Changed?.Invoke(); });
+    }
+
+    private static string FormatJob(string title, PersonalHubMediaJobDto job)
+    {
+        var stage = !string.IsNullOrWhiteSpace(job.StageMessage) ? job.StageMessage : job.Stage;
+        var suffix = string.IsNullOrWhiteSpace(stage) ? "" : $" — {stage}";
+        return job.Status.ToLowerInvariant() switch
+        {
+            "queued" => $"{title}: в очереди{suffix}",
+            "running" => $"{title}: выполняется, {job.Progress}%{suffix}",
+            "waiting_for_capacity" => $"{title}: ожидает ресурсов{suffix}",
+            "waiting_for_window" => $"{title}: ожидает разрешённого времени{suffix}",
+            "completed" => $"{title}: завершена",
+            "failed" => $"{title}: ошибка — {job.ErrorMessage ?? job.ErrorCode ?? "причина не указана"}",
+            _ => $"{title}: {job.Status}{suffix}"
+        };
+    }
+
+    private static bool IsTerminal(string status) =>
+        string.Equals(status, "completed", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(status, "cancelled", StringComparison.OrdinalIgnoreCase);
+
+    private static Guid? ReadGuid(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object &&
+        value.TryGetProperty(name, out var property) &&
+        property.ValueKind == JsonValueKind.String &&
+        Guid.TryParse(property.GetString(), out var id) ? id : null;
+
+    private static void Cleanup(string path)
+    {
+        TryDelete(path);
+        TryDelete(path + ".asset-id");
+        TryDelete(path + ".job-id");
+        TryDelete(path + ".server");
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
+
+    private sealed class TerminalQueueException(string message) : Exception(message);
+}
