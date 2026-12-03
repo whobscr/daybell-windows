@@ -185,6 +185,7 @@ public sealed class LiveTranscriptionWindow : Window
         closeLogButton.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Collapsed;
         logActions.Children.Add(copyLogButton);
         logActions.Children.Add(closeLogButton);
+        DockPanel.SetDock(logActions, Dock.Right);
         logHeader.Children.Add(logActions);
         DockPanel.SetDock(logHeader, Dock.Top);
         logLayout.Children.Add(logHeader);
