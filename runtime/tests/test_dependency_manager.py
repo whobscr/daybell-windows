@@ -28,6 +28,11 @@ class DependencyManagerTests(unittest.TestCase):
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torchcodec"], "0.17.0")
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torchcodec-ffmpeg"], "8.1.3")
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["av"], "16.0.1")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["numpy"], "2.2.6")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["sherpa-onnx"], "1.12.28")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["faster-whisper"], "1.2.1")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["pyannote-audio"], "4.1.1")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["speechbrain"], "1.1.2")
 
     def test_local_build_suffix_is_accepted_for_plain_release_pin(self):
         self.assertTrue(dependency_manager._matches_expected_version("0.17.0+cu126", "0.17.0"))
