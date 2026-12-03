@@ -12,7 +12,12 @@
         <TextBlock x:Name="MeetingDetails" Foreground="{DynamicResource DayBellMuted}" Margin="0,5,0,0"/>
         <TextBlock x:Name="MeetingDescription" Foreground="{DynamicResource DayBellText}" TextWrapping="Wrap" Margin="0,12,0,0"/>
       </StackPanel>
-      <Button Content="Назад" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="12,7" Click="Close_Click"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+        <Button Content="▶" Width="36" Height="32" Padding="0" Margin="0,0,8,0"
+                ToolTip="Начать запись этой встречи" AutomationProperties.Name="Начать запись этой встречи"
+                Click="StartLiveTranscription_Click"/>
+        <Button Content="Назад" Padding="12,7" Click="Close_Click"/>
+      </StackPanel>
     </Grid>
     <Grid Height="390" Margin="0,0,0,12">
       <Grid.RowDefinitions><RowDefinition Height="*"/></Grid.RowDefinitions>
