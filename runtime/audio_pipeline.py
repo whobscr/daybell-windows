@@ -441,6 +441,8 @@ def _run_whisper(
                 "language": language or None,
                 "beam_size": max(1, min(10, int(beam_size))),
                 "word_timestamps": bool(word_timestamps),
+                "without_timestamps": False,
+                "vad_filter": False,
                 "condition_on_previous_text": True,
             }
             if pipeline is not None:
