@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using DayBell.Core.Meetings;
 using DayBell.Windows.Sync;
+using DayBell.Windows.Runtime;
 using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
 
 namespace DayBell.Windows;
@@ -713,13 +714,16 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             UploadRecordingButton.IsEnabled = false;
             await EnsureClientAsync();
 
+            // Text imports are already transcripts: always send them to PersonalHub.
+            // Local GPU processing is only for source audio/video recordings.
             if (IsTranscriptFile(dialog.FileName))
             {
                 await ImportTranscriptFileAsync(dialog.FileName);
                 return;
             }
 
-            var uploadPath = dialog.FileName;
+            IReadOnlyList<VideoAudioTrack>? selectedVideoTracks = null;
+            IReadOnlyList<int>? selectedStreamIndices = null;
             if (VideoAudioTrackExtractor.IsVideoFile(dialog.FileName))
             {
                 MediaStatusText.Text = "Анализируем аудиодорожки видео…";
@@ -733,9 +737,72 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 };
                 if (selector.ShowDialog() != true) return;
 
+                selectedVideoTracks = selector.SelectedTracks;
+                selectedStreamIndices = selectedVideoTracks.Select(track => track.StreamIndex).ToArray();
+            }
+
+            var localSettings = await new LocalAudioProcessingSettingsStore().LoadAsync();
+            if (localSettings.Enabled)
+            {
+                MediaStatusText.Text = "Обрабатываем запись локально: Whisper, диаризация и идентификация говорящих…";
+                try
+                {
+                    // Process the original source and selected stream indices. This keeps
+                    // the job fingerprint stable across retries and avoids a temporary
+                    // mixed WAV becoming the durable source identity.
+                    var outcome = await new LocalAudioRecordingProcessor().ProcessAsync(
+                        _meeting.Id, dialog.FileName, _client!,
+                        streamIndices: selectedStreamIndices);
+
+                    await RefreshMediaAsync();
+                    if (outcome.AlreadyCompleted)
+                    {
+                        MediaStatusText.Text = "Эта запись уже была обработана локально.";
+                        return;
+                    }
+
+                    if (outcome.IntelligenceJobId is { } intelligenceJobId)
+                    {
+                        MediaStatusText.Text = "Локальная обработка завершена. AI-анализ выполняется на сервере…";
+                        ObserveIntelligenceJob(intelligenceJobId);
+                    }
+                    else
+                    {
+                        MediaStatusText.Text = "Локальная обработка завершена. Транскрипция добавлена к встрече.";
+                    }
+                    return;
+                }
+                catch (LocalAudioSubmissionPendingException exception)
+                {
+                    // The transcript is already durable locally. Never upload the
+                    // original recording as a fallback after this point.
+                    MediaStatusText.Text = exception.Message;
+                    return;
+                }
+                catch (LocalAudioFallbackAllowedException exception)
+                {
+                    var answer = System.Windows.MessageBox.Show(
+                        Window.GetWindow(this),
+                        $"{exception.Message}\n\nОтправить оригинальную запись в PersonalHub для серверной обработки?",
+                        "Локальная обработка недоступна",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+                    if (answer != MessageBoxResult.Yes)
+                    {
+                        MediaStatusText.Text = "Локальная обработка не выполнена. Запись не отправлена на сервер.";
+                        return;
+                    }
+                }
+            }
+
+            // Server route (local mode disabled or the user explicitly accepted
+            // fallback). For video, keep the existing FFmpeg track-mix upload path.
+            var uploadPath = dialog.FileName;
+            if (selectedVideoTracks is not null)
+            {
                 MediaStatusText.Text = "Извлекаем выбранные аудиодорожки…";
                 temporaryAudioPath = await VideoAudioTrackExtractor.ExtractAndMixAsync(
-                    dialog.FileName, selector.SelectedTracks);
+                    dialog.FileName, selectedVideoTracks);
                 uploadPath = temporaryAudioPath;
             }
 
@@ -777,7 +844,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         catch (OperationCanceledException) { MediaStatusText.Text = "Загрузка записи отменена."; }
         catch (Exception exception)
         {
-            MediaStatusText.Text = $"Не удалось отправить запись на распознавание: {exception.Message}";
+            MediaStatusText.Text = $"Не удалось обработать запись: {exception.Message}";
         }
         finally
         {
