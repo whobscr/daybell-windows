@@ -715,8 +715,8 @@ def gpu_plan(params: dict[str, Any]) -> dict:
     # If the driver does not report memory (common with Windows WDDM), do not
     # force CPU solely because telemetry is unavailable. Try CUDA and let the
     # model loader handle real allocation failures.
-    enough = status["available"] and (
-        free is None or free - reserve_mb >= required_mb
+    enough = status["available"] and reserve_percent < 100 and (
+        free is None or available_budget > 0 and available_budget >= required_mb
     )
     prefer_gpu = bool(params.get("prefer_gpu", True))
     if enough and prefer_gpu:
