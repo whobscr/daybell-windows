@@ -129,7 +129,7 @@
                   <Button Content="Удалить ML-зависимости" Click="RemoveMlEnvironment_Click" Margin="0,0,0,8" />
                 </WrapPanel>
                 <TextBlock x:Name="MlEnvironmentStatusText" Text="ML-зависимости ещё не проверены." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" />
-                <TextBlock Text="Будут установлены PyTorch с CUDA 12.6, faster-whisper, pyannote.audio и SpeechBrain. Модели и зависимости — разные загрузки: скачанные веса сохраняются при удалении ML-окружения." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                <TextBlock Text="Будут установлены PyTorch с CUDA 12.6, faster-whisper, pyannote.audio, SpeechBrain и FFmpeg для TorchCodec. Модели и зависимости — разные загрузки: скачанные веса сохраняются при удалении ML-окружения." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,8,0,0" />
               </StackPanel>
             </Border>
             <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
