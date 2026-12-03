@@ -125,6 +125,16 @@ class LocalAudioWorkerTests(unittest.TestCase):
             })
         self.assertEqual(plan["result"]["device"], "cpu")
 
+    def test_single_dependency_profile_status_is_exposed(self):
+        with patch.object(worker.dependency_manager, "status", return_value={"profile": "live", "installed": True}) as status:
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "dependencies.profile.status", "params": {"profile": "live"},
+            })
+        self.assertNotIn("error", response)
+        self.assertTrue(response["result"]["installed"])
+        status.assert_called_once_with("live")
+
     def test_dependency_profiles_are_reported_independently(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"

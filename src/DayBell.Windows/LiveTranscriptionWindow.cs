@@ -353,8 +353,7 @@ public sealed class LiveTranscriptionWindow : Window
             if (_useLocalTranscription)
             {
                 var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
-                var profiles = await runtime.GetDependencyProfilesAsync();
-                var liveProfile = profiles.GetProperty("profiles").GetProperty("live");
+                var liveProfile = await runtime.GetDependencyProfileStatusAsync("live");
                 if (!liveProfile.GetProperty("installed").GetBoolean())
                     throw new InvalidOperationException("Не установлен профиль Live (NumPy + sherpa-onnx). Установите его в настройках локальной обработки.");
                 var models = await runtime.ListModelsAsync();
@@ -778,6 +777,12 @@ public sealed class LiveTranscriptionWindow : Window
             _recordingPath = null;
             _retry.IsEnabled = false;
             _status.Text = outcome.TranscriptId is Guid id ? $"Транскрипт сохранён в PersonalHub ({id}). Сервер запустил асинхронный AI-анализ." : "Результат уже обработан ранее. Временное аудио удалено.";
+        }
+        catch (LocalAudioFallbackAllowedException exception)
+        {
+            _useLocalTranscription = false;
+            _status.Text = $"{exception.Message} Для завершения обработки отправляем исходную запись в PersonalHub…";
+            await SubmitRecordingAsync(occurrenceId, audioPath);
         }
         catch (LocalAudioSubmissionPendingException exception)
         {

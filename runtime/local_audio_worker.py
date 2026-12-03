@@ -209,6 +209,8 @@ def dispatch(message):
         elif method == "gpu.plan":
             dependency_manager.configure_dll_search(("speaker",))
             result = audio_pipeline.gpu_plan(params)
+        elif method == "dependencies.profile.status":
+            result = dependency_manager.status(str(params.get("profile") or ""))
         elif method == "dependencies.status": result = dependency_manager.status_all()
         elif method == "dependencies.install":
             result = dependency_manager.install(str(params.get("profile") or ""))
