@@ -72,7 +72,6 @@ public sealed class LocalAudioRecordingProcessor
             throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
 
         LocalAudioRuntimeClient? runtime = null;
-        string? hfToken = null;
         if (!hasDurableResult)
         {
             runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
@@ -96,9 +95,6 @@ public sealed class LocalAudioRecordingProcessor
                         throw new FileNotFoundException($"Модель '{requiredModelId}' не установлена.");
                 }
 
-                hfToken = await new LocalAudioHuggingFaceTokenStore().LoadAsync(cancellationToken);
-                if (string.IsNullOrWhiteSpace(hfToken))
-                    throw new InvalidOperationException("Сначала сохраните Hugging Face token в настройках локального аудио.");
             }
             catch (Exception exception)
             {
@@ -140,7 +136,7 @@ public sealed class LocalAudioRecordingProcessor
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
                 modelFingerprint: $"{settings.FinalAsrModel}@managed", cancellationToken: cancellationToken);
             var result = await runtime!.TranscribeLocalAsync(
-                source, hfToken!, settings.FinalAsrModel, "ru", true,
+                source, settings.FinalAsrModel, "ru", true,
                 cancellationToken, streamIndices, settings.FinalAsrDevice, settings.DiarizationDevice,
                 settings.SpeakerEmbeddingDevice, settings.WhisperComputeType, settings.CpuThreads,
                 settings.AllowCpuFallback, settings.GpuMemoryLimitPercent, settings.WhisperBatchSize,
