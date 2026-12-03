@@ -27,7 +27,6 @@ public sealed class LiveRecordingQueueItem
     public string Status { get; internal set; } = "В очереди";
     public string? Error { get; internal set; }
     public bool IsProcessing { get; internal set; }
-    internal Task? Worker { get; set; }
 }
 
 public sealed class LiveRecordingQueueService
@@ -115,7 +114,7 @@ public sealed class LiveRecordingQueueService
         item.Error = null;
         item.Status = "Подготовка записи…";
         Changed?.Invoke();
-        item.Worker = Task.Run(() => ProcessWithRetryAsync(item));
+        _ = Task.Run(() => ProcessWithRetryAsync(item));
     }
 
     private async Task ProcessWithRetryAsync(LiveRecordingQueueItem item)
