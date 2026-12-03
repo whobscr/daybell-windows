@@ -12,7 +12,7 @@ class DependencyManagerTests(unittest.TestCase):
     def test_probe_passes_profile_as_plain_string(self):
         completed = SimpleNamespace(
             returncode=0,
-            stdout='{"versions": {}, "imports_ok": True, "cuda_available": None, "torch_version": None}',
+            stdout='{"versions": {}, "imports_ok": true, "cuda_available": null, "torch_version": null}',
             stderr="",
         )
         with patch.object(dependency_manager.subprocess, "run", return_value=completed) as run:
