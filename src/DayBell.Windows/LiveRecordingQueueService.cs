@@ -81,6 +81,9 @@ public sealed class LiveRecordingQueueService
     public void Retry(LiveRecordingQueueItem item)
     {
         if (item.IsProcessing || !File.Exists(item.AudioPath)) return;
+        // A terminally failed job needs a fresh idempotency key on explicit user retry.
+        TryDelete(item.AudioPath + ".job-id");
+        TryDelete(item.AudioPath + ".job-key");
         Start(item);
     }
 
@@ -207,6 +210,7 @@ public sealed class LiveRecordingQueueService
         {
             var assetPath = item.AudioPath + ".asset-id";
             var jobPath = item.AudioPath + ".job-id";
+            var jobKeyPath = item.AudioPath + ".job-key";
             Guid assetId;
             if (File.Exists(assetPath) && Guid.TryParse(await File.ReadAllTextAsync(assetPath), out var savedAsset))
                 assetId = savedAsset;
@@ -224,7 +228,15 @@ public sealed class LiveRecordingQueueService
             else
             {
                 await SetStatusAsync(item, "WAV загружен; ставим транскрибацию в очередь PersonalHub…");
-                var queued = await client.EnqueueTranscriptionAsync(assetId, assetId);
+                Guid jobKey;
+                if (File.Exists(jobKeyPath) && Guid.TryParse(await File.ReadAllTextAsync(jobKeyPath), out var savedKey))
+                    jobKey = savedKey;
+                else
+                {
+                    jobKey = Guid.NewGuid();
+                    await File.WriteAllTextAsync(jobKeyPath, jobKey.ToString());
+                }
+                var queued = await client.EnqueueTranscriptionAsync(assetId, jobKey);
                 serverJobId = ReadGuid(queued, "job_id")
                     ?? throw new InvalidOperationException("PersonalHub не вернул job_id транскрибации.");
                 await File.WriteAllTextAsync(jobPath, serverJobId.ToString());
@@ -328,6 +340,7 @@ public sealed class LiveRecordingQueueService
         TryDelete(path);
         TryDelete(path + ".asset-id");
         TryDelete(path + ".job-id");
+        TryDelete(path + ".job-key");
         TryDelete(path + ".server");
     }
 
