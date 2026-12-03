@@ -713,12 +713,25 @@ public sealed class LiveTranscriptionWindow : Window
         try
         {
             SetStatus("Останавливаем аудиозахват, сохраняем WAV и завершаем обработку…");
-            await StopCaptureAsync();
+            Exception? captureFailure = null;
+            try { await StopCaptureAsync(); }
+            catch (Exception exception)
+            {
+                captureFailure = exception;
+                LogException("Аудиозахват завершился с ошибкой записи; сохраняем уже принятые WAV-данные.", exception);
+            }
             if (_recorder is not null)
             {
-                await _recorder.DisposeAsync();
-                _recorder = null;
+                try { await _recorder.DisposeAsync(); }
+                catch (Exception exception)
+                {
+                    captureFailure ??= exception;
+                    LogException("Не удалось окончательно сбросить WAV на диск.", exception);
+                }
+                finally { _recorder = null; }
             }
+            if (captureFailure is not null)
+                SetStatus($"Запись остановлена с ошибкой сохранения: {captureFailure.Message}. Будет обработана только подтверждённая часть WAV.");
             if (_session is not null)
             {
                 var session = _session;
