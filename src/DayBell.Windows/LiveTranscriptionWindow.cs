@@ -166,7 +166,9 @@ public sealed class LiveTranscriptionWindow : Window
         DockPanel.SetDock(controls, Dock.Top);
         root.Children.Add(controls);
         var queueLayout = new DockPanel();
-        queueLayout.Children.Add(new TextBlock { Text = "Очередь записей", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new WpfThickness(0, 0, 0, 8) });
+        var queueHeader = new TextBlock { Text = "Очередь записей", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new WpfThickness(0, 0, 0, 8) };
+        DockPanel.SetDock(queueHeader, Dock.Top);
+        queueLayout.Children.Add(queueHeader);
         queueLayout.Children.Add(new ScrollViewer { Content = _queueRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         _queuePanel.Child = queueLayout;
         _queuePanel.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellCard");
