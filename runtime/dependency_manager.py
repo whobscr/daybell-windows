@@ -1,8 +1,6 @@
 """Pinned, isolated ML dependencies for DayBell's embedded Python runtime."""
 from __future__ import annotations
 
-import importlib
-import importlib.metadata
 import json
 import os
 import shutil
@@ -26,14 +24,6 @@ ENVIRONMENT_PACKAGES = {
     "faster-whisper": FASTER_WHISPER_VERSION,
     "pyannote-audio": PYANNOTE_AUDIO_VERSION,
     "speechbrain": SPEECHBRAIN_VERSION,
-}
-IMPORTS = {
-    "torch": "torch",
-    "torchaudio": "torchaudio",
-    "torchvision": "torchvision",
-    "faster-whisper": "faster_whisper",
-    "pyannote-audio": "pyannote.audio",
-    "speechbrain": "speechbrain",
 }
 _DLL_HANDLES = []
 
