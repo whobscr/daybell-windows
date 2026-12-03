@@ -60,9 +60,11 @@ def inspect_audio(source_path: str) -> dict:
                 if stream.start_time is not None and stream.time_base is not None else 0.0
             )
             metadata = stream.metadata or {}
-            # PyAV exposes disposition as an enum-like flag object.
-            # Check its default bit directly without converting it to int().
-            disposition = getattr(stream, "disposition", 0)
+            # PyAV disposition flags must be compared with the matching enum member,
+            # not an integer literal (the enum implementation is version-dependent).
+            disposition = getattr(stream, "disposition", None)
+            default_flag = av.stream.Disposition.DEFAULT
+            is_default = bool(disposition & default_flag) if disposition is not None else False
             streams.append({
                 "stream_index": int(stream.index),
                 "codec": str(stream.codec_context.name or "unknown"),
@@ -73,7 +75,7 @@ def inspect_audio(source_path: str) -> dict:
                 "start_seconds": start,
                 "language": metadata.get("language"),
                 "title": metadata.get("title"),
-                "default": bool(disposition & 1),
+                "default": is_default,
             })
     if not streams:
         raise ValueError("В файле не найдено аудиодорожек.")
