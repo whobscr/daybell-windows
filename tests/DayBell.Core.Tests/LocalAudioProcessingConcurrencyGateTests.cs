@@ -4,7 +4,7 @@ using Xunit;
 namespace DayBell.Core.Tests;
 
 [CollectionDefinition("Local audio processing concurrency gate", DisableParallelization = true)]
-public sealed class LocalAudioProcessingConcurrencyGateCollection;
+public sealed class LocalAudioProcessingConcurrencyGateCollection { }
 
 [Collection("Local audio processing concurrency gate")]
 public sealed class LocalAudioProcessingConcurrencyGateTests
