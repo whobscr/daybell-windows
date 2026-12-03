@@ -320,9 +320,11 @@ public sealed class LocalAudioRuntimeClient
         int? requiredVramMb = null, bool allowCpuFallback = true,
         CancellationToken cancellationToken = default)
     {
+        var settings = await new LocalAudioProcessingSettingsStore().LoadAsync(cancellationToken);
         var result = await InvokeAsync("gpu.plan",
             new { model_role = modelRole, required_vram_mb = requiredVramMb,
-                  prefer_gpu = true, allow_cpu_fallback = allowCpuFallback },
+                  prefer_gpu = true, allow_cpu_fallback = allowCpuFallback,
+                  gpu_memory_reserve_percent = settings.GpuMemoryReservePercent },
             cancellationToken);
         return JsonSerializer.Deserialize<LocalAudioGpuPlan>(result.GetRawText(),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
@@ -413,6 +415,10 @@ public sealed class LocalAudioRuntimeClient
         };
         startInfo.ArgumentList.Add(_workerPath);
         startInfo.ArgumentList.Add("--stdio");
+        startInfo.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        startInfo.StandardErrorEncoding = System.Text.Encoding.UTF8;
+        startInfo.Environment["PYTHONUTF8"] = "1";
+        startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
         startInfo.Environment["HF_HOME"] = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "hf-cache");
 
