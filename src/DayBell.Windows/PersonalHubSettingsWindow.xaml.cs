@@ -345,6 +345,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
     private async Task InstallDependencyProfileAsync(string profile)
     {
         CheckMlEnvironmentButton.IsEnabled = false;
+        SetDependencyProfileActionsEnabled(false);
         try
         {
             var settings = await _localAudioSettingsStore.LoadAsync();
@@ -371,7 +372,18 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         finally
         {
             CheckMlEnvironmentButton.IsEnabled = true;
+            SetDependencyProfileActionsEnabled(true);
         }
+    }
+
+    private void SetDependencyProfileActionsEnabled(bool enabled)
+    {
+        InstallLiveDependenciesButton.IsEnabled = enabled;
+        RemoveLiveDependenciesButton.IsEnabled = enabled;
+        InstallAsrDependenciesButton.IsEnabled = enabled;
+        RemoveAsrDependenciesButton.IsEnabled = enabled;
+        InstallSpeakerDependenciesButton.IsEnabled = enabled;
+        RemoveSpeakerDependenciesButton.IsEnabled = enabled;
     }
 
     private async void CheckMlEnvironment_Click(object sender, RoutedEventArgs e)
@@ -432,14 +444,15 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         foreach (var (key, label) in labels)
         {
             if (!profiles.TryGetProperty(key, out var profile)) continue;
+            var installing = profile.TryGetProperty("installing", out var installingValue) && installingValue.ValueKind == System.Text.Json.JsonValueKind.True;
             var installed = profile.TryGetProperty("installed", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.True;
             var source = profile.TryGetProperty("source", out var sourceValue) && sourceValue.ValueKind == System.Text.Json.JsonValueKind.String
                 ? sourceValue.GetString() : null;
             var error = profile.TryGetProperty("error", out var errorValue) && errorValue.ValueKind != System.Text.Json.JsonValueKind.Null
                 ? errorValue.ToString() : null;
-            lines.Add($"{label}: {(installed ? "готов" : "не установлен/неполон")}" +
-                (source == "legacy" ? " (старое общее окружение)" : string.Empty) +
-                (string.IsNullOrWhiteSpace(error) ? string.Empty : $" — {error}"));
+            lines.Add($"{label}: {(installing ? "устанавливается…" : installed ? "готов" : "не установлен/неполон")}" +
+                (!installing && source == "legacy" ? " (старое общее окружение)" : string.Empty) +
+                (!installing && !string.IsNullOrWhiteSpace(error) ? $" — {error}" : string.Empty));
         }
         return string.Join(Environment.NewLine, lines);
     }

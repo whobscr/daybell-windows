@@ -128,8 +128,8 @@
                     <TextBlock Text="1. Live-транскрибация" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                     <TextBlock Text="NumPy + sherpa-onnx для потокового распознавания T-one. Не требует PyTorch или CUDA." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
                     <WrapPanel HorizontalAlignment="Right">
-                      <Button Content="Установить Live" Click="InstallLiveDependencies_Click" Margin="0,0,8,0" />
-                      <Button Content="Удалить" Click="RemoveLiveDependencies_Click" />
+                      <Button x:Name="InstallLiveDependenciesButton" Content="Установить Live" Click="InstallLiveDependencies_Click" Margin="0,0,8,0" />
+                      <Button x:Name="RemoveLiveDependenciesButton" Content="Удалить" Click="RemoveLiveDependencies_Click" />
                     </WrapPanel>
                   </StackPanel>
                 </Border>
@@ -138,8 +138,8 @@
                     <TextBlock Text="2. Распознавание аудио" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                     <TextBlock Text="faster-whisper, CTranslate2 и PyAV для загрузки и финального распознавания аудиозаписей." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
                     <WrapPanel HorizontalAlignment="Right">
-                      <Button Content="Установить ASR" Click="InstallAsrDependencies_Click" Margin="0,0,8,0" />
-                      <Button Content="Удалить" Click="RemoveAsrDependencies_Click" />
+                      <Button x:Name="InstallAsrDependenciesButton" Content="Установить ASR" Click="InstallAsrDependencies_Click" Margin="0,0,8,0" />
+                      <Button x:Name="RemoveAsrDependenciesButton" Content="Удалить" Click="RemoveAsrDependencies_Click" />
                     </WrapPanel>
                   </StackPanel>
                 </Border>
@@ -148,8 +148,8 @@
                     <TextBlock Text="3. Анализ спикеров" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                     <TextBlock Text="PyTorch CUDA 12.6, pyannote, SpeechBrain, TorchCodec и FFmpeg для диаризации и идентификации говорящих. Самый тяжёлый профиль." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
                     <WrapPanel HorizontalAlignment="Right">
-                      <Button Content="Установить анализ спикеров" Click="InstallSpeakerDependencies_Click" Margin="0,0,8,0" />
-                      <Button Content="Удалить" Click="RemoveSpeakerDependencies_Click" />
+                      <Button x:Name="InstallSpeakerDependenciesButton" Content="Установить анализ спикеров" Click="InstallSpeakerDependencies_Click" Margin="0,0,8,0" />
+                      <Button x:Name="RemoveSpeakerDependenciesButton" Content="Удалить" Click="RemoveSpeakerDependencies_Click" />
                     </WrapPanel>
                   </StackPanel>
                 </Border>

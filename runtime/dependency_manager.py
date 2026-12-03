@@ -86,6 +86,10 @@ def profile_backup_root(profile: str) -> Path:
     return profiles_root() / (_validate_profile(profile) + ".backup")
 
 
+def profile_install_marker(profile: str) -> Path:
+    return profiles_root() / (_validate_profile(profile) + ".installing.json")
+
+
 def packages_root() -> Path:
     """Legacy monolithic package directory, retained for in-place upgrades."""
     return runtime_root() / "inference-packages"
@@ -176,6 +180,13 @@ def _status_from_path(profile: str, path: Path, source: str) -> dict:
 
 def status(profile: str) -> dict:
     profile = _validate_profile(profile)
+    marker = profile_install_marker(profile)
+    if marker.is_file():
+        return {
+            "profile": profile, "label": PROFILES[profile]["label"], "installed": False,
+            "installing": True, "path": str(profile_root(profile)), "source": None,
+            "versions": {}, "cuda_available": None, "torch_version": None, "error": None,
+        }
     target = profile_root(profile)
     if target.is_dir():
         result = _status_from_path(profile, target, "profile")
@@ -212,6 +223,8 @@ def install(profile: str) -> dict:
     current = status(profile)
     if current["installed"]:
         return current
+    if current.get("installing"):
+        raise RuntimeError(f"Профиль {profile} уже устанавливается.")
     if os.name != "nt":
         raise RuntimeError("Установка зависимостей DayBell поддерживается только в Windows.")
     if sys.version_info[:2] != (3, 11):
@@ -219,71 +232,88 @@ def install(profile: str) -> dict:
 
     root = profiles_root()
     root.mkdir(parents=True, exist_ok=True)
-    staging, target, backup = profile_staging_root(profile), profile_root(profile), profile_backup_root(profile)
-    if staging.exists():
-        shutil.rmtree(staging)
-    staging.mkdir(parents=True)
-
-    environment = os.environ.copy()
-    environment["PIP_CACHE_DIR"] = str(runtime_root() / "pip-cache")
-    environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
-    command = [
-        sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
-        "--no-warn-script-location", "--upgrade", "--target", str(staging),
-        "--index-url", PYPI_INDEX,
-    ]
-    if profile == "speaker":
-        command.extend(["--extra-index-url", CUDA_WHEEL_INDEX])
-    command.extend(f"{package}=={version}" for package, version in PROFILES[profile]["packages"].items())
-    completed = subprocess.run(
-        command, capture_output=True, text=True, timeout=5400, check=False,
-        env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
-    if completed.returncode != 0:
-        details = (completed.stderr or completed.stdout)[-7000:]
-        raise RuntimeError(f"Не удалось установить профиль {profile} (код {completed.returncode}): {details}")
-
-    probe = _probe(profile, staging)
-    versions = probe.get("versions", {})
-    missing = [
-        package for package, expected in PROFILES[profile]["packages"].items()
-        if not _matches_expected_version(versions.get(package), expected)
-    ]
-    if not probe.get("imports_ok") or missing:
-        raise RuntimeError(
-            f"Профиль {profile} скачан, но проверка не пройдена: " +
-            json.dumps(probe.get("import_errors") or probe.get("error") or {"missing": missing},
-                       ensure_ascii=False)[:5000]
-        )
-
-    if backup.exists():
-        shutil.rmtree(backup)
-    if target.exists():
-        target.replace(backup)
+    marker = profile_install_marker(profile)
     try:
-        staging.replace(target)
-    except Exception:
-        if backup.exists() and not target.exists():
-            backup.replace(target)
-        raise
-    if backup.exists():
-        shutil.rmtree(backup)
+        with marker.open("x", encoding="utf-8") as marker_file:
+            json.dump({"profile": profile, "started_at": time.time()}, marker_file)
+    except FileExistsError as exc:
+        raise RuntimeError(f"Профиль {profile} уже устанавливается.") from exc
 
-    manifest = {
-        "schema_version": 2, "profile": profile,
-        "python_version": ".".join(map(str, sys.version_info[:3])),
-        "packages": versions, "cuda_available": probe.get("cuda_available"),
-        "gpu_name": probe.get("gpu_name"),
-        "installed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    }
-    (target / "daybell-dependency-profile.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    staging, target, backup = profile_staging_root(profile), profile_root(profile), profile_backup_root(profile)
+    try:
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True)
+
+        environment = os.environ.copy()
+        environment["PIP_CACHE_DIR"] = str(runtime_root() / "pip-cache")
+        environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+        command = [
+            sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+            "--no-warn-script-location", "--upgrade", "--target", str(staging),
+            "--index-url", PYPI_INDEX,
+        ]
+        if profile == "speaker":
+            command.extend(["--extra-index-url", CUDA_WHEEL_INDEX])
+        command.extend(f"{package}=={version}" for package, version in PROFILES[profile]["packages"].items())
+        completed = subprocess.run(
+            command, capture_output=True, text=True, timeout=5400, check=False,
+            env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if completed.returncode != 0:
+            details = (completed.stderr or completed.stdout)[-7000:]
+            raise RuntimeError(f"Не удалось установить профиль {profile} (код {completed.returncode}): {details}")
+
+        probe = _probe(profile, staging)
+        versions = probe.get("versions", {})
+        missing = [
+            package for package, expected in PROFILES[profile]["packages"].items()
+            if not _matches_expected_version(versions.get(package), expected)
+        ]
+        if not probe.get("imports_ok") or missing:
+            raise RuntimeError(
+                f"Профиль {profile} скачан, но проверка не пройдена: " +
+                json.dumps(probe.get("import_errors") or probe.get("error") or {"missing": missing},
+                           ensure_ascii=False)[:5000]
+            )
+
+        if backup.exists():
+            shutil.rmtree(backup)
+        if target.exists():
+            target.replace(backup)
+        try:
+            staging.replace(target)
+        except Exception:
+            if backup.exists() and not target.exists():
+                backup.replace(target)
+            raise
+        if backup.exists():
+            shutil.rmtree(backup)
+
+        manifest = {
+            "schema_version": 2, "profile": profile,
+            "python_version": ".".join(map(str, sys.version_info[:3])),
+            "packages": versions, "cuda_available": probe.get("cuda_available"),
+            "gpu_name": probe.get("gpu_name"),
+            "installed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        (target / "daybell-dependency-profile.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+    finally:
+        marker.unlink(missing_ok=True)
+
     return status(profile)
 
 
 def remove(profile: str) -> dict:
     profile = _validate_profile(profile)
+    if profile_install_marker(profile).exists():
+        raise RuntimeError(f"Нельзя удалить профиль {profile} во время установки.")
     for path in (profile_root(profile), profile_staging_root(profile), profile_backup_root(profile)):
         if path.exists():
             shutil.rmtree(path)
