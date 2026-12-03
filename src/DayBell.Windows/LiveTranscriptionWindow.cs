@@ -620,6 +620,15 @@ public sealed class LiveTranscriptionWindow : Window
 
     private async Task StartCaptureAsync()
     {
+        // A timed-out live sidecar is deliberately discarded rather than reused.
+        // Resume/reconfigure starts a fresh stream while the WAV recorder remains the
+        // durable source of truth for the complete recording.
+        if (_useLocalTranscription && _session is null)
+        {
+            var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
+            _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+            AppendDiagnostic("INFO", "Локальная live-сессия повторно запущена после восстановления аудиозахвата.");
+        }
         _captureCancellation = new CancellationTokenSource();
         var microphoneDeviceId = (_microphoneDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
         var systemDeviceId = (_systemDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
