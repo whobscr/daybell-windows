@@ -291,8 +291,6 @@ public sealed class LocalAudioRuntimeClient
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
-        if (string.IsNullOrWhiteSpace(hfToken))
-            throw new ArgumentException("Для локальной диаризации требуется Hugging Face token.", nameof(hfToken));
         return await InvokeAsync("audio.transcribe",
             new { source_path = sourcePath, model_id = modelId, language,
                   beam_size = 5, word_timestamps = wordTimestamps,
