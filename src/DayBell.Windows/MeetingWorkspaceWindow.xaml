@@ -57,11 +57,10 @@
         </Grid>
       </Border>
     </Grid>
-    <Border x:Name="TranscriptCard" Height="560" Background="{DynamicResource DayBellCard}"
+    <Border x:Name="TranscriptCard" Background="{DynamicResource DayBellCard}"
             BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="14" Padding="16"
             Margin="0,0,0,24">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel>
+        <StackPanel>
             <DockPanel>
               <TextBlock Text="Транскрипции и AI-анализ" FontSize="18" FontWeight="SemiBold"
                          Foreground="{DynamicResource DayBellText}" />
@@ -75,8 +74,6 @@
             <StackPanel Orientation="Horizontal" Margin="0,10,0,2" VerticalAlignment="Center">
               <Button x:Name="UploadRecordingButton" Content="Загрузить запись" Padding="12,6"
                       Margin="0,0,8,0" Click="UploadRecording_Click"/>
-              <Button x:Name="UploadTranscriptButton" Content="Загрузить транскрипт" Padding="12,6"
-                      Margin="0,0,14,0" Click="UploadTranscript_Click"/>
               <CheckBox x:Name="RetainMediaToggle"
                         Content="Сохранять запись на сервере после распознавания"
                         Foreground="{DynamicResource DayBellText}"
@@ -120,19 +117,12 @@
                 <TextBlock x:Name="SpeakerProfileStatus" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
               </StackPanel>
             </Border>
-            <ScrollViewer x:Name="TranscriptTextScrollViewer" Height="320"
-                          VerticalScrollBarVisibility="Visible"
-                          HorizontalScrollBarVisibility="Disabled"
-                          CanContentScroll="False"
-                          PanningMode="VerticalOnly"
-                          Focusable="True">
-              <TextBlock x:Name="TranscriptTextBlock"
-                         TextWrapping="Wrap"
-                         Foreground="{DynamicResource DayBellText}"
-                         FontSize="13"
-                         LineHeight="20"
-                         Padding="2,4,10,8" />
-            </ScrollViewer>
+            <TextBlock x:Name="TranscriptTextBlock"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource DayBellText}"
+                       FontSize="13"
+                       LineHeight="20"
+                       Padding="2,4,10,8" />
             <DockPanel LastChildFill="False" Margin="0,8,0,0">
               <TextBlock Text="AI-результат" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
               <ComboBox x:Name="AnalysisVersionPicker" DockPanel.Dock="Right" Width="112" Height="28"
@@ -140,8 +130,7 @@
                         ToolTip="Версия AI-анализа"/>
             </DockPanel>
             <TextBlock x:Name="AnalysisText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,4,0,0"/>
-          </StackPanel>
-      </ScrollViewer>
+        </StackPanel>
     </Border>
     </StackPanel>
   </ScrollViewer>
