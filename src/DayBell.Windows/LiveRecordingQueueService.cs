@@ -144,7 +144,6 @@ public sealed class LiveRecordingQueueService
                         item.Status = cleaned
                             ? "Готово — результат сохранён в PersonalHub"
                             : "Результат сохранён, но локальные файлы не удалось полностью удалить";
-                        item.IsProcessing = false;
                         Changed?.Invoke();
                         if (cleaned) _items.Remove(item);
                         Changed?.Invoke();
@@ -157,7 +156,6 @@ public sealed class LiveRecordingQueueService
                     {
                         item.Error = exception.Message;
                         item.Status = "Ошибка обработки — требуется ручной повтор";
-                        item.IsProcessing = false;
                         Changed?.Invoke();
                     });
                     return;
