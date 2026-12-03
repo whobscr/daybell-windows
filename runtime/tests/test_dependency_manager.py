@@ -52,6 +52,21 @@ class DependencyManagerTests(unittest.TestCase):
             self.assertFalse(result["profiles"]["live"]["installed"])
             self.assertFalse((Path(temporary) / "runtime").exists())
 
+    def test_status_reports_installing_without_probing_partial_packages(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
+        ), patch.object(dependency_manager, "_probe", side_effect=AssertionError("partial profile must not be probed")):
+            marker = dependency_manager.profile_install_marker("live")
+            marker.parent.mkdir(parents=True)
+            marker.write_text('{"profile":"live"}', encoding="utf-8")
+
+            result = dependency_manager.status("live")
+
+            self.assertTrue(result["installing"])
+            self.assertFalse(result["installed"])
+            self.assertIsNone(result["error"])
+            self.assertEqual(result["versions"], {})
+
     def test_remove_profile_only_deletes_that_profile(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
