@@ -19,6 +19,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private Meeting _meeting;
     private readonly Action? _onBack;
     private readonly Func<Meeting, Task> _saveMeeting;
+    private readonly Action<Guid, string> _startLiveTranscription;
     private Guid? _activeTranscriptionJobId;
     private Guid? _observedIntelligenceJobId;
     private CancellationTokenSource? _intelligenceStreamCts;
@@ -44,11 +45,14 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private Guid _linkMutationId = Guid.NewGuid();
     private PersonalHubNoteDto? _pendingCreatedNote;
 
-    public MeetingWorkspaceWindow(Meeting meeting, string? meetingTypeName, Action? onBack, Func<Meeting, Task> saveMeeting)
+    public MeetingWorkspaceWindow(
+        Meeting meeting, string? meetingTypeName, Action? onBack,
+        Func<Meeting, Task> saveMeeting, Action<Guid, string> startLiveTranscription)
     {
         _meeting = meeting;
         _onBack = onBack;
         _saveMeeting = saveMeeting;
+        _startLiveTranscription = startLiveTranscription;
         InitializeComponent();
         _loading = true;
         RetainMediaToggle.IsChecked = meeting.RetainMedia;
@@ -68,6 +72,12 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             _client?.Dispose();
             _client = null;
         };
+    }
+
+    private void StartLiveTranscription_Click(object sender, RoutedEventArgs e)
+    {
+        var display = $"{_meeting.MeetingAt.ToLocalTime():dd.MM.yyyy HH:mm} · {_meeting.Title}";
+        _startLiveTranscription(_meeting.Id, display);
     }
 
     private async Task EnsureClientAsync()
