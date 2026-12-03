@@ -140,7 +140,7 @@ public sealed class LocalAudioRecordingProcessor
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
                 modelFingerprint: $"{settings.FinalAsrModel}@managed", cancellationToken: cancellationToken);
             var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, settings.FinalAsrModel, "ru", true, cancellationToken, streamIndices);
-            var request = BuildSubmission(result, idempotencyKey, job.Id);
+            var request = BuildSubmission(result, idempotencyKey, job.Id, settings.FinalAsrModel);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);
             durableResultSaved = true;
@@ -172,7 +172,7 @@ public sealed class LocalAudioRecordingProcessor
     }
 
     private static PersonalHubLocalProcessingResultRequest BuildSubmission(
-        JsonElement result, string idempotencyKey, Guid clientRunId)
+        JsonElement result, string idempotencyKey, Guid clientRunId, string asrModel)
     {
         var segments = result.GetProperty("segments").EnumerateArray()
             .Select(segment => new PersonalHubLocalTranscriptSegmentDto(
@@ -224,8 +224,8 @@ public sealed class LocalAudioRecordingProcessor
             SchemaVersion: 1,
             IdempotencyKey: idempotencyKey,
             ClientRunId: clientRunId,
-            AsrModel: "faster-whisper-small",
-            AsrModelVersion: "1.2.1",
+            AsrModel: asrModel,
+            AsrModelVersion: "managed",
             Language: result.TryGetProperty("language", out var language) ? language.GetString() : "ru",
             FullText: result.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
             DiarizationModel: result.TryGetProperty("diarization_model", out var diarization)
