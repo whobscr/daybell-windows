@@ -1,4 +1,4 @@
-import importlib.util
+import types\nimport importlib.util
 import io
 import os
 import sys
@@ -45,6 +45,38 @@ class LocalAudioWorkerTests(unittest.TestCase):
         response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
                                     "method": "models.remove", "params": {"model_id": "../outside"}})
         self.assertIn("error", response)
+
+    def test_live_start_is_exposed_through_protocol(self):
+        with patch.object(worker, "model_status", return_value={"installed": True}), \
+             patch.object(worker, "safe_model_path", return_value=Path("model")), \
+             patch.object(worker, "LiveTranscriber") as transcriber:
+            transcriber.return_value = object()
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "live.start",
+            })
+        self.assertNotIn("error", response)
+        self.assertTrue(response["result"]["session_id"])
+        self.assertIn(response["result"]["session_id"], worker.LIVE_SESSIONS)
+
+    def test_live_audio_and_stop_are_exposed_through_protocol(self):
+        session = types.SimpleNamespace(
+            accept_base64=lambda encoded, rate: {"partial_text": "тест", "final_text": "", "endpoint": False},
+            finish=lambda: {"final_text": "готово"},
+        )
+        worker.LIVE_SESSIONS["session-test"] = session
+        audio = worker.dispatch({
+            "id": "audio", "protocol_version": worker.PROTOCOL_VERSION,
+            "method": "live.audio",
+            "params": {"session_id": "session-test", "samples_base64": "AAAA", "sample_rate_hz": 16000},
+        })
+        self.assertEqual(audio["result"]["partial_text"], "тест")
+        stopped = worker.dispatch({
+            "id": "stop", "protocol_version": worker.PROTOCOL_VERSION,
+            "method": "live.stop", "params": {"session_id": "session-test"},
+        })
+        self.assertEqual(stopped["result"]["final_text"], "готово")
+        self.assertNotIn("session-test", worker.LIVE_SESSIONS)
 
     def test_audio_inspection_is_exposed_through_protocol(self):
         expected = {"streams": [], "default_stream_index": 0}
