@@ -1247,9 +1247,19 @@ public sealed class LiveTranscriptionWindow : Window
         _stop.IsEnabled = false;
         try
         {
-            // Stop/flush the recording asynchronously after the window has already hidden.
-            // StopSessionAsync may upload or run local finalization and can take several seconds.
-            await StopSessionAsync();
+            // Hiding the view must not overwrite a completed recording's server-job status.
+            // Only stop when there is still an active capture/session or a pending WAV to submit.
+            var hasActiveRecording = _capture is not null || _recorder is not null || _session is not null;
+            var hasPendingRecording = _recordingPath is not null && File.Exists(_recordingPath);
+            if (hasActiveRecording || hasPendingRecording)
+            {
+                // Stop/flush asynchronously after the view is hidden; finalization may take minutes.
+                await StopSessionAsync();
+            }
+            else
+            {
+                AppendDiagnostic("INFO", "Окно скрыто. Активной записи нет; фоновое отслеживание PersonalHub продолжается.");
+            }
         }
         catch (Exception exception)
         {
