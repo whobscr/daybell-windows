@@ -134,7 +134,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         LocalAudioCpuThreadsBox.Text = settings.CpuThreads.ToString();
         LocalAudioGpuMemoryReserveBox.Text = settings.GpuMemoryReservePercent.ToString();
         LocalAudioWhisperBatchSizeBox.Text = settings.WhisperBatchSize.ToString();
-        SelectComboValue(LocalAudioMaxConcurrentModelsBox, "1");
+        SelectComboValue(LocalAudioMaxConcurrentModelsBox, settings.MaxConcurrentModels.ToString());
         SelectComboValue(LocalAudioWhisperComputeTypeBox, settings.WhisperComputeType);
         LocalAudioCpuFallbackCheckBox.IsChecked = settings.AllowCpuFallback;
     }
@@ -156,7 +156,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 throw new InvalidOperationException("Резерв VRAM должен быть от 0 до 50 процентов.");
             if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 8)
                 throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 8.");
-            const int maxConcurrentModels = 1;
+            if (!int.TryParse(LocalAudioMaxConcurrentModelsBox.SelectedValue?.ToString(), out var maxConcurrentModels) || maxConcurrentModels is < 1 or > 2)
+                throw new InvalidOperationException("Одновременно загруженных тяжёлых моделей должно быть 1 или 2.");
 
             var current = await _localAudioSettingsStore.LoadAsync();
             var updated = current with
