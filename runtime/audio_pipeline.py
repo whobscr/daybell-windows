@@ -395,8 +395,13 @@ def _normalise_speaker_labels(raw_turns: list[dict]) -> tuple[list[dict], dict[s
     return turns, mapping
 
 
-def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, compute_type: str, cpu_threads: int, allow_cpu_fallback: bool, language: str, beam_size: int, word_timestamps: bool) -> tuple[list[dict], str, str, str]:
+def _run_whisper(
+    audio_path: Path, model_path: Path, requested_device: str, compute_type: str,
+    cpu_threads: int, allow_cpu_fallback: bool, language: str, beam_size: int,
+    word_timestamps: bool, batch_size: int,
+) -> tuple[list[dict], str, str, str]:
     from faster_whisper import WhisperModel
+    batch_size = max(1, min(16, int(batch_size)))
     try:
         import torch
         cuda_available = bool(torch.cuda.is_available())
@@ -405,17 +410,27 @@ def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, comp
     device = "cuda" if requested_device in ("auto", "cuda") and cuda_available else "cpu"
     if requested_device == "cuda" and not cuda_available and not allow_cpu_fallback:
         raise RuntimeError("Для Whisper запрошена CUDA, но PyTorch не видит совместимый GPU.")
-    chosen_compute = compute_type if device == "cuda" else "int8"
-    try:
+
+    def run_on(target_device: str, target_compute: str, fallback: bool):
         model = WhisperModel(
-            str(model_path), device=device, compute_type=chosen_compute,
+            str(model_path), device=target_device, compute_type=target_compute,
             cpu_threads=max(1, int(cpu_threads)), num_workers=1,
         )
+        pipeline = None
         try:
-            iterator, info = model.transcribe(
-                str(audio_path), language=language or None, beam_size=max(1, min(10, int(beam_size))),
-                word_timestamps=bool(word_timestamps), condition_on_previous_text=True,
-            )
+            if batch_size > 1:
+                from faster_whisper import BatchedInferencePipeline
+                pipeline = BatchedInferencePipeline(model=model)
+            transcriber = pipeline or model
+            options = {
+                "language": language or None,
+                "beam_size": max(1, min(10, int(beam_size))),
+                "word_timestamps": bool(word_timestamps),
+                "condition_on_previous_text": True,
+            }
+            if pipeline is not None:
+                options["batch_size"] = batch_size
+            iterator, info = transcriber.transcribe(str(audio_path), **options)
             segments = []
             text_parts = []
             for item in iterator:
@@ -433,7 +448,7 @@ def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, comp
                                 "text": word_text,
                             })
                 else:
-                    text = str(getattr(item, "text", "") or "").strip()
+                    text = segment_text.strip()
                     if text:
                         segments.append({
                             "start": max(0.0, float(item.start)),
@@ -441,45 +456,20 @@ def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, comp
                             "text": text,
                         })
             detected_language = getattr(info, "language", None) or language or "unknown"
-            return segments, str(detected_language), device, "".join(text_parts).strip()
+            actual_device = "cpu-fallback" if fallback else target_device
+            return segments, str(detected_language), actual_device, "".join(text_parts).strip()
         finally:
+            if pipeline is not None:
+                del pipeline
             del model
+
+    try:
+        return run_on(device, compute_type if device == "cuda" else "int8", False)
     except Exception:
         if device != "cuda" or not allow_cpu_fallback:
             raise
         gc.collect()
-        model = WhisperModel(
-            str(model_path), device="cpu", compute_type="int8",
-            cpu_threads=max(1, int(cpu_threads)), num_workers=1,
-        )
-        try:
-            iterator, info = model.transcribe(
-                str(audio_path), language=language or None, beam_size=max(1, min(10, int(beam_size))),
-                word_timestamps=bool(word_timestamps), condition_on_previous_text=True,
-            )
-            segments = []
-            text_parts = []
-            for item in iterator:
-                segment_text = str(getattr(item, "text", "") or "")
-                if segment_text.strip():
-                    text_parts.append(segment_text)
-                words = getattr(item, "words", None) or []
-                if word_timestamps and words:
-                    for word in words:
-                        word_text = str(getattr(word, "word", "") or "")
-                        if word_text.strip():
-                            segments.append({"start": max(0.0, float(word.start)),
-                                             "end": max(0.0, float(word.end)), "text": word_text})
-                else:
-                    text = str(getattr(item, "text", "") or "").strip()
-                    if text:
-                        segments.append({"start": max(0.0, float(item.start)),
-                                         "end": max(0.0, float(item.end)), "text": text})
-            detected_language = getattr(info, "language", None) or language or "unknown"
-            return segments, str(detected_language), "cpu-fallback", "".join(text_parts).strip()
-        finally:
-            del model
-
+        return run_on("cpu", "int8", True)
 
 def transcribe(params: dict[str, Any]) -> dict:
     source_path = str(params.get("source_path") or "")
@@ -495,10 +485,12 @@ def transcribe(params: dict[str, Any]) -> dict:
     model_status = model_manager.model_status(model_id)
     if not model_status["installed"]:
         raise FileNotFoundError(f"Модель Whisper '{model_id}' не установлена.")
-    # Model IDs in the manager are stable UI IDs, not repository names.
-    diarization_id = "pyannote-speaker-diarization-community-1"
+    # Model IDs are allowlisted by the model manager; no user-supplied repository paths are accepted.
+    diarization_id = str(params.get("diarization_model_id") or "pyannote-speaker-diarization-community-1")
     diarization_status = model_manager.model_status(diarization_id)
-    embedding_id = "speechbrain-spkrec-ecapa-voxceleb"
+    embedding_id = str(params.get("speaker_embedding_model_id") or "speechbrain-spkrec-ecapa-voxceleb")
+    if embedding_id != "speechbrain-spkrec-ecapa-voxceleb":
+        raise ValueError("Выбранная модель speaker embedding несовместима с контрактом профилей PersonalHub.")
     embedding_status = model_manager.model_status(embedding_id)
     if not diarization_status["installed"]:
         raise FileNotFoundError("Модель pyannote Community-1 не установлена.")
@@ -550,9 +542,10 @@ def transcribe(params: dict[str, Any]) -> dict:
         work_dir = Path(temporary)
         prepared_audio, timeline_offset = prepare_audio(str(path), stream_indices, work_dir)
         whisper_path = Path(model_status["path"])
+        batch_size = max(1, min(16, int(params.get("batch_size") or 4)))
         segments, detected_language, whisper_device, full_text = _run_whisper(
             prepared_audio, whisper_path, final_device, compute_type, cpu_threads,
-            allow_cpu_fallback, language, beam_size, word_timestamps,
+            allow_cpu_fallback, language, beam_size, word_timestamps, batch_size,
         )
 
         gc.collect()
@@ -613,9 +606,10 @@ def transcribe(params: dict[str, Any]) -> dict:
             "segments": segments,
             "speakers": speakers,
             "turns": absolute_turns,
-            "diarization_model": DIARIZATION_MODEL,
+            "diarization_model": str(diarization_status["repository"]),
             "processing": {
                 "asr_model": model_id,
+                "whisper_batch_size": batch_size,
                 "asr_device": whisper_device,
                 "diarization_device": diarization_device_used,
                 "speaker_embedding_device": embedding_device_used,
