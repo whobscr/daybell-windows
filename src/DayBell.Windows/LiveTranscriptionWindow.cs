@@ -897,7 +897,14 @@ public sealed class LiveTranscriptionWindow : Window
                 _session = null;
                 try
                 {
-                    var final = await session.StopAsync();
+                    var stopTask = session.StopAsync();
+                    if (await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(5))) != stopTask)
+                    {
+                        session.Abort();
+                        await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(2)));
+                        throw new TimeoutException("Local live.stop did not finish within 5 seconds; the worker was terminated and the WAV remains available.");
+                    }
+                    var final = await stopTask;
                     if (!string.IsNullOrWhiteSpace(final))
                     {
                         AppendFinalText(final);
