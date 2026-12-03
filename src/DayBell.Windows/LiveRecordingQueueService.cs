@@ -63,7 +63,8 @@ public sealed class LiveRecordingQueueService
                 var parts = Path.GetFileNameWithoutExtension(path).Split('-');
                 if (parts.Length < 3 || !Guid.TryParse(parts[1], out var occurrenceId)) continue;
                 var item = new LiveRecordingQueueItem(occurrenceId, path, !File.Exists(path + ".server"));
-                await _dispatcher.InvokeAsync(() => AddItem(item));
+                item.Status = "Восстановлена после перезапуска — ожидает отправки";
+                await _dispatcher.InvokeAsync(() => AddItem(item, startProcessing: false));
             }
             catch
             {
@@ -75,8 +76,7 @@ public sealed class LiveRecordingQueueService
     public void Enqueue(Guid occurrenceId, string audioPath, bool useLocal)
     {
         var item = new LiveRecordingQueueItem(occurrenceId, audioPath, useLocal);
-        AddItem(item);
-        Start(item);
+        AddItem(item, startProcessing: true);
     }
 
     public void Retry(LiveRecordingQueueItem item)
@@ -105,13 +105,15 @@ public sealed class LiveRecordingQueueService
         Changed?.Invoke();
     }
 
-    private void AddItem(LiveRecordingQueueItem item)
+    private void AddItem(LiveRecordingQueueItem item, bool startProcessing)
     {
         if (_items.Any(x => string.Equals(x.AudioPath, item.AudioPath, StringComparison.OrdinalIgnoreCase))) return;
         _items.Add(item);
+        if (!File.Exists(item.AudioPath) || new FileInfo(item.AudioPath).Length <= 44)
+            item.Status = "WAV пуст или повреждён — оставлен локально для диагностики";
         Changed?.Invoke();
-        if (File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44) Start(item);
-        else if (File.Exists(item.AudioPath)) item.Status = "WAV пуст — оставлен локально для диагностики";
+        if (startProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44)
+            Start(item);
     }
 
     private void Start(LiveRecordingQueueItem item)
