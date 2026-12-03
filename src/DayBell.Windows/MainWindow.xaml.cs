@@ -201,7 +201,9 @@ public partial class MainWindow : Window
             _workspaceScrollOffset = MainContent.VerticalOffset;
             DashboardView.Visibility = Visibility.Collapsed;
             HistoryView.Visibility = Visibility.Collapsed;
-            WorkspaceHost.Content = new MeetingWorkspaceWindow(meeting, typeName, CloseMeetingWorkspace, SaveMeetingFromWorkspaceAsync);
+            WorkspaceHost.Content = new MeetingWorkspaceWindow(
+                meeting, typeName, CloseMeetingWorkspace, SaveMeetingFromWorkspaceAsync,
+                OpenLiveTranscriptionFromMeeting);
             WorkspaceHost.Visibility = Visibility.Visible;
             MainContent.ScrollToTop();
         }
@@ -241,12 +243,28 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private void OpenLiveTranscriptionFromTray()
+    private void OpenLiveTranscriptionFromTray() => ShowLiveTranscriptionWindow(null, null);
+
+    private void OpenLiveTranscriptionFromMeeting(Guid occurrenceId, string meetingDisplay) =>
+        ShowLiveTranscriptionWindow(occurrenceId, meetingDisplay);
+
+    private void ShowLiveTranscriptionWindow(Guid? occurrenceId, string? meetingDisplay)
     {
         if (_liveTranscriptionWindow is null)
         {
-            _liveTranscriptionWindow = new LiveTranscriptionWindow();
+            _liveTranscriptionWindow = new LiveTranscriptionWindow(occurrenceId, meetingDisplay);
             _liveTranscriptionWindow.Closed += (_, _) => _liveTranscriptionWindow = null;
+        }
+        else if (occurrenceId is Guid requestedId &&
+                 !_liveTranscriptionWindow.TrySelectMeeting(requestedId, meetingDisplay ?? "Встреча"))
+        {
+            WpfMessageBox.Show(this,
+                "Нельзя переключить встречу, пока идёт запись или завершается текущая сессия. Остановите запись и повторите.",
+                "DayBell — транскрибация", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (!_liveTranscriptionWindow.IsVisible)
+                _liveTranscriptionWindow.Show();
+            _liveTranscriptionWindow.Activate();
+            return;
         }
 
         if (!_liveTranscriptionWindow.IsVisible)

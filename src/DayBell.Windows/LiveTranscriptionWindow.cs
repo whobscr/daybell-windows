@@ -91,10 +91,15 @@ public sealed class LiveTranscriptionWindow : Window
     private CancellationTokenSource? _jobTrackingCancellation;
     private Task? _jobTrackingTask;
     private bool _windowInitialized;
+    private bool _meetingsLoaded;
     private bool _processingStateRestored;
+    private Guid? _requestedOccurrenceId;
+    private string? _requestedMeetingDisplay;
 
-    public LiveTranscriptionWindow()
+    public LiveTranscriptionWindow(Guid? initialOccurrenceId = null, string? initialMeetingDisplay = null)
     {
+        _requestedOccurrenceId = initialOccurrenceId;
+        _requestedMeetingDisplay = initialMeetingDisplay;
         Title = "DayBell — живая транскрибация";
         Width = 900;
         Height = 680;
@@ -206,6 +211,14 @@ public sealed class LiveTranscriptionWindow : Window
         _recordingQueue = new LiveRecordingQueueService(_credentialStore);
         _recordingQueue.Changed += RefreshQueuePanel;
         RefreshQueuePanel();
+        _meetingPicker.SelectionChanged += (_, _) =>
+        {
+            if (_meetingPicker.SelectedItem is LiveMeetingOption selectedMeeting)
+            {
+                _requestedOccurrenceId = selectedMeeting.Id;
+                _requestedMeetingDisplay = selectedMeeting.Display;
+            }
+        };
         _start.Click += Start_Click;
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
@@ -248,6 +261,34 @@ public sealed class LiveTranscriptionWindow : Window
             }
         };
         Closing += Window_Closing;
+    }
+
+    public bool TrySelectMeeting(Guid occurrenceId, string display)
+    {
+        if (_meetingPicker.SelectedItem is LiveMeetingOption selected && selected.Id == occurrenceId)
+            return true;
+
+        if (_stopping || _stopSessionTask is { IsCompleted: false } ||
+            _capture is not null || _recorder is not null || _session is not null || _recordingPath is not null)
+            return false;
+
+        _requestedOccurrenceId = occurrenceId;
+        _requestedMeetingDisplay = display;
+        if (!_meetingsLoaded)
+            return true;
+
+        var options = (_meetingPicker.ItemsSource as IEnumerable<LiveMeetingOption>)?.ToList() ?? [];
+        var target = options.FirstOrDefault(x => x.Id == occurrenceId);
+        if (target is null)
+        {
+            target = new LiveMeetingOption(occurrenceId, display);
+            options.Add(target);
+            _meetingPicker.ItemsSource = options;
+        }
+        _meetingPicker.SelectedItem = target;
+        _start.IsEnabled = true;
+        SetStatus($"Выбрана встреча: {target.Display}. Запись можно начать вручную.");
+        return true;
     }
 
     private void SetStatus(string message)
@@ -932,17 +973,36 @@ public sealed class LiveTranscriptionWindow : Window
             var options = meetings.Where(x => x.DeletedAt is null && !x.Cancelled)
                 .OrderByDescending(x => x.StartsAt).Take(100)
                 .Select(x => new LiveMeetingOption(x.Id, $"{x.StartsAt.ToLocalTime():dd.MM.yyyy HH:mm} · {x.Title}"))
-                .ToArray();
+                .ToList();
+            if (_requestedOccurrenceId is Guid requestedId && options.All(x => x.Id != requestedId))
+                options.Add(new LiveMeetingOption(requestedId, _requestedMeetingDisplay ?? "Выбранная встреча"));
             _meetingPicker.ItemsSource = options;
-            if (options.Length > 0) _meetingPicker.SelectedIndex = 0;
+            if (_requestedOccurrenceId is Guid selectedId)
+                _meetingPicker.SelectedItem = options.FirstOrDefault(x => x.Id == selectedId);
+            else if (options.Count > 0)
+                _meetingPicker.SelectedIndex = 0;
+            _meetingsLoaded = true;
             RefreshQueuePanel();
-            SetStatus(options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.");
+            var selected = _meetingPicker.SelectedItem as LiveMeetingOption;
+            SetStatus(selected is null
+                ? "В PersonalHub нет доступных встреч."
+                : $"Выбрана встреча: {selected.Display}. Найдено встреч: {options.Count}.");
         }
         catch (Exception exception)
         {
             LogException("Не удалось загрузить встречи из PersonalHub.", exception);
             SetStatus($"Не удалось загрузить встречи из PersonalHub: {exception.Message}. Локальная очередь сохранена и продолжит повторы после восстановления соединения.");
-            _start.IsEnabled = false;
+            _meetingsLoaded = true;
+            if (_requestedOccurrenceId is Guid requestedId)
+            {
+                _meetingPicker.ItemsSource = new[] { new LiveMeetingOption(requestedId, _requestedMeetingDisplay ?? "Выбранная встреча") };
+                _meetingPicker.SelectedIndex = 0;
+                _start.IsEnabled = true;
+            }
+            else
+            {
+                _start.IsEnabled = false;
+            }
         }
     }
 
