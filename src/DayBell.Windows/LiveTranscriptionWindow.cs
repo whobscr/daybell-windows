@@ -542,8 +542,24 @@ public sealed class LiveTranscriptionWindow : Window
         var cancellation = _captureCancellation.Token;
         _recordingTask = Task.Run(async () =>
         {
-            await foreach (var frame in capture.RecordingFrames.ReadAllAsync())
-                _recorder?.Write(frame);
+            try
+            {
+                await foreach (var frame in capture.RecordingFrames.ReadAllAsync())
+                    _recorder?.Write(frame);
+            }
+            catch (Exception exception)
+            {
+                // A failed disk writer must stop capture; otherwise its lossless queue
+                // would grow without bound while the UI still appears to be recording.
+                try { await capture.StopAsync(); } catch { }
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    LogException("Не удалось записать аудиокадры в WAV; захват остановлен.", exception);
+                    SetStatus($"Ошибка записи WAV: {exception.Message}. Исходный файл сохранён для восстановления, если это возможно.");
+                    _pause.IsEnabled = false;
+                });
+                throw;
+            }
         });
         _captureTask = Task.Run(async () =>
         {
@@ -740,13 +756,14 @@ public sealed class LiveTranscriptionWindow : Window
                 throw;
             }
         }
+        Exception? recordingFailure = null;
         if (_recordingTask is not null)
         {
             try { await _recordingTask; }
             catch (Exception exception)
             {
+                recordingFailure = exception;
                 LogException("Ошибка записи аудиокадров в WAV.", exception);
-                throw;
             }
         }
         _recordingTask = null;
@@ -760,6 +777,8 @@ public sealed class LiveTranscriptionWindow : Window
         _captureCancellation?.Cancel();
         _captureCancellation?.Dispose();
         _captureCancellation = null;
+        if (recordingFailure is not null)
+            throw new IOException("Не удалось сохранить все аудиокадры в WAV.", recordingFailure);
     }
 
     private async Task StopSessionAsync()
