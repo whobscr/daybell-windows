@@ -53,7 +53,7 @@ public sealed class LiveTranscriptionWindow : Window
     private Guid? _occurrenceId;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private DateTimeOffset _sessionStartedAt;
-    private bool _closing;
+    private bool _closeCleanupRunning;
     private bool _stopping;
     private bool _useLocalTranscription = true;
     private readonly System.Windows.Threading.DispatcherTimer _audioDeviceRefreshTimer =
@@ -799,10 +799,44 @@ public sealed class LiveTranscriptionWindow : Window
     private sealed record LiveMeetingOption(Guid Id, string Display);
     private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_closing) return;
+        // The X button closes only this view. Keep the window instance alive and hidden:
+        // closing the last visible window must never be able to terminate the tray process.
         e.Cancel = true;
-        _closing = true;
-        await StopSessionAsync();
-        Close();
+        Hide();
+
+        // Repeated close requests while cleanup is running must not start a second stop.
+        if (_closeCleanupRunning)
+            return;
+
+        _closeCleanupRunning = true;
+        _start.IsEnabled = false;
+        _pause.IsEnabled = false;
+        _stop.IsEnabled = false;
+        try
+        {
+            // Stop/flush the recording asynchronously after the window has already hidden.
+            // StopSessionAsync may upload or run local finalization and can take several seconds.
+            await StopSessionAsync();
+        }
+        catch (Exception exception)
+        {
+            _retry.IsEnabled = _recordingPath is not null && File.Exists(_recordingPath);
+            _status.Text = $"Не удалось корректно завершить live-запись: {exception.Message}" +
+                (_recordingPath is not null ? $" Запись сохранена: {_recordingPath}" : string.Empty);
+        }
+        finally
+        {
+            _closeCleanupRunning = false;
+            _start.IsEnabled = true;
+            _pause.IsEnabled = false;
+            _stop.IsEnabled = false;
+            SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
+            SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
+            _microphone.IsEnabled = true;
+            _microphoneDevicePicker.IsEnabled = true;
+            _systemAudio.IsEnabled = true;
+            _systemDevicePicker.IsEnabled = true;
+            _meetingPicker.IsEnabled = true;
+        }
     }
 }
