@@ -65,7 +65,7 @@ class AudioPipelineTests(unittest.TestCase):
         self.assertEqual([round(item["start"], 1) for item in segments], [0.1, 29.1, 58.1])
         self.assertEqual(language, "en")
         self.assertEqual(device, "cpu")
-        self.assertEqual(text, " hello hello hello")
+        self.assertEqual(text, "hello hello hello")
 
     def test_mix_tracks_aligns_and_combines_overlapping_audio(self):
         with tempfile.TemporaryDirectory() as temporary:
