@@ -984,7 +984,7 @@ public sealed class LiveTranscriptionWindow : Window
             var audioDeleted = TryDeleteFile(audioPath, "Локальная обработка завершилась, но не удалось удалить исходный WAV.");
             _recordingPath = null;
             _retry.IsEnabled = false;
-            AppendDiagnostic("INFO", outcome.TranscriptId is Guid transcriptId ? $"Локальная обработка завершилась успешно. transcriptId={transcriptId}." : "Идемпотентный результат уже был завершён ранее.");
+            AppendDiagnostic("INFO", outcome.TranscriptId is Guid submittedTranscriptId ? $"Локальная обработка завершилась успешно. transcriptId={submittedTranscriptId}." : "Идемпотентный результат уже был завершён ранее.");
             var cleanupWarning = audioDeleted ? string.Empty : $" Исходный WAV оставлен на диске: {audioPath}";
             SetStatus((transcriptId is Guid id
                 ? $"Транскрипт сохранён в PersonalHub ({id}). Отслеживаем асинхронный AI-анализ…"
