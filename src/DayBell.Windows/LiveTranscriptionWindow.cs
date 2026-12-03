@@ -137,6 +137,19 @@ public sealed class LiveTranscriptionWindow : Window
             if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
                 System.Windows.Clipboard.SetText(_finalized.ToString() + _partial);
         };
+        var copyDiagnosticsButton = new WpfButton
+        {
+            Content = "Копировать журнал",
+            MinWidth = 130,
+            Padding = new WpfThickness(14, 8, 14, 8),
+            Margin = new WpfThickness(8, 0, 0, 0)
+        };
+        buttons.Children.Add(copyDiagnosticsButton);
+        copyDiagnosticsButton.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_diagnostics.Text))
+                System.Windows.Clipboard.SetText(_diagnostics.Text);
+        };
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
         controls.Children.Add(new TextBlock { Text = "Подробный журнал обработки", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 2, 0, 4) });
@@ -287,6 +300,7 @@ public sealed class LiveTranscriptionWindow : Window
         }
         catch (Exception exception)
         {
+            LogException("Не удалось обновить список аудиоустройств Windows.", exception);
             SetStatus($"Не удалось обновить список аудиоустройств Windows: {exception.Message}");
         }
     }
@@ -351,6 +365,7 @@ public sealed class LiveTranscriptionWindow : Window
         catch (Exception exception)
         {
             _updatingAudioDevices = false;
+            LogException("Не удалось получить список аудиоустройств Windows.", exception);
             SetStatus($"Не удалось получить список аудиоустройств Windows: {exception.Message}");
         }
     }
@@ -382,6 +397,7 @@ public sealed class LiveTranscriptionWindow : Window
         }
         catch (Exception exception)
         {
+            LogException("Не удалось переподключить аудиоустройство.", exception);
             SetStatus($"Не удалось переподключить аудио: {exception.Message}. Запись WAV сохранена; проверьте выбранные устройства.");
         }
         finally { _captureReconfigureLock.Release(); }
@@ -620,6 +636,7 @@ public sealed class LiveTranscriptionWindow : Window
         }
         catch (Exception exception)
         {
+            LogException("Не удалось изменить состояние аудиозахвата (пауза/продолжение).", exception);
             SetStatus($"Не удалось изменить состояние захвата: {exception.Message}");
         }
         finally { _pause.IsEnabled = _session is not null; }
@@ -713,6 +730,13 @@ public sealed class LiveTranscriptionWindow : Window
             if (_recordingPath is not null && File.Exists(_recordingPath) && _occurrenceId is Guid occurrenceId)
             {
                 var recording = new FileInfo(_recordingPath);
+                if (recording.Length == 0)
+                {
+                    _retry.IsEnabled = true;
+                    AppendDiagnostic("ERROR", $"Записанный WAV пуст. occurrenceId={occurrenceId}; path={recording.FullName}. Файл оставлен для диагностики.");
+                    SetStatus($"Финальная обработка не запущена: записанный WAV пуст ({recording.FullName}).");
+                    return;
+                }
                 AppendDiagnostic("INFO", $"Запись сохранена: {recording.FullName}; размер: {recording.Length:N0} байт; длительность сессии: {DateTimeOffset.UtcNow - _sessionStartedAt}. Маршрут: {(_useLocalTranscription ? "локальный" : "серверный")}.");
                 await SubmitRecordingAsync(occurrenceId, _recordingPath);
             }
@@ -806,7 +830,7 @@ public sealed class LiveTranscriptionWindow : Window
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", $"PersonalHub подтвердил постановку задачи. assetId={assetId}.");
-            SetStatus("Готово: запись отправлена в PersonalHub. Сервер поставил транскрибацию и AI-анализ в очередь.");
+            SetStatus("Отправлено: PersonalHub принял запись и поставил транскрибацию и AI-анализ в очередь. Фактическая серверная обработка ещё выполняется.");
         }
         catch (Exception exception)
         {
@@ -920,6 +944,7 @@ public sealed class LiveTranscriptionWindow : Window
         catch (Exception exception)
         {
             _retry.IsEnabled = _recordingPath is not null && File.Exists(_recordingPath);
+            LogException("Не удалось корректно завершить live-запись при закрытии окна.", exception);
             SetStatus($"Не удалось корректно завершить live-запись: {exception.Message}" +
                 (_recordingPath is not null ? $" Запись сохранена: {_recordingPath}" : string.Empty);
         }
