@@ -792,8 +792,37 @@ public sealed class LiveTranscriptionWindow : Window
         finally { _stopping = false; }
     }
 
+    private string? RecoverPendingRecordings()
+    {
+        var recordingDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DayBell", "live-recordings");
+        if (!Directory.Exists(recordingDirectory)) return null;
+
+        string? pending = null;
+        var pendingFiles = Directory.GetFiles(recordingDirectory, "live-*.wav")
+            .OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
+        foreach (var candidate in pendingFiles)
+        {
+            try
+            {
+                var recoveredBytes = LiveAudioWavRecorder.RecoverInterruptedRecording(candidate);
+                AppendDiagnostic("INFO", $"Восстановлен аварийно завершённый WAV: {candidate}; PCM bytes={recoveredBytes}.");
+                pending ??= candidate;
+            }
+            catch (Exception recoveryException)
+            {
+                LogException($"Не удалось восстановить WAV {candidate}; исходный файл оставлен без изменений.", recoveryException);
+            }
+        }
+        return pending;
+    }
+
     private async Task LoadMeetingsAsync()
     {
+        // Repair local recordings before any network/credential dependency. Recovery
+        // must still happen when PersonalHub is unavailable or not yet connected.
+        var pending = RecoverPendingRecordings();
         try
         {
             var credentials = await _credentialStore.LoadAsync()
@@ -806,44 +835,41 @@ public sealed class LiveTranscriptionWindow : Window
                 .ToArray();
             _meetingPicker.ItemsSource = options;
             if (options.Length > 0) _meetingPicker.SelectedIndex = 0;
-            var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
-            if (Directory.Exists(recordingDirectory))
+            if (pending is not null)
             {
-                var pendingFiles = Directory.GetFiles(recordingDirectory, "live-*.wav")
-                    .OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
-                string? pending = null;
-                foreach (var candidate in pendingFiles)
+                var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
+                if (parts.Length >= 3 && Guid.TryParse(parts[1], out var pendingOccurrence))
                 {
-                    try
-                    {
-                        var recoveredBytes = LiveAudioWavRecorder.RecoverInterruptedRecording(candidate);
-                        AppendDiagnostic("INFO", $"Восстановлен аварийно завершённый WAV: {candidate}; PCM bytes={recoveredBytes}.");
-                        pending ??= candidate;
-                    }
-                    catch (Exception recoveryException)
-                    {
-                        LogException($"Не удалось восстановить WAV {candidate}; исходный файл оставлен без изменений.", recoveryException);
-                    }
-                }
-                if (pending is not null)
-                {
-                    var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
-                    if (parts.Length >= 3 && Guid.TryParse(parts[1], out var pendingOccurrence))
-                    {
-                        _recordingPath = pending;
-                        _occurrenceId = pendingOccurrence;
-                        _useLocalTranscription = !File.Exists(pending + ".server");
-                        var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
-                        if (match is not null) _meetingPicker.SelectedItem = match;
-                        _retry.IsEnabled = true;
-                        SetStatus("Найдена незавершённая live-запись. Нажмите «Повторить сохранение», чтобы отправить её и запустить обработку.");
-                        return;
-                    }
+                    _recordingPath = pending;
+                    _occurrenceId = pendingOccurrence;
+                    _useLocalTranscription = !File.Exists(pending + ".server");
+                    var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
+                    if (match is not null) _meetingPicker.SelectedItem = match;
+                    _retry.IsEnabled = true;
+                    SetStatus("Найдена незавершённая live-запись. Нажмите «Повторить сохранение», чтобы отправить её и запустить обработку.");
+                    return;
                 }
             }
             SetStatus(options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.");
         }
-        catch (Exception exception) { LogException("Не удалось загрузить встречи из PersonalHub.", exception); SetStatus($"Не удалось загрузить встречи из PersonalHub: {exception.Message}"); _start.IsEnabled = false; }
+        catch (Exception exception)
+        {
+            if (pending is not null)
+            {
+                var parts = Path.GetFileNameWithoutExtension(pending).Split('-');
+                if (parts.Length >= 3 && Guid.TryParse(parts[1], out var pendingOccurrence))
+                {
+                    _recordingPath = pending;
+                    _occurrenceId = pendingOccurrence;
+                    _useLocalTranscription = !File.Exists(pending + ".server");
+                    _retry.IsEnabled = true;
+                }
+            }
+            LogException("Не удалось загрузить встречи из PersonalHub.", exception);
+            SetStatus($"Не удалось загрузить встречи из PersonalHub: {exception.Message}" +
+                (pending is not null ? $" Незавершённая запись восстановлена: {pending}" : string.Empty));
+            _start.IsEnabled = false;
+        }
     }
 
     private async Task LoadNextPendingRecordingAsync(string completionMessage)
