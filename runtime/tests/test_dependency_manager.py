@@ -27,6 +27,7 @@ class DependencyManagerTests(unittest.TestCase):
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torch"], "2.11.0+cu126")
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torchcodec"], "0.17.0")
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torchcodec-ffmpeg"], "8.1.3")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["av"], "16.0.1")
 
     def test_remove_only_deletes_managed_environment(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
