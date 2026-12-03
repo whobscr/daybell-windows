@@ -211,6 +211,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 $"Python {result.PythonVersion}; runtime {health.RuntimeVersion}; протокол {health.ProtocolVersion}. " +
                 $"Каталог моделей: {health.ModelDirectory}.";
             await RefreshLocalAudioModelStatusAsync(result.PythonExecutable);
+            await RefreshManagedModelStatusesAsync();
         }
         catch (Exception exception)
         {
@@ -238,6 +239,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 $"PyTorch CUDA: {(gpu.TorchCudaAvailable is true ? "доступна" : gpu.TorchCudaAvailable is false ? "недоступна" : "PyTorch не установлен")}. " +
                 $"Каталог моделей: {health.ModelDirectory}.";
             await RefreshLocalAudioModelStatusAsync(settings.PythonExecutable);
+            await RefreshManagedModelStatusesAsync();
         }
         catch (Exception exception)
         {
