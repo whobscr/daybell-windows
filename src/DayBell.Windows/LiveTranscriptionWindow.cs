@@ -804,9 +804,30 @@ public sealed class LiveTranscriptionWindow : Window
         _recordingTask = null;
         if (_captureTask is not null)
         {
-            try { await _captureTask; }
+            // Let the closed capture channel drain normally first. A slow but healthy
+            // local inference may need a little time to return its final queued frame.
+            var drain = await Task.WhenAny(_captureTask, Task.Delay(TimeSpan.FromSeconds(5)));
+            if (drain != _captureTask)
+            {
+                LogException("Локальная модель не завершила обработку очереди за 5 секунд. Прерываем sidecar; WAV уже записывается независимым контуром.",
+                    new TimeoutException("Live audio sidecar did not drain before the stop deadline."));
+                // Do not cancel a JSON-lines read and then reuse that stream: its late
+                // response could be mistaken for the next command's response. Kill the
+                // sidecar instead, which also unblocks the pending read deterministically.
+                _session?.Abort();
+                _captureCancellation?.Cancel();
+                await Task.WhenAny(_captureTask, Task.Delay(TimeSpan.FromSeconds(2)));
+            }
+            try
+            {
+                if (_captureTask.IsCompleted) await _captureTask;
+            }
             catch (OperationCanceledException) { }
-            catch (Exception exception) { LogException("Ошибка при завершении фоновой задачи аудиозахвата.", exception); SetStatus($"Ошибка обработки аудиопотока: {exception.Message}"); }
+            catch (Exception exception)
+            {
+                LogException("Ошибка при завершении фоновой задачи аудиозахвата.", exception);
+                SetStatus($"Ошибка обработки live-аудио: {exception.Message}. WAV продолжает сохраняться отдельно.");
+            }
         }
         _captureTask = null;
         _captureCancellation?.Cancel();
