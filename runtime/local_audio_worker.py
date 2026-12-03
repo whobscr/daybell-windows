@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 from pathlib import Path, PurePosixPath
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_manager
 PROTOCOL_VERSION = "1"
 RUNTIME_VERSION = "0.2.0"
