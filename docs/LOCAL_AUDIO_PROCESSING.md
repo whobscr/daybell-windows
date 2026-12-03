@@ -168,7 +168,7 @@ Implemented in code: persisted opt-in preference (disabled by default), isolated
 1. Define the local processing service boundary, local SQLite job model, and model manager.
 2. Benchmark Russian streaming ASR candidates (starting with sherpa-onnx/T-one) on real meeting audio.
 3. [ ] Add final faster-whisper processing and OBS/PyAV (FFmpeg-backed) stream preparation/mixing. Code and CI tests are present; Windows hardware validation is pending.
-4. [ ] Integrate pyannote diarization and SpeechBrain ECAPA with PersonalHub-compatible preprocessing and conservative profile matching. Code and CI tests are present; Windows hardware validation is pending.
+4. [ ] Integrate pyannote diarization and SpeechBrain ECAPA with PersonalHub-compatible preprocessing; PersonalHub performs authoritative profile matching. Code and CI tests are present; Windows hardware validation is pending.
 5. [ ] Connect protected, idempotent local transcript/result submission to PersonalHub. Client integration is present; end-to-end acceptance is pending.
 6. Add the separate tray-launched transcription window and WASAPI live capture.
 7. Add fallback, recovery, resource arbitration, packaging, diagnostics and end-to-end acceptance tests.
