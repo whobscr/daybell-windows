@@ -243,10 +243,13 @@ def _normalise(vector: list[float]) -> list[float]:
 
 
 
-def _load_diarization_pipeline(model_path: Path, token: str, device: str):
+def _load_diarization_pipeline(model_path: Path, token: str | None, device: str):
     import torch
     from pyannote.audio import Pipeline
-    pipeline = Pipeline.from_pretrained(str(model_path), token=token)
+    pipeline = (
+        Pipeline.from_pretrained(str(model_path), token=token)
+        if token else Pipeline.from_pretrained(str(model_path))
+    )
     pipeline.to(torch.device(device))
     return pipeline
 
@@ -265,7 +268,7 @@ def _diarization_annotation(output):
     return annotation
 
 
-def _run_diarization(audio_path: Path, model_path: Path, token: str, requested_device: str, allow_cpu_fallback: bool):
+def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requested_device: str, allow_cpu_fallback: bool):
     import torch
     device = "cuda" if requested_device in ("auto", "cuda") and torch.cuda.is_available() else "cpu"
     if requested_device == "cuda" and device != "cuda" and not allow_cpu_fallback:
@@ -518,9 +521,7 @@ def transcribe(params: dict[str, Any]) -> dict:
         raise FileNotFoundError("Модель pyannote Community-1 не установлена.")
     if not embedding_status["installed"]:
         raise FileNotFoundError("Модель SpeechBrain ECAPA не установлена.")
-    token = str(params.get("hf_token") or "").strip()
-    if not token:
-        raise ValueError("Для локальной диаризации требуется Hugging Face token.")
+    token = str(params.get("hf_token") or "").strip() or None
     stream_indices = params.get("stream_indices")
     if stream_indices is not None:
         if not isinstance(stream_indices, list) or any(not isinstance(item, int) for item in stream_indices):
