@@ -23,6 +23,11 @@ class DependencyManagerTests(unittest.TestCase):
             expected = Path(temporary) / "runtime" / "inference-packages"
             self.assertEqual(dependency_manager.packages_root(), expected)
 
+    def test_cuda_and_media_dependency_versions_are_pinned(self):
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torch"], "2.11.0+cu126")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torchcodec"], "0.17.0")
+        self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torchcodec-ffmpeg"], "8.1.3")
+
     def test_remove_only_deletes_managed_environment(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
