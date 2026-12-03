@@ -811,6 +811,7 @@ public sealed class LiveTranscriptionWindow : Window
             }
         }
         _recordingTask = null;
+        LocalAudioStreamingSession? abortedSession = null;
         if (_captureTask is not null)
         {
             // Let the closed capture channel drain normally first. A slow but healthy
@@ -823,7 +824,9 @@ public sealed class LiveTranscriptionWindow : Window
                 // Do not cancel a JSON-lines read and then reuse that stream: its late
                 // response could be mistaken for the next command's response. Kill the
                 // sidecar instead, which also unblocks the pending read deterministically.
-                _session?.Abort();
+                abortedSession = _session;
+                _session = null;
+                abortedSession?.Abort();
                 _captureCancellation?.Cancel();
                 await Task.WhenAny(_captureTask, Task.Delay(TimeSpan.FromSeconds(2)));
             }
@@ -837,6 +840,11 @@ public sealed class LiveTranscriptionWindow : Window
                 LogException("Ошибка при завершении фоновой задачи аудиозахвата.", exception);
                 SetStatus($"Ошибка обработки live-аудио: {exception.Message}. WAV продолжает сохраняться отдельно.");
             }
+        }
+        if (abortedSession is not null)
+        {
+            try { await abortedSession.DisposeAsync(); }
+            catch (Exception exception) { LogException("Не удалось освободить аварийно завершённый live sidecar.", exception); }
         }
         _captureTask = null;
         _captureCancellation?.Cancel();
