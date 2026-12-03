@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from fractions import Fraction
 from enum import Flag, auto
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 import sys
 
 from runtime import audio_pipeline
@@ -88,18 +88,22 @@ class AudioPipelineTests(unittest.TestCase):
                 calls.update(kwargs)
                 return object()
 
-        fake_speechbrain = SimpleNamespace(inference=SimpleNamespace(
-            speaker=SimpleNamespace(EncoderClassifier=FakeEncoderClassifier)
-        ))
-        fake_fetching = SimpleNamespace(LocalStrategy=LocalStrategy)
+        fake_speechbrain = ModuleType("speechbrain")
+        fake_inference = ModuleType("speechbrain.inference")
+        fake_speaker = ModuleType("speechbrain.inference.speaker")
+        fake_speaker.EncoderClassifier = FakeEncoderClassifier
+        fake_utils = ModuleType("speechbrain.utils")
+        fake_utils.__path__ = []
+        fake_fetching = ModuleType("speechbrain.utils.fetching")
+        fake_fetching.LocalStrategy = LocalStrategy
         with tempfile.TemporaryDirectory() as temporary:
             model_path = Path(temporary) / "model"
             savedir = Path(temporary) / "cache"
             with patch.dict(sys.modules, {
                 "speechbrain": fake_speechbrain,
-                "speechbrain.inference": fake_speechbrain.inference,
-                "speechbrain.inference.speaker": fake_speechbrain.inference.speaker,
-                "speechbrain.utils": SimpleNamespace(fetching=fake_fetching),
+                "speechbrain.inference": fake_inference,
+                "speechbrain.inference.speaker": fake_speaker,
+                "speechbrain.utils": fake_utils,
                 "speechbrain.utils.fetching": fake_fetching,
             }):
                 audio_pipeline._load_speaker_encoder(model_path, savedir, "cpu")
