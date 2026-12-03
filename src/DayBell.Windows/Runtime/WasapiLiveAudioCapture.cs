@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading.Channels;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -36,6 +37,8 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     private Task? _mixTask;
     private readonly SemaphoreSlim _stopLock = new(1, 1);
     private bool _started;
+    private long _lastMicrophoneCallback;
+    private long _lastSystemCallback;
 
     public WasapiLiveAudioCapture(bool captureMicrophone, bool captureSystemAudio,
         string? microphoneDeviceId = null, string? systemDeviceId = null)
@@ -87,7 +90,11 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 var microphone = new WasapiCapture(endpoint, true, 100);
                 microphone.WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(OutputSampleRate, 1);
                 _microphone = microphone;
-                microphone.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, microphone.WaveFormat, _microphoneChunks);
+                microphone.DataAvailable += (_, args) =>
+                {
+                    EnqueueConverted(args.Buffer, args.BytesRecorded, microphone.WaveFormat, _microphoneChunks);
+                    Interlocked.Exchange(ref _lastMicrophoneCallback, Stopwatch.GetTimestamp());
+                };
                 microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
                 microphone.StartRecording();
             }
@@ -99,13 +106,20 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 var system = new WasapiLoopbackCapture(endpoint);
                 system.WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(OutputSampleRate, 1);
                 _system = system;
-                system.DataAvailable += (_, args) => EnqueueConverted(args.Buffer, args.BytesRecorded, system.WaveFormat, _systemChunks);
+                system.DataAvailable += (_, args) =>
+                {
+                    EnqueueConverted(args.Buffer, args.BytesRecorded, system.WaveFormat, _systemChunks);
+                    Interlocked.Exchange(ref _lastSystemCallback, Stopwatch.GetTimestamp());
+                };
                 system.RecordingStopped += (_, args) => { if (args.Exception is not null) CaptureError?.Invoke(args.Exception); };
                 system.StartRecording();
             }
-            // Let both endpoint callbacks establish their initial queue depth before
-            // starting the common output clock. This avoids beginning one stream at
-            // an empty-buffer correction extreme while the other is already buffered.
+            // A selected endpoint may not issue callbacks while it is silent (notably
+            // WASAPI loopback). Start both starvation clocks now; one quiet endpoint
+            // must never prevent the other endpoint from reaching the ASR/recorder.
+            var startedAt = Stopwatch.GetTimestamp();
+            Interlocked.Exchange(ref _lastMicrophoneCallback, startedAt);
+            Interlocked.Exchange(ref _lastSystemCallback, startedAt);
             await Task.Delay(250).ConfigureAwait(false);
             Drain(_microphoneChunks, _microphoneBuffer);
             Drain(_systemChunks, _systemBuffer);
@@ -185,25 +199,38 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 Drain(_microphoneChunks, _microphoneBuffer);
                 Drain(_systemChunks, _systemBuffer);
 
-                // Do not advance the common timeline while one selected source is
-                // temporarily starved. Waiting preserves alignment instead of
-                // inserting zeros for one source and speeding up the other.
-                var enoughMicrophone = !_captureMicrophone || _microphoneBuffer.Count >= FrameSamples + 16;
-                var enoughSystem = !_captureSystemAudio || _systemBuffer.Count >= FrameSamples + 16;
+                // WASAPI loopback can stop issuing callbacks when the output device is
+                // silent. After a short grace period, treat that source as silence and
+                // keep advancing the shared timeline using the source that is alive.
+                // If a starved source has a short tail buffered, preserve that tail and
+                // zero-pad the remainder of this frame instead of blocking the mixer.
+                const double starvationGraceSeconds = 0.25;
+                var now = Stopwatch.GetTimestamp();
+                var microphoneStarved = !_captureMicrophone ||
+                    (now - Interlocked.Read(ref _lastMicrophoneCallback)) / (double)Stopwatch.Frequency >= starvationGraceSeconds;
+                var systemStarved = !_captureSystemAudio ||
+                    (now - Interlocked.Read(ref _lastSystemCallback)) / (double)Stopwatch.Frequency >= starvationGraceSeconds;
+                var enoughMicrophone = !_captureMicrophone || _microphoneBuffer.Count >= FrameSamples + 16 || microphoneStarved;
+                var enoughSystem = !_captureSystemAudio || _systemBuffer.Count >= FrameSamples + 16 || systemStarved;
                 if (!enoughMicrophone || !enoughSystem)
                 {
                     await Task.Delay(5, cancellationToken);
                     continue;
                 }
 
-                var mic = _captureMicrophone ? TakeResampledFrame(_microphoneBuffer, _microphoneClock) : null;
-                var system = _captureSystemAudio ? TakeResampledFrame(_systemBuffer, _systemClock) : null;
-                var sourceCount = (_captureMicrophone ? 1 : 0) + (_captureSystemAudio ? 1 : 0);
+                var mic = !_captureMicrophone ? null : microphoneStarved && _microphoneBuffer.Count < FrameSamples + 16
+                    ? TakePaddedFrame(_microphoneBuffer)
+                    : TakeResampledFrame(_microphoneBuffer, _microphoneClock);
+                var system = !_captureSystemAudio ? null : systemStarved && _systemBuffer.Count < FrameSamples + 16
+                    ? TakePaddedFrame(_systemBuffer)
+                    : TakeResampledFrame(_systemBuffer, _systemClock);
+                var activeSources = (mic is not null && mic.Any(sample => sample != 0f) ? 1 : 0) +
+                    (system is not null && system.Any(sample => sample != 0f) ? 1 : 0);
                 var frame = new float[FrameSamples];
                 for (var i = 0; i < FrameSamples; i++)
                 {
                     var sum = (mic?[i] ?? 0f) + (system?[i] ?? 0f);
-                    frame[i] = Math.Clamp(sum / sourceCount, -1f, 1f);
+                    frame[i] = Math.Clamp(activeSources > 1 ? sum / activeSources : sum, -1f, 1f);
                 }
 
                 // Both consumers receive the same immutable frame. The recorder queue
@@ -214,6 +241,17 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception) { CaptureError?.Invoke(exception); }
+    }
+
+    private static float[] TakePaddedFrame(List<float> buffer)
+    {
+        var output = new float[FrameSamples];
+        var count = Math.Min(FrameSamples, buffer.Count);
+        if (count > 0) buffer.CopyTo(0, output, 0, count);
+        // Discard the remainder of a stale partial buffer. Replaying it after a long
+        // silence would shift the source out of alignment with the active endpoint.
+        buffer.Clear();
+        return output;
     }
 
     private static float[] TakeResampledFrame(List<float> buffer, AudioClockDriftCorrector clock)
