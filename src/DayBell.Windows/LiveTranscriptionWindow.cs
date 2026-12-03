@@ -149,7 +149,9 @@ public sealed class LiveTranscriptionWindow : Window
             IsHitTestVisible = false
         };
         path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DayBellText");
+        button.Content = path;
         button.ToolTip = tooltip;
+        System.Windows.Automation.AutomationProperties.SetName(button, tooltip);
     }
 
     private static WpfButton CreateTransportButton(string geometry, string tooltip, bool enabled = true)
@@ -163,7 +165,7 @@ public sealed class LiveTranscriptionWindow : Window
             IsHitTestVisible = false
         };
         path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DayBellText");
-        return new WpfButton
+        var button = new WpfButton
         {
             Content = path,
             ToolTip = tooltip,
@@ -175,6 +177,8 @@ public sealed class LiveTranscriptionWindow : Window
             VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalContentAlignment = HorizontalAlignment.Center
         };
+        System.Windows.Automation.AutomationProperties.SetName(button, tooltip);
+        return button;
     }
 
     private static DockPanel CreateDeviceRow(WpfCheckBox checkBox, WpfComboBox picker)
