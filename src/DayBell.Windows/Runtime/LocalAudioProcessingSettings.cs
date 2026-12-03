@@ -287,7 +287,7 @@ public sealed class LocalAudioRuntimeClient
         string finalAsrDevice = "auto", string diarizationDevice = "auto",
         string speakerEmbeddingDevice = "cpu", string computeType = "int8_float16",
         int cpuThreads = 0, bool allowCpuFallback = true, int gpuMemoryLimitPercent = 75,
-        int whisperBatchSize = 4, string diarizationModelId = "pyannote-speaker-diarization-community-1",
+        int whisperBatchSize = 1, string diarizationModelId = "pyannote-speaker-diarization-community-1",
         string speakerEmbeddingModelId = "speechbrain-spkrec-ecapa-voxceleb")
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
