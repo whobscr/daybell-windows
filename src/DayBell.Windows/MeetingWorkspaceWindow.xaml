@@ -97,12 +97,12 @@
                   <Button Content="?" Width="20" Height="20" MinWidth="20" MinHeight="20" Padding="0"
                           Margin="8,0,0,0" FontSize="12" FontWeight="Bold"
                           ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="60000"
-                          ToolTip="Выбор говорящего — выбери в первом списке фрагмент транскрипции (Speaker 0, Speaker 1 и т. п.), которому хочешь назначить человека.&#10;Имя человека — введи понятное имя: например, «Анна» или «Клиент». Кнопка «Создать профиль» сохранит это имя и голос как отдельный профиль для распознавания в следующих встречах.&#10;Существующий голосовой профиль — выбери профиль, который уже создан ранее.&#10;Кнопка «Добавить образец» добавит голос выбранного фрагмента к выбранному профилю, чтобы система лучше узнавала этого человека. Это не переименовывает другие фрагменты автоматически."/>
+                          ToolTip="Выбор говорящего — выбери Speaker 0, Speaker 1 и т. п., которому хочешь назначить имя или голосовой профиль.&#10;Имя человека — введи понятное имя: например, «Анна» или «Клиент». Кнопка «Создать профиль» сохранит это имя и голос как отдельный профиль для распознавания в следующих встречах.&#10;Существующий голосовой профиль — выбери профиль, который уже создан ранее.&#10;Кнопка «Добавить образец» добавит голос выбранного говорящего к выбранному профилю, чтобы система лучше узнавала этого человека. Это не переименовывает другие фрагменты автоматически."/>
                 </StackPanel>
                 <TextBlock Text="Выбери говорящего, затем создай для него профиль или добавь его голос к уже существующему."
                            TextWrapping="Wrap" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,8"/>
                 <ComboBox x:Name="TranscriptSpeakerPicker" DisplayMemberPath="DisplayName" MinHeight="34"
-                          SelectionChanged="TranscriptSpeakerPicker_SelectionChanged" Tag="Выберите фрагмент / говорящего"/>
+                          SelectionChanged="TranscriptSpeakerPicker_SelectionChanged" Tag="Выберите говорящего"/>
                 <Grid Margin="0,8,0,0">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <TextBox x:Name="SpeakerNameBox" Grid.Column="0" Padding="8" VerticalContentAlignment="Center"
