@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly GoogleCalendarConnectionSettingsStore _googleCalendarSettingsStore;
     private readonly SemaphoreSlim _calendarProjectionGate = new(1, 1);
     private readonly TrayIconService _trayIcon;
+    private LiveTranscriptionWindow? _liveTranscriptionWindow;
     private bool _isFiring;
     private readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _allowExit;
@@ -46,6 +47,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _trayIcon = new TrayIconService(
             onOpen: RestoreFromTray,
+            onOpenTranscription: OpenLiveTranscriptionFromTray,
             onExit: () => { _allowExit = true; Close(); });
         Closing += MainWindow_Closing;
         System.Windows.Application.Current.SessionEnding += (_, _) => _allowExit = true;
@@ -76,6 +78,7 @@ public partial class MainWindow : Window
             _reconcileTimer.Stop();
             _calendarProjectionTimer.Stop();
             _realtimeSyncCancellation?.Cancel();
+            _liveTranscriptionWindow?.Close();
             _trayIcon.Dispose();
         };
     }
@@ -226,6 +229,23 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
+    }
+
+    private void OpenLiveTranscriptionFromTray()
+    {
+        if (_liveTranscriptionWindow is null)
+        {
+            _liveTranscriptionWindow = new LiveTranscriptionWindow();
+            _liveTranscriptionWindow.Closed += (_, _) => _liveTranscriptionWindow = null;
+        }
+
+        if (!_liveTranscriptionWindow.IsVisible)
+            _liveTranscriptionWindow.Show();
+
+        if (_liveTranscriptionWindow.WindowState == WindowState.Minimized)
+            _liveTranscriptionWindow.WindowState = WindowState.Normal;
+
+        _liveTranscriptionWindow.Activate();
     }
 
     public async Task ActivateFromIpcAsync(string payload)
