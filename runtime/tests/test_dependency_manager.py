@@ -16,12 +16,12 @@ class DependencyManagerTests(unittest.TestCase):
             self.assertFalse(result["installed"])
             self.assertEqual(result["versions"], {})
 
-    def test_environment_is_owned_by_daybell_runtime(self):
+    def test_packages_are_owned_by_daybell_runtime(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
         ):
-            expected = Path(temporary) / "runtime" / "inference-packages" / "inference-packages"
-            self.assertEqual(dependency_manager.environment_python(), expected)
+            expected = Path(temporary) / "runtime" / "inference-packages"
+            self.assertEqual(dependency_manager.packages_root(), expected)
 
     def test_remove_only_deletes_managed_environment(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
