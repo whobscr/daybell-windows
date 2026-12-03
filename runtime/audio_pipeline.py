@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 import gc
-import importlib.metadata
-import json
+import array
 import math
 import os
 import shutil
@@ -92,6 +91,10 @@ def _selected_streams(source_path: str, stream_indices: list[int] | None) -> lis
         selected = [int(index) for index in stream_indices]
     if len(selected) > MAX_AUDIO_STREAMS:
         raise ValueError(f"Можно объединить не более {MAX_AUDIO_STREAMS} аудиодорожек.")
+    for stream in inspection["streams"]:
+        if stream["stream_index"] in selected and stream["duration_seconds"] is not None:
+            if stream["duration_seconds"] > MAX_AUDIO_DURATION_SECONDS:
+                raise ValueError("Длительность записи превышает допустимый предел 8 часов.")
     if len(selected) != len(set(selected)):
         raise ValueError("Список аудиодорожек содержит повторяющиеся индексы.")
     missing = [index for index in selected if index not in available]
@@ -142,8 +145,6 @@ def _extract_stream(source_path: str, stream_index: int, destination: Path) -> t
 
 
 def _mix_wav_tracks(track_paths: list[Path], offsets: list[float], destination: Path) -> float:
-    import numpy as np
-
     readers = [wave.open(str(path), "rb") for path in track_paths]
     try:
         for reader in readers:
@@ -163,23 +164,26 @@ def _mix_wav_tracks(track_paths: list[Path], offsets: list[float], destination: 
             for chunk_start in range(0, total_frames, chunk_size):
                 chunk_end = min(total_frames, chunk_start + chunk_size)
                 length = chunk_end - chunk_start
-                accumulator = np.zeros(length, dtype=np.float32)
-                counts = np.zeros(length, dtype=np.float32)
+                accumulator = [0.0] * length
+                counts = [0] * length
                 for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
                     overlap_start = max(chunk_start, track_start)
                     overlap_end = min(chunk_end, track_end)
                     if overlap_end <= overlap_start:
                         continue
                     reader.setpos(overlap_start - track_start)
-                    raw = reader.readframes(overlap_end - overlap_start)
-                    samples = np.frombuffer(raw, dtype="<i2").astype(np.float32)
+                    samples = array.array("h")
+                    samples.frombytes(reader.readframes(overlap_end - overlap_start))
                     target_start = overlap_start - chunk_start
-                    target_end = target_start + samples.size
-                    accumulator[target_start:target_end] += samples
-                    counts[target_start:target_end] += 1.0
-                present = counts > 0
-                accumulator[present] /= counts[present]
-                output.writeframesraw(np.clip(accumulator, -32768, 32767).astype("<i2").tobytes())
+                    for sample_index, sample in enumerate(samples):
+                        index = target_start + sample_index
+                        accumulator[index] += sample
+                        counts[index] += 1
+                mixed = array.array("h")
+                for sample, count in zip(accumulator, counts, strict=True):
+                    value = sample / count if count else 0.0
+                    mixed.append(max(-32768, min(32767, int(round(value)))))
+                output.writeframesraw(mixed.tobytes())
         return origin
     finally:
         for reader in readers:
@@ -282,7 +286,6 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str, requested_d
 
 
 def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, requested_device: str, allow_cpu_fallback: bool) -> dict[str, list[float]]:
-    import numpy as np
     import torch
     from speechbrain.inference.speaker import EncoderClassifier
 
@@ -488,7 +491,7 @@ def transcribe(params: dict[str, Any]) -> dict:
     model_id = str(params.get("model_id") or "faster-whisper-small")
     if not model_id.startswith("faster-whisper-"):
         model_id = "faster-whisper-" + model_id
-    from runtime import model_manager
+    import model_manager
     model_status = model_manager.model_status(model_id)
     if not model_status["installed"]:
         raise FileNotFoundError(f"Модель Whisper '{model_id}' не установлена.")
