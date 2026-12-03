@@ -314,12 +314,29 @@
                         BorderThickness="{TemplateBinding BorderThickness}"
                         CornerRadius="7">
                   <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="34" />
-                    </Grid.ColumnDefinitions>
-                    <ContentPresenter Grid.Column="0"
-                                      Margin="10,0,4,0"
+                    <!-- The toggle spans the entire control: the value, empty area and arrow all open the list. -->
+                    <ToggleButton x:Name="DropDownToggle"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Focusable="False"
+                                  Cursor="Hand"
+                                  ClickMode="Press"
+                                  IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                      <ToggleButton.Template>
+                        <ControlTemplate TargetType="{x:Type ToggleButton}">
+                          <Border Background="{TemplateBinding Background}" CornerRadius="7">
+                            <Path HorizontalAlignment="Right"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,13,0"
+                                  Data="M 0 0 L 4 4 L 8 0"
+                                  Stroke="{DynamicResource DayBellMuted}"
+                                  StrokeThickness="1.5"
+                                  IsHitTestVisible="False" />
+                          </Border>
+                        </ControlTemplate>
+                      </ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter Margin="10,0,34,0"
                                       IsHitTestVisible="False"
                                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -329,33 +346,11 @@
                                       ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                       ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                       RecognizesAccessKey="True" />
-                    <TextBlock Grid.Column="0" Text="{TemplateBinding Tag}" Margin="10,0,4,0"
+                    <TextBlock Text="{TemplateBinding Tag}" Margin="10,0,34,0"
                                VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}"
                                Opacity="0.62" IsHitTestVisible="False" x:Name="ComboPlaceholder" Visibility="Collapsed"/>
-                    <ToggleButton Grid.Column="1"
-                                  Background="Transparent"
-                                  BorderThickness="0"
-                                  Focusable="False"
-                                  Cursor="Hand"
-                                  ClickMode="Press"
-                                  IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                      <ToggleButton.Template>
-                        <ControlTemplate TargetType="{x:Type ToggleButton}">
-                          <Border Background="{TemplateBinding Background}"
-                                  CornerRadius="0,7,7,0">
-                            <Path HorizontalAlignment="Center"
-                                  VerticalAlignment="Center"
-                                  Data="M 0 0 L 4 4 L 8 0"
-                                  Stroke="{DynamicResource DayBellMuted}"
-                                  StrokeThickness="1.5"
-                                  IsHitTestVisible="False" />
-                          </Border>
-                        </ControlTemplate>
-                      </ToggleButton.Template>
-                    </ToggleButton>
                   </Grid>
                 </Border>
-                <!-- ComboBox handles pointer input; its native mouse handling updates IsDropDownOpen. -->
                 <Popup x:Name="PART_Popup"
                        Placement="Bottom"
                        PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
