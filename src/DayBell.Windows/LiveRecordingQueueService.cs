@@ -232,9 +232,9 @@ public sealed class LiveRecordingQueueService
         await SetWorkingAsync(item, false);
         await SetStatusAsync(item, "Ожидает свободного канала загрузки в PersonalHub…");
         await _serverUploadGate.WaitAsync();
-        await SetWorkingAsync(item, true);
         try
         {
+            await SetWorkingAsync(item, true);
             var assetPath = item.AudioPath + ".asset-id";
             var jobPath = item.AudioPath + ".job-id";
             var jobKeyPath = item.AudioPath + ".job-key";
