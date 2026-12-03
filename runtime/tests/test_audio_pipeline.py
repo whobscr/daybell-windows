@@ -21,6 +21,49 @@ class AudioPipelineTests(unittest.TestCase):
         with wave.open(str(path), "rb") as source:
             return list(array.array("h", source.readframes(source.getnframes())))
 
+    def test_container_start_time_uses_av_time_base_multiplication(self):
+        container = SimpleNamespace(start_time=2_500_000)
+        av = SimpleNamespace(time_base=Fraction(1, 1_000_000))
+        self.assertEqual(audio_pipeline._container_start_seconds(container, av), 2.5)
+
+    def test_batched_whisper_splits_long_recordings_and_offsets_timestamps(self):
+        class FakeModel:
+            def __init__(self, *args, **kwargs):
+                pass
+
+        class FakeBatchPipeline:
+            calls = []
+
+            def __init__(self, model):
+                pass
+
+            def transcribe(self, path, **options):
+                with wave.open(path, "rb") as source:
+                    duration = source.getnframes() / source.getframerate()
+                self.calls.append((duration, options.copy()))
+                item = SimpleNamespace(text=" hello", start=0.1, end=0.2, words=None)
+                return iter([item]), SimpleNamespace(language="en")
+
+        fake_module = SimpleNamespace(
+            WhisperModel=FakeModel,
+            BatchedInferencePipeline=FakeBatchPipeline,
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            audio = Path(temporary) / "long.wav"
+            self._write_wav(audio, [0] * (65 * audio_pipeline.SAMPLE_RATE))
+            with patch.dict(sys.modules, {"faster_whisper": fake_module}):
+                segments, language, device, text = audio_pipeline._run_whisper(
+                    audio, Path(temporary), "cpu", "int8", 2, True,
+                    "en", 1, False, 4, 1,
+                )
+        self.assertEqual(len(FakeBatchPipeline.calls), 3)
+        self.assertTrue(all(duration <= 29.0 for duration, _ in FakeBatchPipeline.calls))
+        self.assertTrue(all("condition_on_previous_text" not in options for _, options in FakeBatchPipeline.calls))
+        self.assertEqual([round(item["start"], 1) for item in segments], [0.1, 29.1, 58.1])
+        self.assertEqual(language, "en")
+        self.assertEqual(device, "cpu")
+        self.assertEqual(text, " hello hello hello")
+
     def test_mix_tracks_aligns_and_combines_overlapping_audio(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
