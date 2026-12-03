@@ -21,7 +21,7 @@ public sealed record LocalAudioProcessingSettings(
     public string SpeakerEmbeddingDevice { get; init; } = "auto";
     public int CpuThreads { get; init; } = Math.Max(1, Environment.ProcessorCount / 2);
     public int GpuMemoryLimitPercent { get; init; } = 75;
-    public int WhisperBatchSize { get; init; } = 4;
+    public int WhisperBatchSize { get; init; } = 1;
     public int MaxConcurrentModels { get; init; } = 1;
     public string WhisperComputeType { get; init; } = "int8_float16";
     public bool AllowCpuFallback { get; init; } = true;
