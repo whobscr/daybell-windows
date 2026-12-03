@@ -30,6 +30,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private int _notesPage = 1;
     private PersonalHubClient? _client;
     private PersonalHubTranscriptDto? _activeTranscript;
+    private string _displayedTranscriptText = "";
     private PersonalHubTranscriptDto[] _allTranscripts = [];
     private PersonalHubIntelligenceDto[] _allAnalyses = [];
     private bool _suppressVersionSelection;
@@ -325,6 +326,8 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         catch (Exception exception)
         {
             _displayedAnalysis = null;
+            _displayedTranscriptText = "";
+            TranscriptTextBlock.Text = "";
             ExportAnalysisButton.IsEnabled = false;
             MediaStatusText.Text = $"Не удалось загрузить материалы: {exception.Message}";
             AnalyzeButton.IsEnabled = false;
@@ -366,7 +369,9 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         var segments = transcript is null
             ? Array.Empty<PersonalHubTranscriptSegmentDto>()
             : await _client!.GetTranscriptSegmentsAsync(transcript.Id);
-        TranscriptTextBlock.Text = TranscriptTextFormatter.Format(transcript?.FullText ?? "", segments);
+        _displayedTranscriptText = TranscriptTextFormatter.Format(transcript?.FullText ?? "", segments);
+        TranscriptTextBlock.Text = _displayedTranscriptText;
+        ExportAnalysisButton.IsEnabled = !string.IsNullOrWhiteSpace(_displayedTranscriptText) || _displayedAnalysis is not null;
     }
 
     private void AnalysisVersionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -380,7 +385,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     {
         _displayedAnalysis = analysis;
         AnalysisText.Text = analysis is null ? "AI-анализ ещё не создан." : BuildAnalysisText(analysis);
-        ExportAnalysisButton.IsEnabled = analysis is not null;
+        ExportAnalysisButton.IsEnabled = !string.IsNullOrWhiteSpace(_displayedTranscriptText) || analysis is not null;
     }
 
     private void ObserveIntelligenceJob(Guid jobId)
@@ -511,29 +516,45 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
 
     private async void ExportAnalysis_Click(object sender, RoutedEventArgs e)
     {
-        if (_displayedAnalysis is null) return;
+        var transcriptText = _displayedTranscriptText.Trim();
+        if (string.IsNullOrWhiteSpace(transcriptText) && _displayedAnalysis is null) return;
 
         var dialog = new SaveFileDialog
         {
-            Title = "Выгрузить AI-анализ встречи",
+            Title = "Выгрузить транскрипцию и AI-анализ встречи",
             Filter = "Текстовые файлы (*.txt)|*.txt",
             DefaultExt = ".txt",
             AddExtension = true,
             OverwritePrompt = true,
-            FileName = $"{MakeSafeFileName(_meeting.Title)} - AI-анализ.txt"
+            FileName = $"{MakeSafeFileName(_meeting.Title)}.txt"
         };
 
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
 
         try
         {
-            var content = BuildAnalysisText(_displayedAnalysis);
-            await File.WriteAllTextAsync(dialog.FileName, content, new UTF8Encoding(false));
-            MediaStatusText.Text = $"AI-анализ сохранён: {Path.GetFileName(dialog.FileName)}";
+            var output = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(transcriptText))
+            {
+                output.AppendLine("ТРАНСКРИПЦИЯ");
+                output.AppendLine();
+                output.AppendLine(transcriptText);
+            }
+
+            if (_displayedAnalysis is not null)
+            {
+                if (output.Length > 0) output.AppendLine().AppendLine(new string('—', 48)).AppendLine();
+                output.AppendLine("AI-АНАЛИЗ");
+                output.AppendLine();
+                output.Append(BuildAnalysisText(_displayedAnalysis));
+            }
+
+            await File.WriteAllTextAsync(dialog.FileName, output.ToString().TrimEnd(), new UTF8Encoding(false));
+            MediaStatusText.Text = $"Транскрипция и AI-анализ сохранены: {Path.GetFileName(dialog.FileName)}";
         }
         catch (Exception exception)
         {
-            MediaStatusText.Text = $"Не удалось сохранить AI-анализ: {exception.Message}";
+            MediaStatusText.Text = $"Не удалось выгрузить материалы встречи: {exception.Message}";
         }
     }
 
