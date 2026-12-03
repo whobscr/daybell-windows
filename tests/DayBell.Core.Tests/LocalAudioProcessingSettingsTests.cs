@@ -66,7 +66,7 @@ public sealed class LocalAudioProcessingSettingsTests
                 CpuThreads = 6,
                 GpuMemoryReservePercent = 5,
                 WhisperBatchSize = 2,
-                MaxConcurrentModels = 1,
+                MaxConcurrentModels = 2,
                 WhisperComputeType = "int8_float16",
                 AllowCpuFallback = false
             };
