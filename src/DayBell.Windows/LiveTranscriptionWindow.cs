@@ -493,13 +493,32 @@ public sealed class LiveTranscriptionWindow : Window
 
     private static Guid ReadUploadedAssetId(System.Text.Json.JsonElement uploaded)
     {
-        foreach (var property in new[] { "asset_id", "id" })
+        if (uploaded.ValueKind == System.Text.Json.JsonValueKind.Object)
         {
-            if (uploaded.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                uploaded.TryGetProperty(property, out var value) &&
-                value.ValueKind == System.Text.Json.JsonValueKind.String &&
-                Guid.TryParse(value.GetString(), out var id))
-                return id;
+            foreach (var propertyName in new[] { "asset_id", "id" })
+            {
+                if (uploaded.TryGetProperty(propertyName, out var value) &&
+                    value.ValueKind == System.Text.Json.JsonValueKind.String &&
+                    Guid.TryParse(value.GetString(), out var id))
+                    return id;
+            }
+
+            foreach (var property in uploaded.EnumerateObject())
+            {
+                if (property.Value.ValueKind is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array)
+                {
+                    try { return ReadUploadedAssetId(property.Value); }
+                    catch (InvalidOperationException) { }
+                }
+            }
+        }
+        else if (uploaded.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var item in uploaded.EnumerateArray())
+            {
+                try { return ReadUploadedAssetId(item); }
+                catch (InvalidOperationException) { }
+            }
         }
 
         throw new InvalidOperationException("PersonalHub загрузил файл, но не вернул идентификатор аудио-ресурса для постановки транскрибации в очередь.");
