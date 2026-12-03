@@ -1,0 +1,51 @@
+using System.Buffers.Binary;
+using DayBell.Windows.Runtime;
+using Xunit;
+
+namespace DayBell.Core.Tests;
+
+public sealed class LiveAudioReliabilityTests
+{
+    [Fact]
+    public void DriftCorrector_StaysWithinConfiguredCorrectionBound()
+    {
+        var corrector = new AudioClockDriftCorrector();
+
+        for (var index = 0; index < 2_000; index++)
+            corrector.GetInputSampleCount(1_600, index % 2 == 0 ? 4_000 : 1_000, 3_200);
+
+        Assert.InRange(corrector.CurrentCorrection,
+            -AudioClockDriftCorrector.MaximumCorrection,
+            AudioClockDriftCorrector.MaximumCorrection);
+    }
+
+    [Fact]
+    public async Task WavRecorder_WritesRecoverableMono16KhzPcm()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"daybell-live-audio-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "recording.wav");
+        try
+        {
+            await using (var recorder = new LiveAudioWavRecorder(path))
+            {
+                recorder.Write([0f, 0.5f, -0.5f, 1f, -1f]);
+                Assert.Equal(10, recorder.BytesWritten);
+            }
+
+            var recoveredBytes = LiveAudioWavRecorder.RecoverInterruptedRecording(path);
+            var bytes = await File.ReadAllBytesAsync(path);
+
+            Assert.Equal(10, recoveredBytes);
+            Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+            Assert.Equal("WAVE", System.Text.Encoding.ASCII.GetString(bytes, 8, 4));
+            Assert.Equal(46u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4, 4)));
+            Assert.Equal(10u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(40, 4)));
+            Assert.Equal(16_000u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(24, 4)));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+}
