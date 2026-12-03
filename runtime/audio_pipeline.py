@@ -92,7 +92,7 @@ def _selected_streams(source_path: str, stream_indices: list[int] | None) -> lis
     if len(selected) > MAX_AUDIO_STREAMS:
         raise ValueError(f"Можно объединить не более {MAX_AUDIO_STREAMS} аудиодорожек.")
     for stream in inspection["streams"]:
-        if stream["stream_index"] in selected and stream["duration_seconds"] is not None:
+        if stream["stream_index"] in selected and stream.get("duration_seconds") is not None:
             if stream["duration_seconds"] > MAX_AUDIO_DURATION_SECONDS:
                 raise ValueError("Длительность записи превышает допустимый предел 8 часов.")
     if len(selected) != len(set(selected)):
@@ -133,7 +133,7 @@ def _extract_stream(source_path: str, stream_index: int, destination: Path) -> t
                     if samples.dtype.name != "int16":
                         import numpy as np
                         samples = np.clip(samples, -32768, 32767).astype(np.int16)
-                    output.writeframesraw(samples.astype("<i2", copy=False).tobytes())
+                    output.writeframes(samples.astype("<i2", copy=False).tobytes())
                     frame_count += int(samples.size)
             for converted in resampler.resample(None):
                 samples = converted.to_ndarray().reshape(-1)
@@ -183,7 +183,7 @@ def _mix_wav_tracks(track_paths: list[Path], offsets: list[float], destination: 
                 for sample, count in zip(accumulator, counts, strict=True):
                     value = sample / count if count else 0.0
                     mixed.append(max(-32768, min(32767, int(round(value)))))
-                output.writeframesraw(mixed.tobytes())
+                output.writeframes(mixed.tobytes())
         return origin
     finally:
         for reader in readers:
