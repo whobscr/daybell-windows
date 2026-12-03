@@ -110,7 +110,7 @@ import sys
 from pathlib import Path
 packages = Path(sys.argv[1])
 sys.path.insert(0, str(packages))
-profile = json.loads(sys.argv[2])
+profile = sys.argv[2]
 dll_handles = []
 if os.name == "nt" and profile == "speaker" and hasattr(os, "add_dll_directory"):
     for relative in ("torch/lib", "nvidia/cublas/bin", "nvidia/cudnn/bin",
