@@ -126,13 +126,25 @@ def install_model(model_id):
             "archive_size_bytes": size,
             "installed_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
         }, indent=2), encoding="utf-8")
-        if target.exists(): shutil.rmtree(target)
-        staging.replace(target)
+        backup = models_root / (MODEL_ID + ".backup")
+        if backup.exists(): shutil.rmtree(backup)
+        if target.exists(): target.replace(backup)
+        try:
+            staging.replace(target)
+        except Exception:
+            if backup.exists() and not target.exists():
+                backup.replace(target)
+            raise
+        if backup.exists(): shutil.rmtree(backup)
     return model_status()
 
 def remove_model(model_id):
     target = safe_model_path(model_id)
     if target.exists(): shutil.rmtree(target)
+    if model_id == MODEL_ID:
+        for suffix in (".backup", ".installing"):
+            leftover = target.parent / (model_id + suffix)
+            if leftover.exists(): shutil.rmtree(leftover)
     return {"id": model_id, "removed": True, "path": str(target)}
 
 def health():
