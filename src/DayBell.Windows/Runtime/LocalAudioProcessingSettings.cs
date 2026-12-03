@@ -18,7 +18,7 @@ public sealed record LocalAudioProcessingSettings(
     public string DiarizationModel { get; init; } = "pyannote-speaker-diarization-community-1";
     public string DiarizationDevice { get; init; } = "auto";
     public string SpeakerEmbeddingModel { get; init; } = "speechbrain-spkrec-ecapa-voxceleb";
-    public string SpeakerEmbeddingDevice { get; init; } = "auto";
+    public string SpeakerEmbeddingDevice { get; init; } = "cpu";
     public int CpuThreads { get; init; } = Math.Max(1, Environment.ProcessorCount / 2);
     public int GpuMemoryLimitPercent { get; init; } = 75;
     public int WhisperBatchSize { get; init; } = 1;
