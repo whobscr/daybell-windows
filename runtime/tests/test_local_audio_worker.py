@@ -29,6 +29,18 @@ class LocalAudioWorkerTests(unittest.TestCase):
                                         "method": "models.list"})
             self.assertFalse(response["result"]["models"][0]["installed"])
 
+    def test_model_catalog_lists_additional_models_without_downloading(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            worker.model_manager, "models_root", return_value=Path(temporary) / "models"
+        ):
+            response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "models.catalog"})
+            self.assertNotIn("error", response)
+            ids = {item["id"] for item in response["result"]["models"]}
+            self.assertIn("faster-whisper-large-v3-turbo", ids)
+            self.assertIn("pyannote-speaker-diarization-community-1", ids)
+            self.assertIn("speechbrain-spkrec-ecapa-voxceleb", ids)
+
     def test_unknown_model_cannot_be_removed(self):
         response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
                                     "method": "models.remove", "params": {"model_id": "../outside"}})

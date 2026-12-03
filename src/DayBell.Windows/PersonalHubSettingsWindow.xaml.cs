@@ -80,6 +80,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
 
             await LoadGoogleCalendarSettingsAsync();
             await LoadLocalAudioSettingsAsync();
+            await LoadHuggingFaceTokenAsync();
+            await RefreshManagedModelStatusesAsync();
         };
     }
 
@@ -294,6 +296,134 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             LocalAudioModelStatusText.Text = $"Не удалось удалить модель: {exception.Message}";
         }
     }
+
+    private async Task LoadHuggingFaceTokenAsync()
+    {
+        try
+        {
+            var token = await new LocalAudioHuggingFaceTokenStore().LoadAsync();
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                HuggingFaceTokenBox.Password = token;
+                HuggingFaceTokenStatusText.Text = "Токен сохранён в DPAPI для текущего пользователя Windows.";
+            }
+            else
+            {
+                HuggingFaceTokenStatusText.Text = "Токен не сохранён. Для скачивания pyannote потребуется read token Hugging Face.";
+            }
+        }
+        catch (Exception exception)
+        {
+            HuggingFaceTokenStatusText.Text = $"Не удалось прочитать Hugging Face token: {exception.Message}";
+        }
+    }
+
+    private async void SaveHuggingFaceToken_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await new LocalAudioHuggingFaceTokenStore().SaveAsync(HuggingFaceTokenBox.Password);
+            HuggingFaceTokenStatusText.Text = "Токен зашифрован и сохранён для текущего пользователя Windows.";
+        }
+        catch (Exception exception)
+        {
+            HuggingFaceTokenStatusText.Text = $"Не удалось сохранить token: {exception.Message}";
+        }
+    }
+
+    private async void RefreshManagedModels_Click(object sender, RoutedEventArgs e)
+        => await RefreshManagedModelStatusesAsync();
+
+    private async Task RefreshManagedModelStatusesAsync()
+    {
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var models = await new LocalAudioRuntimeClient(settings.PythonExecutable).ListManagedModelsAsync();
+            var whisperId = FinalAsrModelBox.SelectedValue?.ToString() ?? settings.FinalAsrModel;
+            var whisper = models.FirstOrDefault(model => model.Id == whisperId);
+            var diarization = models.FirstOrDefault(model => model.Id == settings.DiarizationModel);
+            var speaker = models.FirstOrDefault(model => model.Id == settings.SpeakerEmbeddingModel);
+
+            WhisperModelStatusText.Text = FormatManagedModelStatus(whisper);
+            DiarizationModelStatusText.Text = FormatManagedModelStatus(diarization);
+            SpeakerModelStatusText.Text = FormatManagedModelStatus(speaker);
+            ManagedModelsOperationStatusText.Text = "Статусы обновлены. Наличие весов не означает, что соответствующий этап локального inference уже включён.";
+        }
+        catch (Exception exception)
+        {
+            ManagedModelsOperationStatusText.Text = $"Не удалось проверить каталог моделей: {exception.Message}";
+        }
+    }
+
+    private static string FormatManagedModelStatus(LocalAudioManagedModelStatus? model)
+    {
+        if (model is null) return "Модель не найдена в каталоге.";
+        var size = model.EstimatedSizeGb.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        return model.Installed
+            ? $"Установлена · {model.Name} · {model.Path}"
+            : $"Не загружена · около {size} GB · {model.Repository}";
+    }
+
+    private async Task RunManagedModelOperationAsync(string modelId, bool install)
+    {
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var client = new LocalAudioRuntimeClient(settings.PythonExecutable);
+            if (install)
+            {
+                ManagedModelsOperationStatusText.Text = $"Подготавливаем загрузчик и скачиваем {modelId}. Это может занять несколько минут…";
+                string? token = null;
+                if (modelId == "pyannote-speaker-diarization-community-1")
+                {
+                    token = await new LocalAudioHuggingFaceTokenStore().LoadAsync();
+                    if (string.IsNullOrWhiteSpace(token))
+                        throw new InvalidOperationException("Сначала сохраните Hugging Face token. Также примите условия pyannote Community-1 на странице модели.");
+                }
+                var model = await client.InstallManagedModelAsync(modelId, token);
+                ManagedModelsOperationStatusText.Text = $"{model.Name} успешно загружена: {model.Path}";
+            }
+            else
+            {
+                var confirmation = MessageBox.Show(
+                    $"Удалить локальную модель {modelId}? Это не затронет Python Runtime и другие модели.",
+                    "Удаление модели", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (confirmation != MessageBoxResult.Yes) return;
+                await client.RemoveManagedModelAsync(modelId);
+                ManagedModelsOperationStatusText.Text = $"Модель {modelId} удалена.";
+            }
+            await RefreshManagedModelStatusesAsync();
+        }
+        catch (Exception exception)
+        {
+            ManagedModelsOperationStatusText.Text = $"Операция с моделью не выполнена: {exception.Message}";
+        }
+    }
+
+    private async void InstallWhisperModel_Click(object sender, RoutedEventArgs e)
+    {
+        var modelId = FinalAsrModelBox.SelectedValue?.ToString() ?? "faster-whisper-large-v3-turbo";
+        await RunManagedModelOperationAsync(modelId, install: true);
+    }
+
+    private async void RemoveWhisperModel_Click(object sender, RoutedEventArgs e)
+    {
+        var modelId = FinalAsrModelBox.SelectedValue?.ToString() ?? "faster-whisper-large-v3-turbo";
+        await RunManagedModelOperationAsync(modelId, install: false);
+    }
+
+    private async void InstallDiarizationModel_Click(object sender, RoutedEventArgs e)
+        => await RunManagedModelOperationAsync("pyannote-speaker-diarization-community-1", install: true);
+
+    private async void RemoveDiarizationModel_Click(object sender, RoutedEventArgs e)
+        => await RunManagedModelOperationAsync("pyannote-speaker-diarization-community-1", install: false);
+
+    private async void InstallSpeakerModel_Click(object sender, RoutedEventArgs e)
+        => await RunManagedModelOperationAsync("speechbrain-spkrec-ecapa-voxceleb", install: true);
+
+    private async void RemoveSpeakerModel_Click(object sender, RoutedEventArgs e)
+        => await RunManagedModelOperationAsync("speechbrain-spkrec-ecapa-voxceleb", install: false);
 
     private void LoadAlarmSounds()
     {

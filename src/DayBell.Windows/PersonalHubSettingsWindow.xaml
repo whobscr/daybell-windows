@@ -88,6 +88,39 @@
             </Border>
             <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
               <StackPanel>
+                <TextBlock Text="Загрузка и управление моделями" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+                <TextBlock Text="Модели скачиваются только по нажатию кнопки и хранятся отдельно в каталоге DayBell. При первой загрузке автоматически устанавливается небольшой загрузчик Hugging Face. Размеры указаны приблизительно." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                <TextBlock Text="Финальная транскрибация — Whisper" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+                <TextBlock x:Name="WhisperModelStatusText" Text="Статус Whisper ещё не проверен." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,6" />
+                <WrapPanel HorizontalAlignment="Right">
+                  <Button Content="Скачать выбранную Whisper" Click="InstallWhisperModel_Click" Margin="0,0,8,8" />
+                  <Button Content="Удалить выбранную" Click="RemoveWhisperModel_Click" Margin="0,0,0,8" />
+                </WrapPanel>
+                <TextBlock Text="Диаризация — pyannote Community-1" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,8,0,0" />
+                <TextBlock x:Name="DiarizationModelStatusText" Text="Статус pyannote ещё не проверен." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,6" />
+                <TextBlock Text="Для этой модели нужен Hugging Face token с доступом к pyannote/speaker-diarization-community-1. Перед скачиванием нужно принять условия модели на Hugging Face." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <PasswordBox x:Name="HuggingFaceTokenBox" MinWidth="220" Tag="Hugging Face read token" />
+                  <Button Grid.Column="1" Content="Сохранить token" Click="SaveHuggingFaceToken_Click" Margin="8,0,0,0" />
+                </Grid>
+                <TextBlock x:Name="HuggingFaceTokenStatusText" Text="Токен не проверен." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                <WrapPanel HorizontalAlignment="Right">
+                  <Button Content="Скачать pyannote" Click="InstallDiarizationModel_Click" Margin="0,0,8,8" />
+                  <Button Content="Удалить pyannote" Click="RemoveDiarizationModel_Click" Margin="0,0,0,8" />
+                </WrapPanel>
+                <TextBlock Text="Идентификация говорящих — SpeechBrain ECAPA-TDNN" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,8,0,0" />
+                <TextBlock x:Name="SpeakerModelStatusText" Text="Статус ECAPA ещё не проверен." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,6" />
+                <WrapPanel HorizontalAlignment="Right">
+                  <Button Content="Скачать ECAPA" Click="InstallSpeakerModel_Click" Margin="0,0,8,8" />
+                  <Button Content="Удалить ECAPA" Click="RemoveSpeakerModel_Click" Margin="0,0,0,8" />
+                </WrapPanel>
+                <Button Content="Обновить статусы моделей" HorizontalAlignment="Right" Click="RefreshManagedModels_Click" Margin="0,6,0,0" />
+                <TextBlock x:Name="ManagedModelsOperationStatusText" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,0" />
+              </StackPanel>
+            </Border>
+            <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
+              <StackPanel>
                 <TextBlock Text="Ограничения ресурсов компьютера" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                 <TextBlock Text="Настройки для подбора параметров под CPU, оперативную память и видеокарту. Для GTX 1650 с 4 GB VRAM разумно начинать с последовательного выполнения тяжёлых этапов." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,12" />
                 <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Потоки CPU" VerticalAlignment="Center" Foreground="{DynamicResource DayBellText}"/><TextBox x:Name="LocalAudioCpuThreadsBox" Grid.Column="1" Tag="Например, 4" Width="110" HorizontalAlignment="Left"/></Grid>

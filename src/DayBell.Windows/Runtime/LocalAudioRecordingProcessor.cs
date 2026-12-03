@@ -80,7 +80,7 @@ public sealed class LocalAudioRecordingProcessor
             try
             {
                 await runtime.GetHealthAsync(cancellationToken);
-                var model = await runtime.GetWhisperModelStatusAsync("small", cancellationToken);
+                var model = await runtime.GetWhisperModelStatusAsync(settings.FinalAsrModel, cancellationToken);
                 if (!model.Installed)
                     throw new FileNotFoundException("Модель Whisper small не установлена.");
 
@@ -109,7 +109,7 @@ public sealed class LocalAudioRecordingProcessor
 
         job ??= await _jobStore.EnqueueAsync(
             occurrenceId, source, "local", idempotencyKey,
-            "faster-whisper-small@1.2.1", cancellationToken);
+            $"{settings.FinalAsrModel}@managed", cancellationToken);
 
         if (hasDurableResult)
         {
@@ -138,14 +138,14 @@ public sealed class LocalAudioRecordingProcessor
         try
         {
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
-                modelFingerprint: "faster-whisper-small@1.2.1", cancellationToken: cancellationToken);
-            var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, "small", "ru", true, cancellationToken, streamIndices);
-            var request = BuildSubmission(result, idempotencyKey, job.Id);
+                modelFingerprint: $"{settings.FinalAsrModel}@managed", cancellationToken: cancellationToken);
+            var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, settings.FinalAsrModel, "ru", true, cancellationToken, streamIndices);
+            var request = BuildSubmission(result, idempotencyKey, job.Id, settings.FinalAsrModel);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);
             durableResultSaved = true;
             await _jobStore.UpdateAsync(job.Id, "submission", LocalAudioJobStatus.Running,
-                resultPath: savedResultPath, modelFingerprint: "faster-whisper-small@1.2.1",
+                resultPath: savedResultPath, modelFingerprint: $"{settings.FinalAsrModel}@managed",
                 cancellationToken: cancellationToken);
 
             var accepted = await client.SubmitLocalProcessingResultAsync(occurrenceId, request, cancellationToken);
@@ -172,7 +172,7 @@ public sealed class LocalAudioRecordingProcessor
     }
 
     private static PersonalHubLocalProcessingResultRequest BuildSubmission(
-        JsonElement result, string idempotencyKey, Guid clientRunId)
+        JsonElement result, string idempotencyKey, Guid clientRunId, string asrModel)
     {
         var segments = result.GetProperty("segments").EnumerateArray()
             .Select(segment => new PersonalHubLocalTranscriptSegmentDto(
@@ -224,8 +224,8 @@ public sealed class LocalAudioRecordingProcessor
             SchemaVersion: 1,
             IdempotencyKey: idempotencyKey,
             ClientRunId: clientRunId,
-            AsrModel: "faster-whisper-small",
-            AsrModelVersion: "1.2.1",
+            AsrModel: asrModel,
+            AsrModelVersion: "managed",
             Language: result.TryGetProperty("language", out var language) ? language.GetString() : "ru",
             FullText: result.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
             DiarizationModel: result.TryGetProperty("diarization_model", out var diarization)
