@@ -47,6 +47,27 @@ class AudioPipelineTests(unittest.TestCase):
             self.assertEqual(origin, 0.0)
             self.assertEqual(self._read_wav(mixed), [100, 100, 500])
 
+    def test_diarization_prefers_exclusive_annotation_for_transcript_alignment(self):
+        class Annotation:
+            def __init__(self, label):
+                self.label = label
+
+            def itertracks(self, yield_label=False):
+                return iter(())
+
+        exclusive = Annotation("exclusive")
+        regular = Annotation("regular")
+
+        class Output:
+            speaker_diarization = regular
+            exclusive_speaker_diarization = exclusive
+
+        self.assertIs(audio_pipeline._diarization_annotation(Output()), exclusive)
+        self.assertIs(
+            audio_pipeline._diarization_annotation({"speaker_diarization": regular}),
+            regular,
+        )
+
     def test_speaker_turns_are_normalized_by_first_occurrence(self):
         turns, mapping = audio_pipeline._normalise_speaker_labels([
             {"speaker": "B", "start": 4.0, "end": 5.0},
