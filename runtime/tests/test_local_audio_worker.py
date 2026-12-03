@@ -46,6 +46,30 @@ class LocalAudioWorkerTests(unittest.TestCase):
                                     "method": "models.remove", "params": {"model_id": "../outside"}})
         self.assertIn("error", response)
 
+    def test_environment_status_reports_not_installed_without_creating_environment(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
+        ):
+            response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "environment.status"})
+            self.assertNotIn("error", response)
+            self.assertFalse(response["result"]["installed"])
+
+    def test_environment_remove_is_scoped_to_ml_environment(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
+        ):
+            root = Path(temporary) / "runtime"
+            env = root / "ml-env"
+            env.mkdir(parents=True)
+            base_runtime = root / "python311"
+            base_runtime.mkdir()
+            response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "environment.remove"})
+            self.assertNotIn("error", response)
+            self.assertFalse(env.exists())
+            self.assertTrue(base_runtime.exists())
+
     def test_archive_extraction_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive_path = Path(temporary) / "bad.tar"
