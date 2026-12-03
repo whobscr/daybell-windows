@@ -908,6 +908,15 @@ public sealed class LiveTranscriptionWindow : Window
         catch (Exception exception) { LogException("Не удалось загрузить встречи из PersonalHub.", exception); SetStatus($"Не удалось загрузить встречи из PersonalHub: {exception.Message}"); _start.IsEnabled = false; }
     }
 
+    private async Task LoadNextPendingRecordingAsync(string completionMessage)
+    {
+        await LoadMeetingsAsync();
+        if (_recordingPath is not null)
+            SetStatus($"{completionMessage} Найдена ещё одна незавершённая запись: {_recordingPath}. Нажмите «Повторить сохранение», чтобы продолжить.");
+        else
+            SetStatus(completionMessage);
+    }
+
     private async Task SubmitRecordingAsync(Guid occurrenceId, string audioPath)
     {
         if (_useLocalTranscription)
@@ -945,9 +954,11 @@ public sealed class LiveTranscriptionWindow : Window
             _trackedIntelligenceJobId = null;
             _trackedTranscriptId = null;
             SetStatus($"PersonalHub поставил транскрибацию в очередь (задача {transcriptionJobId}). Отслеживаем выполнение…");
-            var assetIdDeleted = TryDeleteFile(assetIdPath, "Не удалось удалить локальный маркер assetId после принятия записи сервером.");
-            var serverMarkerDeleted = TryDeleteFile(audioPath + ".server", "Не удалось удалить локальный маркер серверного маршрута.");
+            // Keep retry metadata until the local WAV is actually removed. If cleanup
+            // fails, the next attempt must reuse the already-uploaded asset and job key.
             var audioDeleted = TryDeleteFile(audioPath, "PersonalHub принял запись, но не удалось удалить локальный WAV.");
+            var assetIdDeleted = audioDeleted && TryDeleteFile(assetIdPath, "Не удалось удалить локальный маркер assetId после принятия записи сервером.");
+            var serverMarkerDeleted = audioDeleted && TryDeleteFile(audioPath + ".server", "Не удалось удалить локальный маркер серверного маршрута.");
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", $"PersonalHub подтвердил постановку задачи. assetId={assetId}.");
@@ -956,6 +967,7 @@ public sealed class LiveTranscriptionWindow : Window
                 : $" Локальная очистка завершилась не полностью; проверьте файлы рядом с {audioPath}.";
             SetStatus("Отправлено: PersonalHub принял запись и поставил транскрибацию в очередь. Фактическая обработка ещё выполняется." + cleanupWarning);
             StartProcessingJobTracking(occurrenceId, transcriptionJobId, null, null);
+            await LoadNextPendingRecordingAsync("Предыдущая запись успешно передана в PersonalHub.");
         }
         catch (Exception exception)
         {
@@ -1053,6 +1065,7 @@ public sealed class LiveTranscriptionWindow : Window
                 ? $"Локальная обработка на этом компьютере завершена. Транскрипт сохранён в PersonalHub ({id})."
                 : "Локальная обработка уже была завершена ранее.") + cleanupWarning);
             PersistProcessingState();
+            await LoadNextPendingRecordingAsync("Локальная транскрибация завершена.");
         }
         catch (LocalAudioFallbackAllowedException exception)
         {
