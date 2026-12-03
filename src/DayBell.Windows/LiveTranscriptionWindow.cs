@@ -318,11 +318,11 @@ public sealed class LiveTranscriptionWindow : Window
 
     private async Task ReconfigureCaptureAsync(string reason)
     {
-        if (_capture is null || _stopping || _closing) return;
+        if (_capture is null || _stopping || _closeCleanupRunning) return;
         await _captureReconfigureLock.WaitAsync();
         try
         {
-            if (_capture is null || _stopping || _closing) return;
+            if (_capture is null || _stopping || _closeCleanupRunning) return;
             _status.Text = $"{reason}. Переподключаем аудиозахват…";
             await StopCaptureAsync();
             if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
