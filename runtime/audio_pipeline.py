@@ -516,6 +516,19 @@ def transcribe(params: dict[str, Any]) -> dict:
     diarization_device = str(params.get("diarization_device") or "auto").lower()
     embedding_device = str(params.get("speaker_embedding_device") or "cpu").lower()
     allow_cpu_fallback = bool(params.get("allow_cpu_fallback", True))
+    gpu_memory_limit_percent = max(10, min(95, int(params.get("gpu_memory_limit_percent", 75))))
+    if final_device == "auto":
+        final_device = gpu_plan({
+            "model_role": "whisper", "prefer_gpu": True,
+            "allow_cpu_fallback": allow_cpu_fallback,
+            "gpu_memory_limit_percent": gpu_memory_limit_percent,
+        })["device"]
+    if diarization_device == "auto":
+        diarization_device = gpu_plan({
+            "model_role": "diarization", "prefer_gpu": True,
+            "allow_cpu_fallback": allow_cpu_fallback,
+            "gpu_memory_limit_percent": gpu_memory_limit_percent,
+        })["device"]
     compute_type = str(params.get("compute_type") or model_status.get("compute_type") or "int8_float16")
     cpu_threads = int(params.get("cpu_threads") or max(1, (os.cpu_count() or 2) // 2))
     language = str(params.get("language") or "ru")
@@ -643,8 +656,11 @@ def gpu_plan(params: dict[str, Any]) -> dict:
     free = status.get("free_vram_mb") or 0
     budget = int(total * target_percent / 100) if total else 0
     enough = status["available"] and free >= required_mb and budget >= required_mb and free > 0
-    if enough and (required is not None or not allow_cpu_fallback):
-        device, reason = "cuda", "CUDA доступна и укладывается в переданный лимит памяти."
+    prefer_gpu = bool(params.get("prefer_gpu", True))
+    if enough and prefer_gpu:
+        device, reason = "cuda", "CUDA доступна; фактическая загрузка модели всё равно проверяется при запуске."
+    elif not allow_cpu_fallback and status["available"]:
+        device, reason = "cuda", "CPU fallback отключён; запуск на CUDA будет проверен самим обработчиком."
     elif allow_cpu_fallback:
         device, reason = "cpu", (
             "Нет подтверждённого запаса VRAM для выбранного этапа; используется CPU."
