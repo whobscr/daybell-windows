@@ -333,30 +333,43 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
-    private async void InstallMlEnvironment_Click(object sender, RoutedEventArgs e)
+    private async void InstallLiveDependencies_Click(object sender, RoutedEventArgs e)
+        => await InstallDependencyProfileAsync("live");
+
+    private async void InstallAsrDependencies_Click(object sender, RoutedEventArgs e)
+        => await InstallDependencyProfileAsync("asr");
+
+    private async void InstallSpeakerDependencies_Click(object sender, RoutedEventArgs e)
+        => await InstallDependencyProfileAsync("speaker");
+
+    private async Task InstallDependencyProfileAsync(string profile)
     {
-        InstallMlEnvironmentButton.IsEnabled = false;
         CheckMlEnvironmentButton.IsEnabled = false;
         try
         {
             var settings = await _localAudioSettingsStore.LoadAsync();
-            if (string.IsNullOrWhiteSpace(settings.PythonExecutable) ||
-                !File.Exists(settings.PythonExecutable))
+            if (string.IsNullOrWhiteSpace(settings.PythonExecutable) || !File.Exists(settings.PythonExecutable))
                 throw new InvalidOperationException("Сначала установите Python Runtime во вкладке «Локальное аудио».");
 
-            MlEnvironmentStatusText.Text =
-                "Создаём отдельное ML-окружение и устанавливаем PyTorch CUDA 12.6, faster-whisper, pyannote и SpeechBrain. Это может занять продолжительное время…";
-            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).InstallMlEnvironmentAsync();
-            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+            var label = profile switch
+            {
+                "live" => "Live-транскрибация (NumPy + sherpa-onnx)",
+                "asr" => "распознавание аудио (faster-whisper + PyAV)",
+                "speaker" => "анализ спикеров (PyTorch + pyannote + SpeechBrain)",
+                _ => profile
+            };
+            MlEnvironmentStatusText.Text = $"Устанавливаем профиль «{label}». Остальные профили не затрагиваются…";
+            await new LocalAudioRuntimeClient(settings.PythonExecutable)
+                .InstallDependencyProfileAsync(profile);
+            await RefreshMlEnvironmentStatusAsync();
             await RefreshManagedModelStatusesAsync();
         }
         catch (Exception exception)
         {
-            MlEnvironmentStatusText.Text = $"Не удалось установить ML-зависимости: {exception.Message}";
+            MlEnvironmentStatusText.Text = $"Не удалось установить профиль {profile}: {exception.Message}";
         }
         finally
         {
-            InstallMlEnvironmentButton.IsEnabled = true;
             CheckMlEnvironmentButton.IsEnabled = true;
         }
     }
@@ -364,14 +377,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
     private async void CheckMlEnvironment_Click(object sender, RoutedEventArgs e)
     {
         CheckMlEnvironmentButton.IsEnabled = false;
-        try
-        {
-            await RefreshMlEnvironmentStatusAsync();
-        }
-        finally
-        {
-            CheckMlEnvironmentButton.IsEnabled = true;
-        }
+        try { await RefreshMlEnvironmentStatusAsync(); }
+        finally { CheckMlEnvironmentButton.IsEnabled = true; }
     }
 
     private async Task RefreshMlEnvironmentStatusAsync()
@@ -379,82 +386,62 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         try
         {
             var settings = await _localAudioSettingsStore.LoadAsync();
-            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetMlEnvironmentStatusAsync();
-            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetDependencyProfilesAsync();
+            MlEnvironmentStatusText.Text = FormatDependencyProfiles(status);
         }
         catch (Exception exception)
         {
-            MlEnvironmentStatusText.Text = $"Не удалось проверить ML-зависимости: {exception.Message}";
+            MlEnvironmentStatusText.Text = $"Не удалось проверить профили зависимостей: {exception.Message}";
         }
     }
 
-    private async void RemoveMlEnvironment_Click(object sender, RoutedEventArgs e)
-    {
-        var confirmation = MessageBox.Show(
-            "Удалить только библиотеки локальной обработки DayBell? Веса моделей, Python Runtime, токен Hugging Face и пользовательские данные останутся.",
-            "Удаление ML-зависимостей", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (confirmation != MessageBoxResult.Yes) return;
+    private async void RemoveLiveDependencies_Click(object sender, RoutedEventArgs e)
+        => await RemoveDependencyProfileAsync("live");
 
+    private async void RemoveAsrDependencies_Click(object sender, RoutedEventArgs e)
+        => await RemoveDependencyProfileAsync("asr");
+
+    private async void RemoveSpeakerDependencies_Click(object sender, RoutedEventArgs e)
+        => await RemoveDependencyProfileAsync("speaker");
+
+    private async Task RemoveDependencyProfileAsync(string profile)
+    {
+        var label = profile switch { "live" => "Live", "asr" => "распознавания аудио", "speaker" => "анализа спикеров", _ => profile };
+        var confirmation = MessageBox.Show(
+            $"Удалить только профиль зависимостей «{label}»? Остальные профили, веса моделей, Python Runtime и пользовательские данные останутся.",
+            "Удаление профиля", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
         try
         {
             var settings = await _localAudioSettingsStore.LoadAsync();
-            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveMlEnvironmentAsync();
-            MlEnvironmentStatusText.Text = "ML-зависимости удалены. Веса моделей и Python Runtime сохранены.";
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveDependencyProfileAsync(profile);
+            await RefreshMlEnvironmentStatusAsync();
         }
         catch (Exception exception)
         {
-            MlEnvironmentStatusText.Text = $"Не удалось удалить ML-зависимости: {exception.Message}";
+            MlEnvironmentStatusText.Text = $"Не удалось удалить профиль {profile}: {exception.Message}";
         }
     }
 
-    private static string? FormatMlEnvironmentError(System.Text.Json.JsonElement? error)
+    private static string FormatDependencyProfiles(System.Text.Json.JsonElement status)
     {
-        if (error is null || error.Value.ValueKind is System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined)
-            return null;
-
-        var value = error.Value;
-        if (value.ValueKind == System.Text.Json.JsonValueKind.String)
-            return value.GetString();
-
-        if (value.ValueKind == System.Text.Json.JsonValueKind.Object)
+        if (!status.TryGetProperty("profiles", out var profiles))
+            return "Runtime не вернул список профилей зависимостей.";
+        var labels = new[] { ("live", "Live"), ("asr", "Распознавание аудио"), ("speaker", "Анализ спикеров") };
+        var lines = new List<string>();
+        foreach (var (key, label) in labels)
         {
-            var details = new List<string>();
-            foreach (var item in value.EnumerateObject())
-            {
-                if (item.Value.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                    item.Value.TryGetProperty("expected", out var expected) &&
-                    item.Value.TryGetProperty("actual", out var actual))
-                {
-                    details.Add($"{item.Name}: ожидалось {expected}, установлено {actual}");
-                }
-                else
-                {
-                    details.Add($"{item.Name}: {item.Value}");
-                }
-            }
-            return details.Count == 0 ? value.ToString() : string.Join("; ", details);
+            if (!profiles.TryGetProperty(key, out var profile)) continue;
+            var installed = profile.TryGetProperty("installed", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.True;
+            var source = profile.TryGetProperty("source", out var sourceValue) && sourceValue.ValueKind == System.Text.Json.JsonValueKind.String
+                ? sourceValue.GetString() : null;
+            var error = profile.TryGetProperty("error", out var errorValue) && errorValue.ValueKind != System.Text.Json.JsonValueKind.Null
+                ? errorValue.ToString() : null;
+            lines.Add($"{label}: {(installed ? "готов" : "не установлен/неполон")}" +
+                (source == "legacy" ? " (старое общее окружение)" : string.Empty) +
+                (string.IsNullOrWhiteSpace(error) ? string.Empty : $" — {error}"));
         }
-
-        return value.ToString();
-    }
-
-    private static string FormatMlEnvironmentStatus(LocalAudioMlEnvironmentStatus status)
-    {
-        var versions = status.Versions is { Count: > 0 }
-            ? string.Join(", ", status.Versions.OrderBy(item => item.Key)
-                .Select(item => $"{item.Key} {item.Value}"))
-            : "версии пакетов не определены";
-        var cuda = status.CudaAvailable switch
-        {
-            true => "CUDA доступна",
-            false => "CUDA не обнаружена — доступен CPU fallback",
-            _ => "CUDA пока не проверена"
-        };
-        var diagnostic = FormatMlEnvironmentError(status.Error);
-        return $"{(status.Installed ? "ML-окружение готово" : "ML-окружение не готово")}. " +
-               $"{cuda}. PyTorch: {status.TorchVersion ?? "не установлен"}. " +
-               $"{versions}. Путь: {status.PythonExecutable}" +
-               (string.IsNullOrWhiteSpace(diagnostic) ? string.Empty : $". Причина: {diagnostic}");
+        return string.Join(Environment.NewLine, lines);
     }
 
     private async void RefreshManagedModels_Click(object sender, RoutedEventArgs e)

@@ -6,7 +6,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_manager
 import dependency_manager
 import audio_pipeline
-dependency_manager.configure_dll_search()
 from live_transcriber import LiveTranscriber
 
 LIVE_SESSIONS = {}
@@ -33,7 +32,7 @@ def safe_model_path(model_id):
         raise ValueError("Invalid model path")
     return target
 
-def gpu_diagnostics():
+def gpu_diagnostics(include_torch=True):
     info = {"nvidia_smi": False, "gpu_name": None, "driver_version": None,
             "torch_cuda_available": None, "torch_version": None, "cuda_runtime_version": None}
     executable = shutil.which("nvidia-smi")
@@ -49,6 +48,9 @@ def gpu_diagnostics():
         except (OSError, subprocess.SubprocessError):
             pass
     try:
+        if not include_torch or not dependency_manager.status("speaker")["installed"]:
+            return info
+        dependency_manager.configure_dll_search(("speaker",))
         import torch
         info["torch_version"] = str(torch.__version__)
         info["torch_cuda_available"] = bool(torch.cuda.is_available())
@@ -169,6 +171,9 @@ def dispatch(message):
             if not model_id.startswith("faster-whisper-"): model_id = "faster-whisper-" + model_id
             result = model_manager.remove_model(model_id)
         elif method == "live.start":
+            dependency_manager.configure_dll_search(("live",))
+            if not dependency_manager.status("live")["installed"]:
+                raise RuntimeError("Для live-транскрибации установите профиль «Live»: NumPy + sherpa-onnx.")
             if not model_status()["installed"]:
                 raise RuntimeError("Russian streaming model is not installed")
             from uuid import uuid4
@@ -188,16 +193,30 @@ def dispatch(message):
             session = LIVE_SESSIONS.pop(session_id, None)
             result = session.finish() if session is not None else {"final_text": ""}
         elif method == "audio.inspect":
+            dependency_manager.configure_dll_search(("asr",))
+            if not dependency_manager.status("asr")["installed"]:
+                raise RuntimeError("Для чтения аудио установите профиль «Распознавание аудио».")
             result = audio_pipeline.inspect_audio(str(params.get("source_path") or ""))
         elif method == "audio.transcribe":
+            dependency_manager.configure_dll_search(("asr", "speaker"))
+            missing = [name for name in ("asr", "speaker") if not dependency_manager.status(name)["installed"]]
+            if missing:
+                raise RuntimeError("Не установлены профили зависимостей: " + ", ".join(missing))
             result = audio_pipeline.transcribe(params)
         elif method == "gpu.status":
+            dependency_manager.configure_dll_search(("speaker",))
             result = audio_pipeline.gpu_status()
         elif method == "gpu.plan":
+            dependency_manager.configure_dll_search(("speaker",))
             result = audio_pipeline.gpu_plan(params)
-        elif method == "environment.status": result = dependency_manager.status()
-        elif method == "environment.install": result = dependency_manager.install()
-        elif method == "environment.remove": result = dependency_manager.remove()
+        elif method == "dependencies.status": result = dependency_manager.status_all()
+        elif method == "dependencies.install":
+            result = dependency_manager.install(str(params.get("profile") or ""))
+        elif method == "dependencies.remove":
+            result = dependency_manager.remove(str(params.get("profile") or ""))
+        elif method == "environment.status": result = dependency_manager.status_all()
+        elif method == "environment.install": result = dependency_manager.install_all()
+        elif method == "environment.remove": result = dependency_manager.remove_all()
         else: raise ValueError(f"Unknown method: {method}")
         return {"id": request_id, "result": result}
     except Exception as exc:

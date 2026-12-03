@@ -78,9 +78,13 @@ public sealed class LocalAudioRecordingProcessor
             try
             {
                 await runtime.GetHealthAsync(cancellationToken);
-                var environment = await runtime.GetMlEnvironmentStatusAsync(cancellationToken);
-                if (!environment.Installed)
-                    throw new InvalidOperationException("Сначала установите ML-зависимости в настройках локального аудио.");
+                var dependencyProfiles = await runtime.GetDependencyProfilesAsync(cancellationToken);
+                var profiles = dependencyProfiles.GetProperty("profiles");
+                foreach (var requiredProfile in new[] { "asr", "speaker" })
+                {
+                    if (!profiles.GetProperty(requiredProfile).GetProperty("installed").GetBoolean())
+                        throw new InvalidOperationException($"Сначала установите профиль зависимостей «{requiredProfile}» в настройках локального аудио.");
+                }
 
                 var model = await runtime.GetWhisperModelStatusAsync(settings.FinalAsrModel, cancellationToken);
                 if (!model.Installed)

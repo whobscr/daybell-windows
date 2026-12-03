@@ -121,15 +121,43 @@
             </Border>
             <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
               <StackPanel>
-                <TextBlock Text="Библиотеки локальной обработки" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
-                <TextBlock Text="Отдельное ML-окружение для запуска Whisper, pyannote и SpeechBrain. Установка большая и выполняется только по кнопке; системный Python и другие приложения не затрагиваются." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,10" />
-                <WrapPanel HorizontalAlignment="Right">
-                  <Button x:Name="InstallMlEnvironmentButton" Content="Установить ML-зависимости" Click="InstallMlEnvironment_Click" Margin="0,0,8,8" />
-                  <Button x:Name="CheckMlEnvironmentButton" Content="Проверить зависимости" Click="CheckMlEnvironment_Click" Margin="0,0,0,8" />
-                  <Button Content="Удалить ML-зависимости" Click="RemoveMlEnvironment_Click" Margin="0,0,0,8" />
+                <TextBlock Text="Зависимости по этапам обработки" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+                <TextBlock Text="Устанавливайте только те библиотеки, которые нужны выбранному сценарию. Live-профиль небольшой и не скачивает PyTorch, Whisper и библиотеки анализа спикеров. Каждый профиль можно проверить и удалить отдельно." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                <Border Background="{DynamicResource DayBellSurface}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                  <StackPanel>
+                    <TextBlock Text="1. Live-транскрибация" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+                    <TextBlock Text="NumPy + sherpa-onnx для потокового распознавания T-one. Не требует PyTorch или CUDA." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
+                    <WrapPanel HorizontalAlignment="Right">
+                      <Button Content="Установить Live" Click="InstallLiveDependencies_Click" Margin="0,0,8,0" />
+                      <Button Content="Удалить" Click="RemoveLiveDependencies_Click" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+                <Border Background="{DynamicResource DayBellSurface}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                  <StackPanel>
+                    <TextBlock Text="2. Распознавание аудио" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+                    <TextBlock Text="faster-whisper, CTranslate2 и PyAV для загрузки и финального распознавания аудиозаписей." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
+                    <WrapPanel HorizontalAlignment="Right">
+                      <Button Content="Установить ASR" Click="InstallAsrDependencies_Click" Margin="0,0,8,0" />
+                      <Button Content="Удалить" Click="RemoveAsrDependencies_Click" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+                <Border Background="{DynamicResource DayBellSurface}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                  <StackPanel>
+                    <TextBlock Text="3. Анализ спикеров" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+                    <TextBlock Text="PyTorch CUDA 12.6, pyannote, SpeechBrain, TorchCodec и FFmpeg для диаризации и идентификации говорящих. Самый тяжёлый профиль." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
+                    <WrapPanel HorizontalAlignment="Right">
+                      <Button Content="Установить анализ спикеров" Click="InstallSpeakerDependencies_Click" Margin="0,0,8,0" />
+                      <Button Content="Удалить" Click="RemoveSpeakerDependencies_Click" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+                <WrapPanel HorizontalAlignment="Right" Margin="0,4,0,0">
+                  <Button x:Name="CheckMlEnvironmentButton" Content="Проверить все профили" Click="CheckMlEnvironment_Click" />
                 </WrapPanel>
-                <TextBlock x:Name="MlEnvironmentStatusText" Text="ML-зависимости ещё не проверены." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" />
-                <TextBlock Text="Будут установлены PyTorch с CUDA 12.6, faster-whisper, pyannote.audio, SpeechBrain и FFmpeg для TorchCodec. Модели и зависимости — разные загрузки: скачанные веса сохраняются при удалении ML-окружения." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                <TextBlock x:Name="MlEnvironmentStatusText" Text="Профили зависимостей ещё не проверены." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                <TextBlock Text="Для локальной финальной транскрибации нужны профили «Распознавание аудио» и «Анализ спикеров». Для live-записи достаточно профиля Live и модели T-one. Старое монолитное окружение распознаётся без повторной загрузки." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,8,0,0" />
               </StackPanel>
             </Border>
             <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">

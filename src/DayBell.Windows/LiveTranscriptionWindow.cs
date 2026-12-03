@@ -353,9 +353,10 @@ public sealed class LiveTranscriptionWindow : Window
             if (_useLocalTranscription)
             {
                 var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
-                var environment = await runtime.GetMlEnvironmentStatusAsync();
-                if (!environment.Installed)
-                    throw new InvalidOperationException("ML-окружение не установлено или повреждено. Проверьте его в настройках локальной обработки.");
+                var profiles = await runtime.GetDependencyProfilesAsync();
+                var liveProfile = profiles.GetProperty("profiles").GetProperty("live");
+                if (!liveProfile.GetProperty("installed").GetBoolean())
+                    throw new InvalidOperationException("Не установлен профиль Live (NumPy + sherpa-onnx). Установите его в настройках локальной обработки.");
                 var models = await runtime.ListModelsAsync();
                 if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
                     throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локальной обработки.");

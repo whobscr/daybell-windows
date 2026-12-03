@@ -326,6 +326,30 @@ public sealed class LocalAudioRuntimeClient
             ?? throw new InvalidOperationException("Runtime вернул пустой GPU plan.");
     }
 
+    public async Task<System.Text.Json.JsonElement> GetDependencyProfilesAsync(CancellationToken cancellationToken = default)
+    {
+        return await InvokeAsync("dependencies.status", cancellationToken: cancellationToken,
+            pythonExecutableOverride: GetPreferredPythonExecutable(),
+            operationTimeout: TimeSpan.FromMinutes(5));
+    }
+
+    public async Task<System.Text.Json.JsonElement> InstallDependencyProfileAsync(
+        string profile, CancellationToken cancellationToken = default)
+    {
+        if (profile is not ("live" or "asr" or "speaker"))
+            throw new ArgumentOutOfRangeException(nameof(profile), "Неизвестный профиль зависимостей.");
+        return await InvokeAsync("dependencies.install", new { profile }, cancellationToken,
+            pythonExecutableOverride: _pythonExecutable, operationTimeout: TimeSpan.FromMinutes(90));
+    }
+
+    public async Task RemoveDependencyProfileAsync(string profile, CancellationToken cancellationToken = default)
+    {
+        if (profile is not ("live" or "asr" or "speaker"))
+            throw new ArgumentOutOfRangeException(nameof(profile), "Неизвестный профиль зависимостей.");
+        await InvokeAsync("dependencies.remove", new { profile }, cancellationToken,
+            pythonExecutableOverride: _pythonExecutable);
+    }
+
     public async Task<LocalAudioMlEnvironmentStatus> GetMlEnvironmentStatusAsync(CancellationToken cancellationToken = default)
     {
         var result = await InvokeAsync("environment.status", cancellationToken: cancellationToken,
