@@ -314,8 +314,7 @@
                         BorderThickness="{TemplateBinding BorderThickness}"
                         CornerRadius="7">
                   <Grid>
-                    <!-- The whole field is a hit target. App registers a ComboBox class handler
-                         for PreviewMouseLeftButtonDown, so no small arrow button is required. -->
+                    <!-- The whole field is a hit target; dropdown item clicks are left to ComboBoxItem. -->
                     <ContentPresenter Margin="10,0,10,0"
                                       IsHitTestVisible="False"
                                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"

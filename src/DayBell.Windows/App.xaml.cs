@@ -57,11 +57,26 @@ public partial class App : WpfApplication
         if (sender is not ComboBox comboBox || !comboBox.IsEnabled || e.ChangedButton != MouseButton.Left)
             return;
 
-        // The popup is a separate presentation source, so this handler only runs for
-        // clicks on the ComboBox field itself (selected value, blank space, or edges).
+        // A popup item can still route its preview event through the owning ComboBox.
+        // Never intercept that click: ComboBoxItem must receive it to update selection.
+        if (IsDropDownItemSource(comboBox, e.OriginalSource))
+            return;
+
+        // Only clicks on the closed/open field itself toggle the popup.
         comboBox.Focus();
         comboBox.IsDropDownOpen = !comboBox.IsDropDownOpen;
         e.Handled = true;
+    }
+
+    internal static bool IsDropDownItemSource(ComboBox comboBox, object? originalSource)
+    {
+        if (originalSource is not DependencyObject source)
+            return false;
+
+        // Handles both a direct ComboBoxItem source and a visual element nested
+        // inside its item template (text, border, icon, etc.).
+        return source is ComboBoxItem ||
+               ItemsControl.ContainerFromElement(comboBox, source) is ComboBoxItem;
     }
 
     protected override void OnExit(ExitEventArgs e)
