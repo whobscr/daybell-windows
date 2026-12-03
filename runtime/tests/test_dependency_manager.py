@@ -29,6 +29,20 @@ class DependencyManagerTests(unittest.TestCase):
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["torchcodec-ffmpeg"], "8.1.3")
         self.assertEqual(dependency_manager.ENVIRONMENT_PACKAGES["av"], "16.0.1")
 
+    def test_local_build_suffix_is_accepted_for_plain_release_pin(self):
+        self.assertTrue(dependency_manager._matches_expected_version("0.17.0+cu126", "0.17.0"))
+        self.assertTrue(dependency_manager._matches_expected_version("0.17.0", "0.17.0"))
+        self.assertFalse(dependency_manager._matches_expected_version("0.17.1+cu126", "0.17.0"))
+        self.assertFalse(dependency_manager._matches_expected_version("0.16.0+cu126", "0.17.0"))
+
+    def test_pinned_cuda_build_suffix_must_match_exactly(self):
+        self.assertTrue(dependency_manager._matches_expected_version("2.11.0+cu126", "2.11.0+cu126"))
+        self.assertFalse(dependency_manager._matches_expected_version("2.11.0+cpu", "2.11.0+cu126"))
+        self.assertFalse(dependency_manager._matches_expected_version("2.11.0", "2.11.0+cu126"))
+
+    def test_missing_package_version_is_not_accepted(self):
+        self.assertFalse(dependency_manager._matches_expected_version(None, "0.17.0"))
+
     def test_remove_only_deletes_managed_environment(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
