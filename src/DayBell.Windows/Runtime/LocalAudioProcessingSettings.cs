@@ -280,7 +280,6 @@ public sealed class LocalAudioRuntimeClient
 
     public async Task<JsonElement> TranscribeLocalAsync(
         string sourcePath, string hfToken,
-        IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> profiles,
         string modelId = "small", string language = "ru",
         bool wordTimestamps = true, CancellationToken cancellationToken = default,
         IReadOnlyList<int>? streamIndices = null,
@@ -297,7 +296,7 @@ public sealed class LocalAudioRuntimeClient
         return await InvokeAsync("audio.transcribe",
             new { source_path = sourcePath, model_id = modelId, language,
                   beam_size = 5, word_timestamps = wordTimestamps,
-                  hf_token = hfToken, profiles, stream_indices = streamIndices,
+                  hf_token = hfToken, stream_indices = streamIndices,
                   final_asr_device = finalAsrDevice, diarization_device = diarizationDevice,
                   speaker_embedding_device = speakerEmbeddingDevice, compute_type = computeType,
                   cpu_threads = cpuThreads, allow_cpu_fallback = allowCpuFallback,
