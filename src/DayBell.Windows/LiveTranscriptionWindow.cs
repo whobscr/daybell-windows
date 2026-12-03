@@ -70,8 +70,8 @@ public sealed class LiveTranscriptionWindow : Window
     private Guid? _occurrenceId;
     private readonly PersonalHubCredentialStore _credentialStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "personalhub.credentials"));
     private DateTimeOffset _sessionStartedAt;
-    private bool _closeCleanupRunning;
     private bool _stopping;
+    private Task? _stopSessionTask;
     private bool _useLocalTranscription = true;
     private readonly System.Windows.Threading.DispatcherTimer _audioDeviceRefreshTimer =
         new(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
@@ -478,11 +478,11 @@ public sealed class LiveTranscriptionWindow : Window
 
     private async Task ReconfigureCaptureAsync(string reason)
     {
-        if (_capture is null || _stopping || _closeCleanupRunning) return;
+        if (_capture is null || _stopping) return;
         await _captureReconfigureLock.WaitAsync();
         try
         {
-            if (_capture is null || _stopping || _closeCleanupRunning) return;
+            if (_capture is null || _stopping) return;
             SetStatus($"{reason}. Переподключаем аудиозахват…");
             await StopCaptureAsync();
             if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
@@ -503,6 +503,12 @@ public sealed class LiveTranscriptionWindow : Window
         _start.IsEnabled = false;
         try
         {
+            if (_stopping || _stopSessionTask is { IsCompleted: false } ||
+                _capture is not null || _recorder is not null || _session is not null || _recordingPath is not null)
+            {
+                throw new InvalidOperationException(
+                    "Предыдущая запись ещё завершается или ожидает обработки. Дождитесь её сохранения в очереди, затем начинайте новую.");
+            }
             if (_meetingPicker.SelectedItem is not LiveMeetingOption meeting)
                 throw new InvalidOperationException("Выберите встречу PersonalHub, к которой будет прикреплён транскрипт.");
             _occurrenceId = meeting.Id;
@@ -593,13 +599,14 @@ public sealed class LiveTranscriptionWindow : Window
         });
         await capture.StartAsync();
         var session = _session;
+        var recorder = _recorder ?? throw new InvalidOperationException("WAV-рекордер не создан перед запуском аудиозахвата.");
         var cancellation = _captureCancellation.Token;
         _recordingTask = Task.Run(async () =>
         {
             try
             {
                 await foreach (var frame in capture.RecordingFrames.ReadAllAsync())
-                    _recorder?.Write(frame);
+                    recorder.Write(frame);
             }
             catch (Exception exception)
             {
@@ -768,9 +775,20 @@ public sealed class LiveTranscriptionWindow : Window
             throw new IOException("Не удалось сохранить все аудиокадры в WAV.", recordingFailure);
     }
 
-    private async Task StopSessionAsync()
+    private Task StopSessionAsync()
     {
-        if (_stopping) return;
+        // Multiple stop requests must join the same finalization. Returning early while
+        // another stop is running could let the UI re-enable Start and overwrite session state.
+        if (_stopSessionTask is { IsCompleted: false } running)
+            return running;
+
+        var stopTask = StopSessionCoreAsync();
+        _stopSessionTask = stopTask;
+        return stopTask;
+    }
+
+    private async Task StopSessionCoreAsync()
+    {
         _stopping = true;
         try
         {
@@ -885,7 +903,10 @@ public sealed class LiveTranscriptionWindow : Window
             row.Children.Add(new TextBlock { Text = item.Status, TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 3, 0, 3) });
             if (!string.IsNullOrWhiteSpace(item.Error)) row.Children.Add(new TextBlock { Text = item.Error, TextWrapping = TextWrapping.Wrap, Foreground = WpfBrushes.IndianRed });
             var actions = new StackPanel { Orientation = WpfOrientation.Horizontal };
-            var retry = new WpfButton { Content = "Отправить / повторить", Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44 };
+            var actionLabel = item.Status.StartsWith("Восстановлена после аварийного завершения", StringComparison.OrdinalIgnoreCase)
+                ? "Обработать"
+                : "Отправить / повторить";
+            var retry = new WpfButton { Content = actionLabel, Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44 };
             retry.Click += (_, _) => _recordingQueue.Retry(item);
             actions.Children.Add(retry);
             var remove = new WpfButton { Content = "Удалить локально", Padding = new WpfThickness(8, 4, 8, 4), Margin = new WpfThickness(6, 0, 0, 0), IsEnabled = !item.IsProcessing };
@@ -1339,57 +1360,12 @@ public sealed class LiveTranscriptionWindow : Window
     }
 
     private sealed record LiveMeetingOption(Guid Id, string Display);
-    private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        // The X button closes only this view. Keep the window instance alive and hidden:
-        // closing the last visible window must never be able to terminate the tray process.
+        // Closing this view is presentation-only. Capture, WAV writing, streaming ASR,
+        // and queue processing belong to the still-running tray application and continue.
         e.Cancel = true;
         Hide();
-
-        // Repeated close requests while cleanup is running must not start a second stop.
-        if (_closeCleanupRunning)
-            return;
-
-        _closeCleanupRunning = true;
-        _start.IsEnabled = false;
-        _pause.IsEnabled = false;
-        _stop.IsEnabled = false;
-        try
-        {
-            // Hiding the view must not overwrite a completed recording's server-job status.
-            // Only stop when there is still an active capture/session or a pending WAV to submit.
-            var hasActiveRecording = _capture is not null || _recorder is not null || _session is not null;
-            var hasPendingRecording = _recordingPath is not null && File.Exists(_recordingPath);
-            if (hasActiveRecording || hasPendingRecording)
-            {
-                // Stop/flush asynchronously after the view is hidden; finalization may take minutes.
-                await StopSessionAsync();
-            }
-            else
-            {
-                AppendDiagnostic("INFO", "Окно скрыто. Активной записи нет; фоновое отслеживание PersonalHub продолжается.");
-            }
-        }
-        catch (Exception exception)
-        {
-            _retry.IsEnabled = _recordingPath is not null && File.Exists(_recordingPath);
-            LogException("Не удалось корректно завершить live-запись при закрытии окна.", exception);
-            SetStatus($"Не удалось корректно завершить live-запись: {exception.Message}" +
-                (_recordingPath is not null ? $" Запись сохранена: {_recordingPath}" : string.Empty));
-        }
-        finally
-        {
-            _closeCleanupRunning = false;
-            _start.IsEnabled = true;
-            _pause.IsEnabled = false;
-            _stop.IsEnabled = false;
-            SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
-            SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
-            _microphone.IsEnabled = true;
-            _microphoneDevicePicker.IsEnabled = true;
-            _systemAudio.IsEnabled = true;
-            _systemDevicePicker.IsEnabled = true;
-            _meetingPicker.IsEnabled = true;
-        }
+        AppendDiagnostic("INFO", "Окно скрыто. Запись и фоновая обработка продолжаются без отображения окна.");
     }
 }

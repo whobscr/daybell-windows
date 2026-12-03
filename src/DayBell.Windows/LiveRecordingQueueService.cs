@@ -63,7 +63,7 @@ public sealed class LiveRecordingQueueService
                 var parts = Path.GetFileNameWithoutExtension(path).Split('-');
                 if (parts.Length < 3 || !Guid.TryParse(parts[1], out var occurrenceId)) continue;
                 var item = new LiveRecordingQueueItem(occurrenceId, path, !File.Exists(path + ".server"));
-                item.Status = "Восстановлена после перезапуска — ожидает отправки";
+                item.Status = "Восстановлена после аварийного завершения — ожидает ручного подтверждения";
                 await _dispatcher.InvokeAsync(() => AddItem(item, startProcessing: false));
             }
             catch
