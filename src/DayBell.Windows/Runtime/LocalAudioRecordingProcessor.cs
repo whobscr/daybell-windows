@@ -71,6 +71,12 @@ public sealed class LocalAudioRecordingProcessor
         if (!settings.Enabled && !hasDurableResult)
             throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
 
+        // Reserve capacity before starting a sidecar process so concurrent recordings
+        // cannot load more heavy model stacks than the user configured.
+        using var concurrencyLease = hasDurableResult
+            ? null
+            : await LocalAudioProcessingConcurrencyGate.AcquireAsync(settings.MaxConcurrentModels, cancellationToken);
+
         LocalAudioRuntimeClient? runtime = null;
         if (!hasDurableResult)
         {
@@ -144,7 +150,8 @@ public sealed class LocalAudioRecordingProcessor
                 cancellationToken, streamIndices, settings.FinalAsrDevice, settings.DiarizationDevice,
                 settings.SpeakerEmbeddingDevice, settings.WhisperComputeType, settings.CpuThreads,
                 settings.AllowCpuFallback, settings.GpuMemoryReservePercent, settings.WhisperBatchSize,
-                settings.DiarizationModel, settings.SpeakerEmbeddingModel);
+                settings.DiarizationModel, settings.SpeakerEmbeddingModel,
+                settings.WhisperBeamSize, settings.WhisperWorkers);
             var request = BuildSubmission(result, idempotencyKey, job.Id, settings.FinalAsrModel);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);

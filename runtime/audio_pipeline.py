@@ -421,10 +421,12 @@ def _normalise_speaker_labels(raw_turns: list[dict]) -> tuple[list[dict], dict[s
 def _run_whisper(
     audio_path: Path, model_path: Path, requested_device: str, compute_type: str,
     cpu_threads: int, allow_cpu_fallback: bool, language: str, beam_size: int,
-    word_timestamps: bool, batch_size: int,
+    word_timestamps: bool, batch_size: int, whisper_workers: int,
 ) -> tuple[list[dict], str, str, str]:
     from faster_whisper import WhisperModel
-    batch_size = max(1, min(8, int(batch_size)))
+    batch_size = max(1, int(batch_size))
+    beam_size = max(1, int(beam_size))
+    whisper_workers = max(1, int(whisper_workers))
     try:
         import torch
         cuda_available = bool(torch.cuda.is_available())
@@ -437,7 +439,7 @@ def _run_whisper(
     def run_on(target_device: str, target_compute: str, fallback: bool):
         model = WhisperModel(
             str(model_path), device=target_device, compute_type=target_compute,
-            cpu_threads=max(1, int(cpu_threads)), num_workers=1,
+            cpu_threads=max(1, int(cpu_threads)), num_workers=whisper_workers,
         )
         pipeline = None
         try:
@@ -447,7 +449,7 @@ def _run_whisper(
             transcriber = pipeline or model
             options = {
                 "language": language or None,
-                "beam_size": max(1, min(10, int(beam_size))),
+                "beam_size": beam_size,
                 "word_timestamps": bool(word_timestamps),
                 "without_timestamps": False,
                 "vad_filter": False,
@@ -530,7 +532,7 @@ def transcribe(params: dict[str, Any]) -> dict:
     diarization_device = str(params.get("diarization_device") or "auto").lower()
     embedding_device = str(params.get("speaker_embedding_device") or "cpu").lower()
     allow_cpu_fallback = bool(params.get("allow_cpu_fallback", True))
-    gpu_memory_reserve_percent = max(0, min(50, int(params.get("gpu_memory_reserve_percent", 5))))
+    gpu_memory_reserve_percent = max(0, min(100, int(params.get("gpu_memory_reserve_percent", 5))))
     if final_device == "auto":
         final_device = gpu_plan({
             "model_role": "whisper", "prefer_gpu": True,
@@ -541,13 +543,13 @@ def transcribe(params: dict[str, Any]) -> dict:
         diarization_device = gpu_plan({
             "model_role": "diarization", "prefer_gpu": True,
             "allow_cpu_fallback": allow_cpu_fallback,
-            "gpu_memory_limit_percent": gpu_memory_limit_percent,
+            "gpu_memory_reserve_percent": gpu_memory_reserve_percent,
         })["device"]
     if embedding_device == "auto":
         embedding_device = gpu_plan({
             "model_role": "speaker-embedding", "prefer_gpu": True,
             "allow_cpu_fallback": allow_cpu_fallback,
-            "gpu_memory_limit_percent": gpu_memory_limit_percent,
+            "gpu_memory_reserve_percent": gpu_memory_reserve_percent,
         })["device"]
     compute_type = str(params.get("compute_type") or model_status.get("compute_type") or "int8_float16")
     cpu_threads = int(params.get("cpu_threads") or max(1, (os.cpu_count() or 2) // 2))
@@ -557,17 +559,18 @@ def transcribe(params: dict[str, Any]) -> dict:
     except Exception:
         pass
     language = str(params.get("language") or "ru")
-    beam_size = int(params.get("beam_size") or 5)
+    beam_size = max(1, int(params.get("beam_size") or 5))
+    whisper_workers = max(1, int(params.get("whisper_workers") or 1))
     word_timestamps = bool(params.get("word_timestamps", True))
 
     with tempfile.TemporaryDirectory(prefix="daybell-audio-") as temporary:
         work_dir = Path(temporary)
         prepared_audio, timeline_offset = prepare_audio(str(path), stream_indices, work_dir)
         whisper_path = Path(model_status["path"])
-        batch_size = max(1, min(8, int(params.get("batch_size") or 1)))
+        batch_size = max(1, int(params.get("batch_size") or 1))
         segments, detected_language, whisper_device, full_text = _run_whisper(
             prepared_audio, whisper_path, final_device, compute_type, cpu_threads,
-            allow_cpu_fallback, language, beam_size, word_timestamps, batch_size,
+            allow_cpu_fallback, language, beam_size, word_timestamps, batch_size, whisper_workers,
         )
         if len(segments) > 100_000:
             raise ValueError("Транскрипт содержит больше 100 000 сегментов — лимит PersonalHub.")
@@ -695,7 +698,7 @@ def gpu_plan(params: dict[str, Any]) -> dict:
     # New setting is a reserve, not a minimum-free-memory percentage. Keep a
     # compatibility path for older clients that still send the former limit.
     if "gpu_memory_reserve_percent" in params:
-        reserve_percent = max(0, min(50, int(params["gpu_memory_reserve_percent"])))
+        reserve_percent = max(0, min(100, int(params["gpu_memory_reserve_percent"])))
     elif "gpu_memory_limit_percent" in params:
         legacy_limit = max(10, min(95, int(params["gpu_memory_limit_percent"])))
         reserve_percent = 100 - legacy_limit
@@ -712,8 +715,8 @@ def gpu_plan(params: dict[str, Any]) -> dict:
     # If the driver does not report memory (common with Windows WDDM), do not
     # force CPU solely because telemetry is unavailable. Try CUDA and let the
     # model loader handle real allocation failures.
-    enough = status["available"] and (
-        free is None or free - reserve_mb >= required_mb
+    enough = status["available"] and reserve_percent < 100 and (
+        free is None or available_budget > 0 and available_budget >= required_mb
     )
     prefer_gpu = bool(params.get("prefer_gpu", True))
     if enough and prefer_gpu:

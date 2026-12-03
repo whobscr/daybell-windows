@@ -138,6 +138,18 @@ class AudioPipelineTests(unittest.TestCase):
         self.assertEqual(plan["device"], "cpu")
         self.assertIn("резерва 5%", plan["reason"])
 
+    def test_gpu_plan_accepts_zero_and_full_vram_reserve(self):
+        status = {
+            "available": True, "name": "GPU", "total_vram_mb": 8192,
+            "free_vram_mb": 8192, "used_vram_mb": 0, "cuda_version": "12.6", "error": None,
+        }
+        with patch.object(audio_pipeline, "gpu_status", return_value=status):
+            no_reserve = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 0})
+            full_reserve = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 100, "required_vram_mb": 1})
+        self.assertEqual(no_reserve["available_budget_mb"], 8192)
+        self.assertEqual(full_reserve["available_budget_mb"], 0)
+        self.assertEqual(full_reserve["device"], "cpu")
+
     def test_gpu_plan_does_not_reject_cuda_when_wddm_hides_free_memory(self):
         status = {
             "available": True, "name": "GTX 1650", "total_vram_mb": None,

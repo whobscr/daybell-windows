@@ -23,6 +23,8 @@ public sealed record LocalAudioProcessingSettings(
     public int GpuMemoryReservePercent { get; init; } = 5;
     public int WhisperBatchSize { get; init; } = 1;
     public int MaxConcurrentModels { get; init; } = 1;
+    public int WhisperBeamSize { get; init; } = 5;
+    public int WhisperWorkers { get; init; } = 1;
     public string WhisperComputeType { get; init; } = "int8_float16";
     public bool AllowCpuFallback { get; init; } = true;
 
@@ -288,13 +290,14 @@ public sealed class LocalAudioRuntimeClient
         string speakerEmbeddingDevice = "cpu", string computeType = "int8_float16",
         int cpuThreads = 0, bool allowCpuFallback = true, int gpuMemoryReservePercent = 5,
         int whisperBatchSize = 1, string diarizationModelId = "pyannote-speaker-diarization-community-1",
-        string speakerEmbeddingModelId = "speechbrain-spkrec-ecapa-voxceleb")
+        string speakerEmbeddingModelId = "speechbrain-spkrec-ecapa-voxceleb",
+        int whisperBeamSize = 5, int whisperWorkers = 1)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
         return await InvokeAsync("audio.transcribe",
             new { source_path = sourcePath, model_id = modelId, language,
-                  beam_size = 5, word_timestamps = wordTimestamps,
+                  beam_size = whisperBeamSize, whisper_workers = whisperWorkers, word_timestamps = wordTimestamps,
                   stream_indices = streamIndices,
                   final_asr_device = finalAsrDevice, diarization_device = diarizationDevice,
                   speaker_embedding_device = speakerEmbeddingDevice, compute_type = computeType,
