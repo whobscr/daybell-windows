@@ -781,22 +781,15 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
                 }
                 catch (LocalAudioFallbackAllowedException exception)
                 {
-                    var answer = System.Windows.MessageBox.Show(
-                        Window.GetWindow(this),
-                        $"{exception.Message}\n\nОтправить оригинальную запись в PersonalHub для серверной обработки?",
-                        "Локальная обработка недоступна",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning);
-                    if (answer != MessageBoxResult.Yes)
-                    {
-                        MediaStatusText.Text = "Локальная обработка не выполнена. Запись не отправлена на сервер.";
-                        return;
-                    }
+                    // Local processing failed before a durable result was committed.
+                    // Automatically continue through the server pipeline; no user
+                    // confirmation is needed for this fallback.
+                    MediaStatusText.Text = $"Локальная обработка не удалась ({exception.Message}). Переключаемся на сервер…";
                 }
             }
 
-            // Server route (local mode disabled or the user explicitly accepted
-            // fallback). For video, keep the existing FFmpeg track-mix upload path.
+            // Server route (local mode disabled or automatic fallback after local failure).
+            // For video, keep the existing FFmpeg track-mix upload path.
             var uploadPath = dialog.FileName;
             if (selectedVideoTracks is not null)
             {
