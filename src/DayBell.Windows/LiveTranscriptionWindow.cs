@@ -60,6 +60,7 @@ public sealed class LiveTranscriptionWindow : Window
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
     private Task? _captureTask;
+    private Task? _recordingTask;
     private CancellationTokenSource? _captureCancellation;
     private string _partial = "";
     private LiveAudioWavRecorder? _recorder;
@@ -539,13 +540,16 @@ public sealed class LiveTranscriptionWindow : Window
         await capture.StartAsync();
         var session = _session;
         var cancellation = _captureCancellation.Token;
+        _recordingTask = Task.Run(async () =>
+        {
+            await foreach (var frame in capture.RecordingFrames.ReadAllAsync())
+                _recorder?.Write(frame);
+        });
         _captureTask = Task.Run(async () =>
         {
             var liveSession = session;
             await foreach (var frame in capture.Frames.ReadAllAsync(cancellation))
             {
-                // Persist audio before inference so a sidecar failure cannot discard the recording.
-                _recorder?.Write(frame);
                 if (liveSession is null) continue;
                 try
                 {
@@ -560,7 +564,7 @@ public sealed class LiveTranscriptionWindow : Window
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (ReferenceEquals(_session, failedSession)) _session = null;
-                        _pause.IsEnabled = false;
+                        _pause.IsEnabled = _recorder is not null;
                         LogException("Потоковое распознавание остановилось; запись аудио продолжается.", exception);
                         SetStatus($"Потоковое распознавание остановилось: {exception.Message}. Запись аудио продолжается и будет сохранена для финальной обработки после завершения.");
                     });
@@ -687,7 +691,7 @@ public sealed class LiveTranscriptionWindow : Window
             LogException("Не удалось изменить состояние аудиозахвата (пауза/продолжение).", exception);
             SetStatus($"Не удалось изменить состояние захвата: {exception.Message}");
         }
-        finally { _pause.IsEnabled = _session is not null; }
+        finally { _pause.IsEnabled = _recorder is not null; }
     }
 
     private async void Stop_Click(object sender, RoutedEventArgs e)
@@ -736,6 +740,16 @@ public sealed class LiveTranscriptionWindow : Window
                 throw;
             }
         }
+        if (_recordingTask is not null)
+        {
+            try { await _recordingTask; }
+            catch (Exception exception)
+            {
+                LogException("Ошибка записи аудиокадров в WAV.", exception);
+                throw;
+            }
+        }
+        _recordingTask = null;
         if (_captureTask is not null)
         {
             try { await _captureTask; }
