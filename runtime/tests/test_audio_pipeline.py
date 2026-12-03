@@ -1,0 +1,123 @@
+import array
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+from unittest.mock import patch
+
+from runtime import audio_pipeline
+
+
+class AudioPipelineTests(unittest.TestCase):
+    def _write_wav(self, path: Path, samples: list[int]) -> None:
+        with wave.open(str(path), "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(audio_pipeline.SAMPLE_RATE)
+            values = array.array("h", samples)
+            output.writeframes(values.tobytes())
+
+    def _read_wav(self, path: Path) -> list[int]:
+        with wave.open(str(path), "rb") as source:
+            return list(array.array("h", source.readframes(source.getnframes())))
+
+    def test_mix_tracks_aligns_and_combines_overlapping_audio(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first.wav"
+            second = root / "second.wav"
+            mixed = root / "mixed.wav"
+            self._write_wav(first, [1000, 1000, 1000])
+            self._write_wav(second, [3000, 3000])
+            origin = audio_pipeline._mix_wav_tracks(
+                [first, second], [0.0, 2 / audio_pipeline.SAMPLE_RATE], mixed
+            )
+            self.assertEqual(origin, 0.0)
+            self.assertEqual(self._read_wav(mixed), [1000, 1000, 4000, 3000])
+
+    def test_mix_does_not_attenuate_one_track_when_another_is_silent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first.wav"
+            second = root / "second.wav"
+            mixed = root / "mixed.wav"
+            self._write_wav(first, [1000, 1000])
+            self._write_wav(second, [0, 0])
+            audio_pipeline._mix_wav_tracks([first, second], [0.0, 0.0], mixed)
+            self.assertEqual(self._read_wav(mixed), [1000, 1000])
+
+    def test_mix_uses_one_peak_gain_to_prevent_clipping(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first.wav"
+            second = root / "second.wav"
+            mixed = root / "mixed.wav"
+            self._write_wav(first, [30000, 30000])
+            self._write_wav(second, [30000, 30000])
+            audio_pipeline._mix_wav_tracks([first, second], [0.0, 0.0], mixed)
+            samples = self._read_wav(mixed)
+            self.assertEqual(samples[0], samples[1])
+            self.assertLessEqual(max(abs(sample) for sample in samples), 31000)
+
+    def test_mix_tracks_preserves_delayed_track_start(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first.wav"
+            second = root / "second.wav"
+            mixed = root / "mixed.wav"
+            self._write_wav(first, [100, 100])
+            self._write_wav(second, [500])
+            origin = audio_pipeline._mix_wav_tracks([first, second], [0.0, 2 / 16000], mixed)
+            self.assertEqual(origin, 0.0)
+            self.assertEqual(self._read_wav(mixed), [100, 100, 500])
+
+    def test_diarization_prefers_exclusive_annotation_for_transcript_alignment(self):
+        class Annotation:
+            def __init__(self, label):
+                self.label = label
+
+            def itertracks(self, yield_label=False):
+                return iter(())
+
+        exclusive = Annotation("exclusive")
+        regular = Annotation("regular")
+
+        class Output:
+            speaker_diarization = regular
+            exclusive_speaker_diarization = exclusive
+
+        self.assertIs(audio_pipeline._diarization_annotation(Output()), exclusive)
+        self.assertIs(
+            audio_pipeline._diarization_annotation({"speaker_diarization": regular}),
+            regular,
+        )
+
+    def test_speaker_turns_are_normalized_by_first_occurrence(self):
+        turns, mapping = audio_pipeline._normalise_speaker_labels([
+            {"speaker": "B", "start": 4.0, "end": 5.0},
+            {"speaker": "A", "start": 1.0, "end": 2.0},
+            {"speaker": "B", "start": 2.5, "end": 3.0},
+        ])
+        self.assertEqual(mapping, {"A": "SPEAKER_00", "B": "SPEAKER_01"})
+        self.assertEqual(turns[0]["speaker"], "SPEAKER_00")
+
+    def test_segment_assignment_uses_largest_temporal_overlap(self):
+        segments = [{"start": 1.0, "end": 2.0, "text": "hello"}]
+        turns = [
+            {"speaker": "SPEAKER_00", "start": 1.0, "end": 1.4},
+            {"speaker": "SPEAKER_01", "start": 1.3, "end": 2.0},
+        ]
+        audio_pipeline._assign_speakers(segments, turns)
+        self.assertEqual(segments[0]["speaker_key"], "SPEAKER_01")
+        self.assertAlmostEqual(segments[0]["speaker_overlap_ratio"], 0.7)
+
+    def test_segment_without_speaker_turn_remains_unassigned(self):
+        segments = [{"start": 10.0, "end": 11.0, "text": "hello"}]
+        audio_pipeline._assign_speakers(segments, [])
+        self.assertIsNone(segments[0]["speaker_key"])
+        self.assertIsNone(segments[0]["speaker_overlap_ratio"])
+
+
+
+if __name__ == "__main__":
+    unittest.main()

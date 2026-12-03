@@ -18,10 +18,10 @@ public sealed record LocalAudioProcessingSettings(
     public string DiarizationModel { get; init; } = "pyannote-speaker-diarization-community-1";
     public string DiarizationDevice { get; init; } = "auto";
     public string SpeakerEmbeddingModel { get; init; } = "speechbrain-spkrec-ecapa-voxceleb";
-    public string SpeakerEmbeddingDevice { get; init; } = "auto";
+    public string SpeakerEmbeddingDevice { get; init; } = "cpu";
     public int CpuThreads { get; init; } = Math.Max(1, Environment.ProcessorCount / 2);
     public int GpuMemoryLimitPercent { get; init; } = 75;
-    public int WhisperBatchSize { get; init; } = 4;
+    public int WhisperBatchSize { get; init; } = 1;
     public int MaxConcurrentModels { get; init; } = 1;
     public string WhisperComputeType { get; init; } = "int8_float16";
     public bool AllowCpuFallback { get; init; } = true;
@@ -279,20 +279,28 @@ public sealed class LocalAudioRuntimeClient
     }
 
     public async Task<JsonElement> TranscribeLocalAsync(
-        string sourcePath, string hfToken,
-        IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> profiles,
+        string sourcePath,
         string modelId = "small", string language = "ru",
         bool wordTimestamps = true, CancellationToken cancellationToken = default,
-        IReadOnlyList<int>? streamIndices = null)
+        IReadOnlyList<int>? streamIndices = null,
+        string finalAsrDevice = "auto", string diarizationDevice = "auto",
+        string speakerEmbeddingDevice = "cpu", string computeType = "int8_float16",
+        int cpuThreads = 0, bool allowCpuFallback = true, int gpuMemoryLimitPercent = 75,
+        int whisperBatchSize = 1, string diarizationModelId = "pyannote-speaker-diarization-community-1",
+        string speakerEmbeddingModelId = "speechbrain-spkrec-ecapa-voxceleb")
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
-        if (string.IsNullOrWhiteSpace(hfToken))
-            throw new ArgumentException("Для локальной диаризации требуется Hugging Face token.", nameof(hfToken));
         return await InvokeAsync("audio.transcribe",
             new { source_path = sourcePath, model_id = modelId, language,
                   beam_size = 5, word_timestamps = wordTimestamps,
-                  hf_token = hfToken, profiles, stream_indices = streamIndices },
+                  stream_indices = streamIndices,
+                  final_asr_device = finalAsrDevice, diarization_device = diarizationDevice,
+                  speaker_embedding_device = speakerEmbeddingDevice, compute_type = computeType,
+                  cpu_threads = cpuThreads, allow_cpu_fallback = allowCpuFallback,
+                  gpu_memory_limit_percent = gpuMemoryLimitPercent, batch_size = whisperBatchSize,
+                  diarization_model_id = diarizationModelId,
+                  speaker_embedding_model_id = speakerEmbeddingModelId },
             cancellationToken, operationTimeout: TimeSpan.FromHours(6));
     }
 
@@ -320,7 +328,8 @@ public sealed class LocalAudioRuntimeClient
     public async Task<LocalAudioMlEnvironmentStatus> GetMlEnvironmentStatusAsync(CancellationToken cancellationToken = default)
     {
         var result = await InvokeAsync("environment.status", cancellationToken: cancellationToken,
-            pythonExecutableOverride: GetPreferredPythonExecutable());
+            pythonExecutableOverride: GetPreferredPythonExecutable(),
+            operationTimeout: TimeSpan.FromMinutes(3));
         return JsonSerializer.Deserialize<LocalAudioMlEnvironmentStatus>(result.GetRawText(),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Runtime вернул пустой статус ML-окружения.");
@@ -341,13 +350,7 @@ public sealed class LocalAudioRuntimeClient
             pythonExecutableOverride: _pythonExecutable);
     }
 
-    private string GetPreferredPythonExecutable()
-    {
-        var dataRoot = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
-        var environmentPython = Path.Combine(dataRoot, "runtime", "ml-env", "Scripts", "python.exe");
-        return File.Exists(environmentPython) ? environmentPython : _pythonExecutable;
-    }
+    private string GetPreferredPythonExecutable() => _pythonExecutable;
 
     private async Task<JsonElement> InvokeAsync(
         string method, object? parameters = null, CancellationToken cancellationToken = default,

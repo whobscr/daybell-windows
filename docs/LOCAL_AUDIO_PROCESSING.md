@@ -1,6 +1,6 @@
 # Optional local GPU audio processing and live transcription
 
-**Status:** architecture and implementation contract. The Windows client now has an opt-in preference, a versioned out-of-process Python sidecar health protocol, and a dedicated DayBell model-directory contract. Actual model execution, GPU detection, recording routing, and live capture are not implemented yet.
+**Status:** the Windows sidecar now has local media inspection/preparation, final faster-whisper transcription, pyannote diarization, SpeechBrain ECAPA embeddings, and GPU status/planning handlers. The client protects and submits structured local results. Packaging is covered by CI; real-device quality, CUDA compatibility, memory and latency validation remain pending.
 **Scope:** optional DayBell Windows capability. PersonalHub's existing server-side recording pipeline remains the default and authoritative processing path.
 **Related:** [Windows architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [PersonalHub audio/client contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md).
 
@@ -161,15 +161,15 @@ Live diarization may lag behind live ASR. Speaker labels are provisional until r
 
 ## 11. Implementation status
 
-Implemented in the Windows client: persisted opt-in preference (disabled by default), isolated sidecar process boundary, JSON-lines protocol v1 health handshake, worker packaging into app output, and a settings health-check surface. The worker currently uses only the Python standard library and does not probe CUDA yet; it does not load models or process audio. Windows also has a SQLite job index with idempotent enqueue and startup recovery of interrupted jobs. Pipeline stage execution and artifact checkpoints are not yet connected. The private Python interpreter bootstrap and ML inference packages remain pending. The current model manager supports only the allowlisted T-one Russian streaming package; it uses the CPU provider. NVIDIA driver discovery and optional PyTorch CUDA diagnostics are informational and do not imply that this streaming model runs on the GPU.
+Implemented in code: persisted opt-in preference (disabled by default), isolated Python sidecar, JSON-lines protocol v1, private Python bootstrap, allowlisted model downloader, isolated pinned ML dependency manager, local media inspection and synchronized multi-track mixing, final faster-whisper ASR, pyannote Community-1 diarization, SpeechBrain ECAPA embeddings, conservative local profile matching, GPU diagnostics/planning, and protected/idempotent PersonalHub result submission. The worker processes Whisper, diarization and ECAPA sequentially rather than keeping all heavy models resident. The result is protected with DPAPI before network submission; a failed submission retries the same structured result and does not upload the original audio. SQLite job recovery and the existing server-route fallback remain in place. Python tests and Windows CI cover the protocol, media mixing, timestamp/speaker assignment and packaging. Physical Windows validation is still required for actual PyAV/FFmpeg decoding, CTranslate2 CUDA DLL compatibility, pyannote/SpeechBrain imports and execution, GTX 1650 4 GB memory pressure, long recordings, Russian word error rate and diarization quality. Live WASAPI capture/streaming, richer checkpointing and production-grade GPU resource budgeting remain separate work.
 
 ## 12. Suggested implementation order
 
 1. Define the local processing service boundary, local SQLite job model, and model manager.
 2. Benchmark Russian streaming ASR candidates (starting with sherpa-onnx/T-one) on real meeting audio.
-3. Add final faster-whisper processing and OBS/FFmpeg preparation.
-4. Integrate pyannote diarization and SpeechBrain ECAPA with the same model/preprocessing contract as PersonalHub.
-5. Define and implement secure profile-cache synchronization and atomic transcript + new-profile result submission with PersonalHub.
+3. [ ] Add final faster-whisper processing and OBS/PyAV (FFmpeg-backed) stream preparation/mixing. Code and CI tests are present; Windows hardware validation is pending.
+4. [ ] Integrate pyannote diarization and SpeechBrain ECAPA with PersonalHub-compatible preprocessing; PersonalHub performs authoritative profile matching. Code and CI tests are present; Windows hardware validation is pending.
+5. [ ] Connect protected, idempotent local transcript/result submission to PersonalHub. Client integration is present; end-to-end acceptance is pending.
 6. Add the separate tray-launched transcription window and WASAPI live capture.
 7. Add fallback, recovery, resource arbitration, packaging, diagnostics and end-to-end acceptance tests.
 

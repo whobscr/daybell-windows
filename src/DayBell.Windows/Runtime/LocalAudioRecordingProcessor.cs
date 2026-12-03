@@ -72,33 +72,29 @@ public sealed class LocalAudioRecordingProcessor
             throw new LocalAudioFallbackAllowedException("Локальная обработка выключена.");
 
         LocalAudioRuntimeClient? runtime = null;
-        string? hfToken = null;
-        IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> speakerProfiles = [];
         if (!hasDurableResult)
         {
             runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
             try
             {
                 await runtime.GetHealthAsync(cancellationToken);
+                var environment = await runtime.GetMlEnvironmentStatusAsync(cancellationToken);
+                if (!environment.Installed)
+                    throw new InvalidOperationException("Сначала установите ML-зависимости в настройках локального аудио.");
+
                 var model = await runtime.GetWhisperModelStatusAsync(settings.FinalAsrModel, cancellationToken);
                 if (!model.Installed)
                     throw new FileNotFoundException($"Выбранная модель Whisper '{settings.FinalAsrModel}' не установлена.");
 
-                hfToken = await new LocalAudioHuggingFaceTokenStore().LoadAsync(cancellationToken);
-                if (string.IsNullOrWhiteSpace(hfToken))
-                    throw new InvalidOperationException("Сначала сохраните Hugging Face token в настройках локального аудио.");
-                var cache = await client.GetSpeakerProfileCacheAsync(cancellationToken);
-                var contract = cache.EmbeddingContract;
-                if (cache.SchemaVersion != 1 ||
-                    contract.Model != "speechbrain/spkrec-ecapa-voxceleb" ||
-                    contract.ModelVersion != "speechbrain/spkrec-ecapa-voxceleb" ||
-                    contract.Preprocessing != "personalhub-ecapa-v1" ||
-                    contract.SampleRate != 16000 || contract.Channels != 1 ||
-                    contract.Dimension != 192 || contract.Normalization != "l2")
-                    throw new InvalidOperationException("PersonalHub вернул несовместимый контракт голосовых профилей.");
-                speakerProfiles = cache.Profiles ?? [];
-                if (speakerProfiles.Count > 1000)
-                    throw new InvalidOperationException("В кеше PersonalHub слишком много голосовых профилей.");
+                var managedModels = await runtime.ListManagedModelsAsync(cancellationToken);
+                foreach (var requiredModelId in new[] { settings.DiarizationModel, settings.SpeakerEmbeddingModel })
+                {
+                    var requiredModel = managedModels.FirstOrDefault(item =>
+                        string.Equals(item.Id, requiredModelId, StringComparison.Ordinal));
+                    if (requiredModel is null || !requiredModel.Installed)
+                        throw new FileNotFoundException($"Модель '{requiredModelId}' не установлена.");
+                }
+
             }
             catch (Exception exception)
             {
@@ -139,7 +135,12 @@ public sealed class LocalAudioRecordingProcessor
         {
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
                 modelFingerprint: $"{settings.FinalAsrModel}@managed", cancellationToken: cancellationToken);
-            var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, settings.FinalAsrModel, "ru", true, cancellationToken, streamIndices);
+            var result = await runtime!.TranscribeLocalAsync(
+                source, settings.FinalAsrModel, "ru", true,
+                cancellationToken, streamIndices, settings.FinalAsrDevice, settings.DiarizationDevice,
+                settings.SpeakerEmbeddingDevice, settings.WhisperComputeType, settings.CpuThreads,
+                settings.AllowCpuFallback, settings.GpuMemoryLimitPercent, settings.WhisperBatchSize,
+                settings.DiarizationModel, settings.SpeakerEmbeddingModel);
             var request = BuildSubmission(result, idempotencyKey, job.Id, settings.FinalAsrModel);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);

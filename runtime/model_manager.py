@@ -15,7 +15,7 @@ CATALOG = {
         "repository": "Systran/faster-whisper-small",
         "estimated_size_gb": 0.5,
         "requires_token": False,
-        "required_files": ("model.bin", "config.json"),
+        "required_files": ("model.bin", "config.json", "tokenizer.json"),
         "language": "multilingual",
         "provider": "CTranslate2",
         "compute_type": "int8_float16",
@@ -43,9 +43,12 @@ CATALOG = {
     "pyannote-speaker-diarization-community-1": {
         "name": "pyannote Community-1",
         "repository": "pyannote/speaker-diarization-community-1",
-        "estimated_size_gb": 0.8,
+        "estimated_size_gb": 0.04,
         "requires_token": True,
-        "required_files": ("config.yaml",),
+        "required_files": (
+            "config.yaml", "segmentation/pytorch_model.bin",
+            "embedding/pytorch_model.bin", "plda/plda.npz", "plda/xvec_transform.npz",
+        ),
         "language": "multilingual",
         "provider": "pyannote.audio",
         "compute_type": "auto",
@@ -53,9 +56,12 @@ CATALOG = {
     "speechbrain-spkrec-ecapa-voxceleb": {
         "name": "SpeechBrain ECAPA-TDNN",
         "repository": "speechbrain/spkrec-ecapa-voxceleb",
-        "estimated_size_gb": 0.5,
+        "estimated_size_gb": 0.09,
         "requires_token": False,
-        "required_files": ("hyperparams.yaml", "embedding_model.ckpt"),
+        "required_files": (
+            "hyperparams.yaml", "embedding_model.ckpt", "mean_var_norm_emb.ckpt",
+            "classifier.ckpt", "label_encoder.txt",
+        ),
         "language": "speaker embeddings",
         "provider": "SpeechBrain",
         "compute_type": "auto",

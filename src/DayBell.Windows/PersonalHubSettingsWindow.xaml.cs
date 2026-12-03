@@ -81,6 +81,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             await LoadGoogleCalendarSettingsAsync();
             await LoadLocalAudioSettingsAsync();
             await LoadHuggingFaceTokenAsync();
+            await RefreshMlEnvironmentStatusAsync();
             await RefreshManagedModelStatusesAsync();
         };
     }
@@ -133,7 +134,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         LocalAudioCpuThreadsBox.Text = settings.CpuThreads.ToString();
         LocalAudioGpuMemoryLimitBox.Text = settings.GpuMemoryLimitPercent.ToString();
         LocalAudioWhisperBatchSizeBox.Text = settings.WhisperBatchSize.ToString();
-        SelectComboValue(LocalAudioMaxConcurrentModelsBox, settings.MaxConcurrentModels.ToString());
+        SelectComboValue(LocalAudioMaxConcurrentModelsBox, "1");
         SelectComboValue(LocalAudioWhisperComputeTypeBox, settings.WhisperComputeType);
         LocalAudioCpuFallbackCheckBox.IsChecked = settings.AllowCpuFallback;
     }
@@ -153,10 +154,9 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 throw new InvalidOperationException($"Число потоков CPU должно быть от 1 до {Math.Max(1, Environment.ProcessorCount)}.");
             if (!int.TryParse(LocalAudioGpuMemoryLimitBox.Text, out var gpuLimit) || gpuLimit is < 10 or > 95)
                 throw new InvalidOperationException("Лимит VRAM должен быть от 10 до 95 процентов.");
-            if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 32)
-                throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 32.");
-            if (!int.TryParse(LocalAudioMaxConcurrentModelsBox.SelectedValue?.ToString(), out var maxConcurrentModels) || maxConcurrentModels is < 1 or > 2)
-                throw new InvalidOperationException("Выберите допустимое число одновременно загруженных моделей.");
+            if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 8)
+                throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 8.");
+            const int maxConcurrentModels = 1;
 
             var current = await _localAudioSettingsStore.LoadAsync();
             var updated = current with
@@ -331,6 +331,97 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             HuggingFaceTokenStatusText.Text = $"Не удалось сохранить token: {exception.Message}";
         }
+    }
+
+    private async void InstallMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        InstallMlEnvironmentButton.IsEnabled = false;
+        CheckMlEnvironmentButton.IsEnabled = false;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            if (string.IsNullOrWhiteSpace(settings.PythonExecutable) ||
+                !File.Exists(settings.PythonExecutable))
+                throw new InvalidOperationException("Сначала установите Python Runtime во вкладке «Локальное аудио».");
+
+            MlEnvironmentStatusText.Text =
+                "Создаём отдельное ML-окружение и устанавливаем PyTorch CUDA 12.6, faster-whisper, pyannote и SpeechBrain. Это может занять продолжительное время…";
+            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).InstallMlEnvironmentAsync();
+            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+            await RefreshManagedModelStatusesAsync();
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось установить ML-зависимости: {exception.Message}";
+        }
+        finally
+        {
+            InstallMlEnvironmentButton.IsEnabled = true;
+            CheckMlEnvironmentButton.IsEnabled = true;
+        }
+    }
+
+    private async void CheckMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        CheckMlEnvironmentButton.IsEnabled = false;
+        try
+        {
+            await RefreshMlEnvironmentStatusAsync();
+        }
+        finally
+        {
+            CheckMlEnvironmentButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshMlEnvironmentStatusAsync()
+    {
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetMlEnvironmentStatusAsync();
+            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось проверить ML-зависимости: {exception.Message}";
+        }
+    }
+
+    private async void RemoveMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Удалить только библиотеки локальной обработки DayBell? Веса моделей, Python Runtime, токен Hugging Face и пользовательские данные останутся.",
+            "Удаление ML-зависимостей", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveMlEnvironmentAsync();
+            MlEnvironmentStatusText.Text = "ML-зависимости удалены. Веса моделей и Python Runtime сохранены.";
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось удалить ML-зависимости: {exception.Message}";
+        }
+    }
+
+    private static string FormatMlEnvironmentStatus(LocalAudioMlEnvironmentStatus status)
+    {
+        var versions = status.Versions is { Count: > 0 }
+            ? string.Join(", ", status.Versions.OrderBy(item => item.Key)
+                .Select(item => $"{item.Key} {item.Value}"))
+            : "версии пакетов не определены";
+        var cuda = status.CudaAvailable switch
+        {
+            true => "CUDA доступна",
+            false => "CUDA не обнаружена — доступен CPU fallback",
+            _ => "CUDA пока не проверена"
+        };
+        return $"{(status.Installed ? "ML-окружение готово" : "ML-окружение не готово")}. " +
+               $"{cuda}. PyTorch: {status.TorchVersion ?? "не установлен"}. " +
+               $"{versions}. Путь: {status.PythonExecutable}";
     }
 
     private async void RefreshManagedModels_Click(object sender, RoutedEventArgs e)
