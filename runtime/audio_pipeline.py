@@ -426,7 +426,7 @@ def _run_whisper(
     word_timestamps: bool, batch_size: int,
 ) -> tuple[list[dict], str, str, str]:
     from faster_whisper import WhisperModel
-    batch_size = max(1, min(16, int(batch_size)))
+    batch_size = max(1, min(8, int(batch_size)))
     try:
         import torch
         cuda_available = bool(torch.cuda.is_available())
@@ -567,7 +567,7 @@ def transcribe(params: dict[str, Any]) -> dict:
         work_dir = Path(temporary)
         prepared_audio, timeline_offset = prepare_audio(str(path), stream_indices, work_dir)
         whisper_path = Path(model_status["path"])
-        batch_size = max(1, min(16, int(params.get("batch_size") or 1)))
+        batch_size = max(1, min(8, int(params.get("batch_size") or 1)))
         segments, detected_language, whisper_device, full_text = _run_whisper(
             prepared_audio, whisper_path, final_device, compute_type, cpu_threads,
             allow_cpu_fallback, language, beam_size, word_timestamps, batch_size,
