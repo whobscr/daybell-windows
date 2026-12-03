@@ -33,6 +33,12 @@ class LiveTranscriber:
         )
         self._closed = False
 
+    @staticmethod
+    def _extract_text(result) -> str:
+        """Support sherpa-onnx versions returning either str or a result object."""
+        value = result if isinstance(result, str) else getattr(result, "text", "")
+        return (value or "").strip()
+
     def accept_base64(self, samples_base64: str, sample_rate_hz: int) -> dict:
         if self._closed:
             raise RuntimeError("Live transcription session is closed")
@@ -56,7 +62,7 @@ class LiveTranscriber:
         while self._recognizer.is_ready(self._stream):
             self._recognizer.decode_stream(self._stream)
         result = self._recognizer.get_result(self._stream)
-        text = (result.text or "").strip()
+        text = self._extract_text(result)
         endpoint = bool(self._recognizer.is_endpoint(self._stream))
         final_text = text if endpoint else ""
         if endpoint:
@@ -76,4 +82,4 @@ class LiveTranscriber:
         while self._recognizer.is_ready(self._stream):
             self._recognizer.decode_stream(self._stream)
         result = self._recognizer.get_result(self._stream)
-        return {"final_text": (result.text or "").strip()}
+        return {"final_text": self._extract_text(result)}
