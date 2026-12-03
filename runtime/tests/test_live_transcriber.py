@@ -120,6 +120,19 @@ class LiveTranscriberTests(unittest.TestCase):
         self.assertTrue(result["endpoint"])
         self.assertFalse(self.recognizer.endpoint)
 
+    def test_accepts_string_result_from_sherpa(self):
+        self.recognizer.get_result = lambda stream: "распознанная строка"
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        result = self.transcriber.accept_base64(
+            base64.b64encode(samples.tobytes()).decode("ascii"), 16000
+        )
+        self.assertEqual(result["partial_text"], "распознанная строка")
+
+    def test_finish_accepts_string_result_from_sherpa(self):
+        self.recognizer.get_result = lambda stream: "финальный текст"
+        result = self.transcriber.finish()
+        self.assertEqual(result["final_text"], "финальный текст")
+
     def test_rejects_non_finite_samples(self):
         samples = FakeNumpy.array([float("nan")], dtype=FakeNumpy.float32)
         with self.assertRaises(ValueError):
