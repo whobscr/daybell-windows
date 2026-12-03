@@ -98,7 +98,7 @@ class AudioPipelineTests(unittest.TestCase):
 
     def test_stream_selection_uses_default_and_rejects_duplicates(self):
         inspection = {
-            "streams": [{"stream_index": 1}, {"stream_index": 4}],
+            "streams": [{"stream_index": 1, "duration_seconds": None}, {"stream_index": 4, "duration_seconds": None}],
             "default_stream_index": 4,
         }
         with patch.object(audio_pipeline, "inspect_audio", return_value=inspection):
