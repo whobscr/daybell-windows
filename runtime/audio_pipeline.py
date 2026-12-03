@@ -63,7 +63,7 @@ def inspect_audio(source_path: str) -> dict:
             # PyAV disposition flags must be compared with the matching enum member,
             # not an integer literal (the enum implementation is version-dependent).
             disposition = getattr(stream, "disposition", None)
-            default_flag = av.stream.Disposition.DEFAULT
+            default_flag = av.stream.Disposition.default
             is_default = bool(disposition & default_flag) if disposition is not None else False
             streams.append({
                 "stream_index": int(stream.index),
