@@ -4,6 +4,9 @@ import unittest
 import wave
 from pathlib import Path
 from unittest.mock import patch
+from fractions import Fraction
+from types import SimpleNamespace
+import sys
 
 from runtime import audio_pipeline
 
