@@ -705,7 +705,6 @@ public sealed class LiveTranscriptionWindow : Window
                 }
                 catch (Exception exception)
                 {
-                    LogException("Ошибка завершения live-сессии.", exception);
                     LogException("Не удалось выполнить live.stop.", exception);
                     SetStatus($"Не удалось завершить live-сессию: {exception.Message}");
                 }
@@ -812,7 +811,6 @@ public sealed class LiveTranscriptionWindow : Window
         catch (Exception exception)
         {
             _retry.IsEnabled = true;
-            LogException($"Не удалось отправить WAV на сервер. Файл сохранён: {audioPath}", exception);
             LogException($"Серверная отправка не завершилась. WAV сохранён: {audioPath}", exception);
             SetStatus($"Ошибка отправки в PersonalHub: {exception.Message}. WAV сохранён локально: {audioPath}");
         }
@@ -859,6 +857,14 @@ public sealed class LiveTranscriptionWindow : Window
             AppendDiagnostic("INFO", $"Локальный pipeline стартует. occurrenceId={occurrenceId}; audio={Path.GetFullPath(audioPath)}; size={new FileInfo(audioPath).Length:N0} bytes.");
             var credentials = await _credentialStore.LoadAsync() ?? throw new InvalidOperationException("PersonalHub credentials are unavailable.");
             using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            var processingSettings = await new LocalAudioProcessingSettingsStore().LoadAsync();
+            AppendDiagnostic("INFO",
+                $"Параметры финальной обработки: Whisper={processingSettings.FinalAsrModel}; ASR device={processingSettings.FinalAsrDevice}; " +
+                $"diarization device={processingSettings.DiarizationDevice}; speaker embedding device={processingSettings.SpeakerEmbeddingDevice}; " +
+                $"compute={processingSettings.WhisperComputeType}; CPU threads={processingSettings.CpuThreads}; " +
+                $"batch={processingSettings.WhisperBatchSize}; beam={processingSettings.WhisperBeamSize}; workers={processingSettings.WhisperWorkers}; " +
+                $"VRAM reserve={processingSettings.GpuMemoryReservePercent}%; CPU fallback={processingSettings.AllowCpuFallback}; " +
+                $"Python={processingSettings.PythonExecutable ?? "(default)"}.");
             var processor = new LocalAudioRecordingProcessor();
             AppendDiagnostic("INFO", "Проверки завершены; запускается LocalAudioRecordingProcessor.ProcessAsync (Whisper → diarization → speaker embeddings → PersonalHub).");
             var outcome = await processor.ProcessAsync(occurrenceId, audioPath, client);
@@ -914,7 +920,7 @@ public sealed class LiveTranscriptionWindow : Window
         catch (Exception exception)
         {
             _retry.IsEnabled = _recordingPath is not null && File.Exists(_recordingPath);
-            _status.Text = $"Не удалось корректно завершить live-запись: {exception.Message}" +
+            SetStatus($"Не удалось корректно завершить live-запись: {exception.Message}" +
                 (_recordingPath is not null ? $" Запись сохранена: {_recordingPath}" : string.Empty);
         }
         finally
