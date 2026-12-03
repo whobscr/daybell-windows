@@ -73,7 +73,6 @@ public sealed class LocalAudioRecordingProcessor
 
         LocalAudioRuntimeClient? runtime = null;
         string? hfToken = null;
-        IReadOnlyList<PersonalHubSpeakerProfileCacheItemDto> speakerProfiles = [];
         if (!hasDurableResult)
         {
             runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
@@ -100,18 +99,6 @@ public sealed class LocalAudioRecordingProcessor
                 hfToken = await new LocalAudioHuggingFaceTokenStore().LoadAsync(cancellationToken);
                 if (string.IsNullOrWhiteSpace(hfToken))
                     throw new InvalidOperationException("Сначала сохраните Hugging Face token в настройках локального аудио.");
-                var cache = await client.GetSpeakerProfileCacheAsync(cancellationToken);
-                var contract = cache.EmbeddingContract;
-                if (cache.SchemaVersion != 1 ||
-                    contract.Model != "speechbrain/spkrec-ecapa-voxceleb" ||
-                    contract.ModelVersion != "speechbrain/spkrec-ecapa-voxceleb" ||
-                    contract.Preprocessing != "personalhub-ecapa-v1" ||
-                    contract.SampleRate != 16000 || contract.Channels != 1 ||
-                    contract.Dimension != 192 || contract.Normalization != "l2")
-                    throw new InvalidOperationException("PersonalHub вернул несовместимый контракт голосовых профилей.");
-                speakerProfiles = cache.Profiles ?? [];
-                if (speakerProfiles.Count > 1000)
-                    throw new InvalidOperationException("В кеше PersonalHub слишком много голосовых профилей.");
             }
             catch (Exception exception)
             {
@@ -153,7 +140,7 @@ public sealed class LocalAudioRecordingProcessor
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
                 modelFingerprint: $"{settings.FinalAsrModel}@managed", cancellationToken: cancellationToken);
             var result = await runtime!.TranscribeLocalAsync(
-                source, hfToken!, speakerProfiles, settings.FinalAsrModel, "ru", true,
+                source, hfToken!, settings.FinalAsrModel, "ru", true,
                 cancellationToken, streamIndices, settings.FinalAsrDevice, settings.DiarizationDevice,
                 settings.SpeakerEmbeddingDevice, settings.WhisperComputeType, settings.CpuThreads,
                 settings.AllowCpuFallback, settings.GpuMemoryLimitPercent, settings.WhisperBatchSize,
