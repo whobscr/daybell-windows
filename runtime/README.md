@@ -23,7 +23,8 @@ after required files are verified.
 - T-one Russian streaming: existing K2-FSA archive download, CPU/8 kHz.
 - faster-whisper small, medium, and large-v3-turbo: CTranslate2 model snapshots.
 - pyannote Community-1: gated Hugging Face model; the user must accept its model
-  conditions and provide a read token. The token is stored using Windows DPAPI.
+  conditions and provide a read token for the explicit download. The token is stored
+  using Windows DPAPI; inference later uses the local snapshot without a token or network.
 - SpeechBrain ECAPA-TDNN: public speaker-embedding model snapshot.
 
 The first Hugging Face model download installs the pinned `huggingface_hub` downloader
@@ -43,7 +44,7 @@ Pinned initial stack for Python 3.11 / Windows x64:
 
 - PyTorch 2.11.0 + TorchAudio 2.11.0 + TorchVision 0.26.0 from the official
   CUDA 12.6 wheel index.
-- faster-whisper 1.2.1 (CTranslate2).
+- faster-whisper 1.2.1 (CTranslate2) and PyAV 16.0.1 for FFmpeg-backed media decoding.
 - pyannote.audio 4.1.1.
 - SpeechBrain 1.1.2.
 - TorchCodec 0.17.0 + torchcodec-ffmpeg 8.1.3 (private FFmpeg 8 shared libraries for pyannote audio I/O).
