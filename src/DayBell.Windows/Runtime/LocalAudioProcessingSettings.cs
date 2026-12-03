@@ -342,13 +342,7 @@ public sealed class LocalAudioRuntimeClient
             pythonExecutableOverride: _pythonExecutable);
     }
 
-    private string GetPreferredPythonExecutable()
-    {
-        var dataRoot = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
-        var environmentPython = Path.Combine(dataRoot, "runtime", "ml-env", "Scripts", "python.exe");
-        return File.Exists(environmentPython) ? environmentPython : _pythonExecutable;
-    }
+    private string GetPreferredPythonExecutable() => _pythonExecutable;
 
     private async Task<JsonElement> InvokeAsync(
         string method, object? parameters = null, CancellationToken cancellationToken = default,
