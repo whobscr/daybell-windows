@@ -135,32 +135,6 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(_stop);
         buttons.Children.Add(_queueToggle);
         _queueToggle.Click += (_, _) => _queuePanel.Visibility = _queuePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        var copyButton = new WpfButton
-        {
-            Content = "Копировать",
-            MinWidth = 100,
-            Padding = new WpfThickness(14, 8, 14, 8),
-            Margin = new WpfThickness(8, 0, 0, 0)
-        };
-        buttons.Children.Add(copyButton);
-        copyButton.Click += (_, _) =>
-        {
-            if (!string.IsNullOrWhiteSpace(_finalized.ToString() + _partial))
-                System.Windows.Clipboard.SetText(_finalized.ToString() + _partial);
-        };
-        var copyDiagnosticsButton = new WpfButton
-        {
-            Content = "Копировать журнал",
-            MinWidth = 130,
-            Padding = new WpfThickness(14, 8, 14, 8),
-            Margin = new WpfThickness(8, 0, 0, 0)
-        };
-        buttons.Children.Add(copyDiagnosticsButton);
-        copyDiagnosticsButton.Click += (_, _) =>
-        {
-            if (!string.IsNullOrWhiteSpace(_diagnostics.Text))
-                System.Windows.Clipboard.SetText(_diagnostics.Text);
-        };
         buttons.Children.Add(_showDiagnostics);
         _showDiagnostics.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Visible;
         controls.Children.Add(buttons);
