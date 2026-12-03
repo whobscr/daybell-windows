@@ -320,7 +320,8 @@ public sealed class LocalAudioRuntimeClient
     public async Task<LocalAudioMlEnvironmentStatus> GetMlEnvironmentStatusAsync(CancellationToken cancellationToken = default)
     {
         var result = await InvokeAsync("environment.status", cancellationToken: cancellationToken,
-            pythonExecutableOverride: GetPreferredPythonExecutable());
+            pythonExecutableOverride: GetPreferredPythonExecutable(),
+            operationTimeout: TimeSpan.FromMinutes(3));
         return JsonSerializer.Deserialize<LocalAudioMlEnvironmentStatus>(result.GetRawText(),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Runtime вернул пустой статус ML-окружения.");
