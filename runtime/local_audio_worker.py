@@ -7,7 +7,7 @@ import model_manager
 import dependency_manager
 dependency_manager.configure_dll_search()
 PROTOCOL_VERSION = "1"
-RUNTIME_VERSION = "0.2.0"
+RUNTIME_VERSION = "0.3.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + MODEL_ID + ".tar.bz2"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
