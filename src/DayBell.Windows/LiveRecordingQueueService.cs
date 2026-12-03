@@ -83,8 +83,12 @@ public sealed class LiveRecordingQueueService
     {
         if (item.IsProcessing || !File.Exists(item.AudioPath)) return;
         // A terminally failed job needs a fresh idempotency key on explicit user retry.
-        TryDelete(item.AudioPath + ".job-id");
-        TryDelete(item.AudioPath + ".job-key");
+        // A cleanup-only retry must keep the completed job markers and simply confirm it again.
+        if (!item.Status.StartsWith("Результат сохранён", StringComparison.OrdinalIgnoreCase))
+        {
+            TryDelete(item.AudioPath + ".job-id");
+            TryDelete(item.AudioPath + ".job-key");
+        }
         Start(item);
     }
 
