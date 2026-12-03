@@ -107,6 +107,23 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
             speakerUpdates);
     }
 
+    /// <summary>
+    /// Terminates an unresponsive sidecar. Once aborted, its JSON-lines stream is
+    /// intentionally never reused because an in-flight response may still be pending.
+    /// </summary>
+    public void Abort()
+    {
+        // StopAsync marks the session stopped before awaiting the worker. Abort must
+        // still be able to kill that in-flight stop request when its inference hangs.
+        _stopped = true;
+        try
+        {
+            if (!_process.HasExited) _process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
     public async Task<string> StopAsync(CancellationToken cancellationToken = default)
     {
         if (_stopped) return "";

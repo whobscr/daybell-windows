@@ -620,6 +620,15 @@ public sealed class LiveTranscriptionWindow : Window
 
     private async Task StartCaptureAsync()
     {
+        // A timed-out live sidecar is deliberately discarded rather than reused.
+        // Resume/reconfigure starts a fresh stream while the WAV recorder remains the
+        // durable source of truth for the complete recording.
+        if (_useLocalTranscription && _session is null)
+        {
+            var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
+            _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+            AppendDiagnostic("INFO", "Локальная live-сессия повторно запущена после восстановления аудиозахвата.");
+        }
         _captureCancellation = new CancellationTokenSource();
         var microphoneDeviceId = (_microphoneDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
         var systemDeviceId = (_systemDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
@@ -802,11 +811,40 @@ public sealed class LiveTranscriptionWindow : Window
             }
         }
         _recordingTask = null;
+        LocalAudioStreamingSession? abortedSession = null;
         if (_captureTask is not null)
         {
-            try { await _captureTask; }
+            // Let the closed capture channel drain normally first. A slow but healthy
+            // local inference may need a little time to return its final queued frame.
+            var drain = await Task.WhenAny(_captureTask, Task.Delay(TimeSpan.FromSeconds(5)));
+            if (drain != _captureTask)
+            {
+                LogException("Локальная модель не завершила обработку очереди за 5 секунд. Прерываем sidecar; WAV уже записывается независимым контуром.",
+                    new TimeoutException("Live audio sidecar did not drain before the stop deadline."));
+                // Do not cancel a JSON-lines read and then reuse that stream: its late
+                // response could be mistaken for the next command's response. Kill the
+                // sidecar instead, which also unblocks the pending read deterministically.
+                abortedSession = _session;
+                _session = null;
+                abortedSession?.Abort();
+                _captureCancellation?.Cancel();
+                await Task.WhenAny(_captureTask, Task.Delay(TimeSpan.FromSeconds(2)));
+            }
+            try
+            {
+                if (_captureTask.IsCompleted) await _captureTask;
+            }
             catch (OperationCanceledException) { }
-            catch (Exception exception) { LogException("Ошибка при завершении фоновой задачи аудиозахвата.", exception); SetStatus($"Ошибка обработки аудиопотока: {exception.Message}"); }
+            catch (Exception exception)
+            {
+                LogException("Ошибка при завершении фоновой задачи аудиозахвата.", exception);
+                SetStatus($"Ошибка обработки live-аудио: {exception.Message}. WAV продолжает сохраняться отдельно.");
+            }
+        }
+        if (abortedSession is not null)
+        {
+            try { await abortedSession.DisposeAsync(); }
+            catch (Exception exception) { LogException("Не удалось освободить аварийно завершённый live sidecar.", exception); }
         }
         _captureTask = null;
         _captureCancellation?.Cancel();
@@ -859,7 +897,14 @@ public sealed class LiveTranscriptionWindow : Window
                 _session = null;
                 try
                 {
-                    var final = await session.StopAsync();
+                    var stopTask = session.StopAsync();
+                    if (await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(5))) != stopTask)
+                    {
+                        session.Abort();
+                        await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(2)));
+                        throw new TimeoutException("Local live.stop did not finish within 5 seconds; the worker was terminated and the WAV remains available.");
+                    }
+                    var final = await stopTask;
                     if (!string.IsNullOrWhiteSpace(final))
                     {
                         AppendFinalText(final);
