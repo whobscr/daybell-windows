@@ -814,7 +814,7 @@ public sealed class LiveTranscriptionWindow : Window
         if (!Dispatcher.CheckAccess()) { _ = Dispatcher.InvokeAsync(RefreshQueuePanel); return; }
         _queueRows.Children.Clear();
         var items = _recordingQueue.Items;
-        var active = items.Count(item => item.IsProcessing);
+        var active = items.Count(item => item.IsWorking);
         var waiting = items.Count - active;
         _queueToggle.Content = $"Очередь ({items.Count}) · {active} в работе";
         _queueToggle.IsEnabled = items.Count > 0;
