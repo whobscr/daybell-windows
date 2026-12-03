@@ -148,7 +148,9 @@ def remove_model(model_id):
     return {"id": model_id, "removed": True, "path": str(target)}
 
 def health():
-    gpu = gpu_diagnostics()
+    # Health is a lightweight readiness probe. Importing PyTorch and initializing
+    # CUDA here can take tens of seconds and must not block local job startup.
+    gpu = gpu_diagnostics(include_torch=False)
     return {"protocol_version": PROTOCOL_VERSION, "runtime_version": RUNTIME_VERSION,
         "python_version": platform.python_version(), "platform": platform.platform(),
         "cuda_available": gpu["torch_cuda_available"], "gpu": gpu, "model_directory": str(model_directory())}
@@ -215,6 +217,7 @@ def dispatch(message):
             if missing:
                 raise RuntimeError("Не установлены профили зависимостей: " + ", ".join(missing))
             result = audio_pipeline.transcribe(params)
+        elif method == "gpu.diagnostics": result = gpu_diagnostics()
         elif method == "gpu.status":
             dependency_manager.configure_dll_search(("speaker",))
             result = audio_pipeline.gpu_status()

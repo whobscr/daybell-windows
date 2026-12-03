@@ -26,6 +26,24 @@ class LocalAudioWorkerTests(unittest.TestCase):
             status = worker.model_status()
         self.assertEqual(status["sample_rate_hz"], 16000)
 
+    def test_health_probe_skips_heavy_torch_initialization(self):
+        expected = {"nvidia_smi": False, "gpu_name": None, "driver_version": None,
+                    "torch_cuda_available": None, "torch_version": None, "cuda_runtime_version": None}
+        with patch.object(worker, "gpu_diagnostics", return_value=expected) as diagnostics:
+            status = worker.health()
+        diagnostics.assert_called_once_with(include_torch=False)
+        self.assertIsNone(status["cuda_available"])
+        self.assertEqual(status["gpu"], expected)
+
+    def test_gpu_diagnostics_protocol_keeps_full_torch_probe_separate(self):
+        expected = {"nvidia_smi": True, "gpu_name": "Test GPU", "driver_version": "1",
+                    "torch_cuda_available": True, "torch_version": "2", "cuda_runtime_version": "12"}
+        with patch.object(worker, "gpu_diagnostics", return_value=expected) as diagnostics:
+            response = worker.dispatch({"id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                                        "method": "gpu.diagnostics"})
+        diagnostics.assert_called_once_with()
+        self.assertEqual(response["result"], expected)
+
     def test_protocol_rejects_unknown_version(self):
         response = worker.dispatch({"id": "test", "protocol_version": "999", "method": "health"})
         self.assertEqual(response["id"], "test")

@@ -183,8 +183,7 @@ public sealed class LocalAudioRuntimeClient
 
     public async Task<LocalAudioGpuDiagnostics> GetGpuDiagnosticsAsync(CancellationToken cancellationToken = default)
     {
-        var health = await InvokeAsync("health", cancellationToken: cancellationToken);
-        var gpu = health.GetProperty("gpu");
+        var gpu = await InvokeAsync("gpu.diagnostics", cancellationToken: cancellationToken);
         return new LocalAudioGpuDiagnostics(
             gpu.GetProperty("nvidia_smi").GetBoolean(),
             gpu.GetProperty("gpu_name").ValueKind == JsonValueKind.Null ? null : gpu.GetProperty("gpu_name").GetString(),
@@ -424,6 +423,8 @@ public sealed class LocalAudioRuntimeClient
 
         using var process = new System.Diagnostics.Process { StartInfo = startInfo };
         if (!process.Start()) throw new InvalidOperationException("Не удалось запустить локальный audio runtime.");
+        var timeout = operationTimeout ??
+            (method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30));
         try
         {
             var request = JsonSerializer.Serialize(new
@@ -437,8 +438,7 @@ public sealed class LocalAudioRuntimeClient
             process.StandardInput.Close();
 
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutSource.CancelAfter(operationTimeout ??
-                (method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30)));
+            timeoutSource.CancelAfter(timeout);
             var stderrTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
             var line = await process.StandardOutput.ReadLineAsync(timeoutSource.Token);
             if (string.IsNullOrWhiteSpace(line))
@@ -459,6 +459,10 @@ public sealed class LocalAudioRuntimeClient
             if (!root.TryGetProperty("result", out var result))
                 throw new InvalidOperationException("Некорректный ответ локального runtime.");
             return result.Clone();
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Локальный runtime не ответил на команду '{method}' за {timeout}.", exception);
         }
         finally
         {
