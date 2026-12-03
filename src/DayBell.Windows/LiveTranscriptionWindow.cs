@@ -434,6 +434,7 @@ public sealed class LiveTranscriptionWindow : Window
                     {
                         _recordingPath = pending;
                         _occurrenceId = pendingOccurrence;
+                        _useLocalTranscription = (await new LocalAudioProcessingSettingsStore().LoadAsync()).Enabled;
                         var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
                         if (match is not null) _meetingPicker.SelectedItem = match;
                         _retry.IsEnabled = true;
@@ -449,8 +450,7 @@ public sealed class LiveTranscriptionWindow : Window
 
     private async Task SubmitRecordingAsync(Guid occurrenceId, string audioPath)
     {
-        var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
-        if (settings.Enabled)
+        if (_useLocalTranscription)
         {
             await FinalizeAndSubmitAsync(occurrenceId, audioPath);
             return;
@@ -462,9 +462,20 @@ public sealed class LiveTranscriptionWindow : Window
             var credentials = await _credentialStore.LoadAsync()
                 ?? throw new InvalidOperationException("Сначала подключите PersonalHub в настройках DayBell.");
             using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
-            var uploaded = await client.UploadMeetingAssetAsync(occurrenceId, audioPath);
-            var assetId = ReadUploadedAssetId(uploaded);
-            await client.EnqueueTranscriptionAsync(assetId, Guid.NewGuid());
+            var assetIdPath = audioPath + ".asset-id";
+            Guid assetId;
+            if (File.Exists(assetIdPath) && Guid.TryParse(await File.ReadAllTextAsync(assetIdPath), out var savedAssetId))
+            {
+                assetId = savedAssetId;
+            }
+            else
+            {
+                var uploaded = await client.UploadMeetingAssetAsync(occurrenceId, audioPath);
+                assetId = ReadUploadedAssetId(uploaded);
+                await File.WriteAllTextAsync(assetIdPath, assetId.ToString());
+            }
+            await client.EnqueueTranscriptionAsync(assetId, assetId);
+            File.Delete(assetIdPath);
             File.Delete(audioPath);
             _recordingPath = null;
             _retry.IsEnabled = false;
