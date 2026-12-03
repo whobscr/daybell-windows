@@ -302,6 +302,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             TranscriptVersionPicker.SelectedValuePath = nameof(VersionChoice.Id);
             TranscriptVersionPicker.SelectedValue = sourceTranscript?.Id;
             TranscriptVersionPicker.IsEnabled = _allTranscripts.Length > 0;
+            DeleteTranscriptButton.IsEnabled = sourceTranscript is not null;
 
             AnalysisVersionPicker.ItemsSource = _allAnalyses
                 .Select(x => new VersionChoice(x.Id, $"v{x.Version}")).ToArray();
@@ -309,6 +310,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             AnalysisVersionPicker.SelectedValuePath = nameof(VersionChoice.Id);
             AnalysisVersionPicker.SelectedValue = latestAnalysis?.Id;
             AnalysisVersionPicker.IsEnabled = _allAnalyses.Length > 0;
+            DeleteAnalysisButton.IsEnabled = latestAnalysis is not null;
             _suppressVersionSelection = false;
 
             _speakerProfiles = await _client.GetSpeakerProfilesAsync();
@@ -357,6 +359,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
     private async Task LoadTranscriptVersionAsync(PersonalHubTranscriptDto? transcript)
     {
         _activeTranscript = transcript;
+        DeleteTranscriptButton.IsEnabled = transcript is not null;
         TranscriptInfoText.Text = transcript is null
             ? "Транскрипция пока отсутствует."
             : $"{transcript.Provider} / {transcript.Model}" +
@@ -391,9 +394,76 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         ApplyAnalysisVersion(_allAnalyses.FirstOrDefault(x => x.Id == analysisId));
     }
 
+    private async void DeleteTranscript_Click(object sender, RoutedEventArgs e)
+    {
+        if (TranscriptVersionPicker.SelectedValue is not Guid transcriptId)
+            return;
+        var transcript = _allTranscripts.FirstOrDefault(item => item.Id == transcriptId);
+        if (transcript is null) return;
+
+        var linkedAnalyses = _allAnalyses.Count(item => item.TranscriptId == transcriptId);
+        var warning = linkedAnalyses > 0
+            ? $" Вместе с ней будут удалены связанные AI-результаты: {linkedAnalyses}."
+            : string.Empty;
+        var answer = System.Windows.MessageBox.Show(
+            Window.GetWindow(this),
+            $"Удалить транскрипцию версии v{transcript.Version}? Это действие нельзя отменить.{warning}",
+            "Удаление транскрипции",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            DeleteTranscriptButton.IsEnabled = false;
+            await EnsureClientAsync();
+            var result = await _client!.DeleteTranscriptAsync(transcriptId);
+            MediaStatusText.Text = result.DeletedAnalysisCount > 0
+                ? $"Транскрипция v{transcript.Version} и связанные AI-результаты удалены."
+                : $"Транскрипция v{transcript.Version} удалена.";
+            await RefreshMediaAsync();
+        }
+        catch (Exception exception)
+        {
+            MediaStatusText.Text = $"Не удалось удалить транскрипцию: {exception.Message}";
+            DeleteTranscriptButton.IsEnabled = _activeTranscript is not null;
+        }
+    }
+
+    private async void DeleteAnalysis_Click(object sender, RoutedEventArgs e)
+    {
+        if (AnalysisVersionPicker.SelectedValue is not Guid analysisId)
+            return;
+        var analysis = _allAnalyses.FirstOrDefault(item => item.Id == analysisId);
+        if (analysis is null) return;
+
+        var answer = System.Windows.MessageBox.Show(
+            Window.GetWindow(this),
+            $"Удалить AI-результат версии v{analysis.Version}? Транскрипция останется без изменений. Это действие нельзя отменить.",
+            "Удаление AI-результата",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            DeleteAnalysisButton.IsEnabled = false;
+            await EnsureClientAsync();
+            await _client!.DeleteMeetingIntelligenceAsync(analysisId);
+            MediaStatusText.Text = $"AI-результат v{analysis.Version} удалён.";
+            await RefreshMediaAsync();
+        }
+        catch (Exception exception)
+        {
+            MediaStatusText.Text = $"Не удалось удалить AI-результат: {exception.Message}";
+            DeleteAnalysisButton.IsEnabled = _displayedAnalysis is not null;
+        }
+    }
+
     private void ApplyAnalysisVersion(PersonalHubIntelligenceDto? analysis)
     {
         _displayedAnalysis = analysis;
+        DeleteAnalysisButton.IsEnabled = analysis is not null;
         AnalysisText.Text = analysis is null ? "AI-анализ ещё не создан." : BuildAnalysisText(analysis);
         ExportAnalysisButton.IsEnabled = !string.IsNullOrWhiteSpace(_displayedTranscriptText) || analysis is not null;
     }
