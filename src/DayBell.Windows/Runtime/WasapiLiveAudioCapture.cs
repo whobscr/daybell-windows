@@ -34,6 +34,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     private WasapiLoopbackCapture? _system;
     private CancellationTokenSource? _mixCancellation;
     private Task? _mixTask;
+    private readonly SemaphoreSlim _stopLock = new(1, 1);
     private bool _started;
 
     public WasapiLiveAudioCapture(bool captureMicrophone, bool captureSystemAudio,
@@ -242,18 +243,32 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
 
     public async Task StopAsync()
     {
-        if (!_started) return;
-        _mixCancellation?.Cancel();
-        StopDevices();
-        if (_mixTask is not null) { try { await _mixTask.ConfigureAwait(false); } catch (OperationCanceledException) { } }
-        _frames.Writer.TryComplete();
-        _recordingFrames.Writer.TryComplete();
-        _mixCancellation?.Dispose();
-        _mixCancellation = null;
-        _mixTask = null;
-        _devices?.Dispose();
-        _devices = null;
-        _started = false;
+        await _stopLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!_started)
+            {
+                _frames.Writer.TryComplete();
+                _recordingFrames.Writer.TryComplete();
+                return;
+            }
+            _mixCancellation?.Cancel();
+            StopDevices();
+            if (_mixTask is not null)
+            {
+                try { await _mixTask.ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+            }
+            _frames.Writer.TryComplete();
+            _recordingFrames.Writer.TryComplete();
+            _mixCancellation?.Dispose();
+            _mixCancellation = null;
+            _mixTask = null;
+            _devices?.Dispose();
+            _devices = null;
+            _started = false;
+        }
+        finally { _stopLock.Release(); }
     }
 
     private void StopDevices()
