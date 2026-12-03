@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using DayBell.Windows.Runtime;
 using DayBell.Windows.Sync;
+using DayBell.Windows.Diagnostics;
 
 namespace DayBell.Windows;
 
@@ -47,6 +48,7 @@ public sealed class LiveRecordingQueueService
 
     public ReadOnlyObservableCollection<LiveRecordingQueueItem> Items { get; }
     public event Action? Changed;
+    public event Action<string, string>? Diagnostic;
 
     public async Task RestoreAsync()
     {
@@ -152,6 +154,7 @@ public sealed class LiveRecordingQueueService
                 }
                 catch (TerminalQueueException exception)
                 {
+                    ReportDiagnostic("ERROR", $"Очередь транскрибации завершилась ошибкой. occurrenceId={item.OccurrenceId}; audio={item.AudioPath}", exception);
                     await _dispatcher.InvokeAsync(() =>
                     {
                         item.Error = exception.Message;
@@ -218,18 +221,28 @@ public sealed class LiveRecordingQueueService
                     await TrackSingleJobAsync(item, client, aiJobId, "AI-анализ встречи");
                 return;
             }
-            catch (LocalAudioSubmissionPendingException)
+            catch (LocalAudioSubmissionPendingException exception)
             {
                 // The processor stores its DPAPI-protected result and retries submission
                 // idempotently. Never switch this case to server audio upload.
+                ReportDiagnostic("ERROR",
+                    $"Локальная транскрибация завершена, но отправка результата в PersonalHub не удалась. " +
+                    $"Оригинальный WAV не отправляем. occurrenceId={item.OccurrenceId}; audio={item.AudioPath}",
+                    exception);
                 throw;
             }
             catch (LocalAudioFallbackAllowedException exception)
             {
+                // This is the exact reason why the local route was abandoned. Keep it
+                // in the persistent diagnostics log and the transcription window journal.
+                ReportDiagnostic("ERROR",
+                    $"Локальная обработка недоступна; переключаем запись на серверный маршрут. " +
+                    $"occurrenceId={item.OccurrenceId}; audio={item.AudioPath}",
+                    exception);
                 item.UseLocal = false;
+                item.Error = exception.Message;
                 await File.WriteAllTextAsync(item.AudioPath + ".server", "1");
                 await SetStatusAsync(item, $"Локальный маршрут недоступен ({exception.Message}); переключаемся на сервер.");
-            }
         }
 
         Guid serverJobId;
@@ -328,6 +341,13 @@ public sealed class LiveRecordingQueueService
         var transcripts = await client.GetTranscriptsAsync(item.OccurrenceId);
         if (transcripts.Length == 0)
             throw new InvalidOperationException("Локальная обработка завершилась, но транскрипт не найден в PersonalHub.");
+    }
+
+    private void ReportDiagnostic(string level, string message, Exception exception)
+    {
+        var details = $"{message}{Environment.NewLine}{exception}";
+        DiagnosticLog.Write($"Recognition/{level}", message, exception);
+        Diagnostic?.Invoke(level, details);
     }
 
     private async Task SetWorkingAsync(LiveRecordingQueueItem item, bool isWorking)
