@@ -333,6 +333,70 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private async void InstallMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        InstallMlEnvironmentButton.IsEnabled = false;
+        CheckMlEnvironmentButton.IsEnabled = false;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            if (string.IsNullOrWhiteSpace(settings.PythonExecutable) ||
+                !File.Exists(settings.PythonExecutable))
+                throw new InvalidOperationException("Сначала установите Python Runtime во вкладке «Локальное аудио».");
+
+            MlEnvironmentStatusText.Text =
+                "Создаём отдельное ML-окружение и устанавливаем PyTorch CUDA 12.6, faster-whisper, pyannote и SpeechBrain. Это может занять продолжительное время…";
+            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).InstallMlEnvironmentAsync();
+            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+            await RefreshManagedModelStatusesAsync();
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось установить ML-зависимости: {exception.Message}";
+        }
+        finally
+        {
+            InstallMlEnvironmentButton.IsEnabled = true;
+            CheckMlEnvironmentButton.IsEnabled = true;
+        }
+    }
+
+    private async void CheckMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        CheckMlEnvironmentButton.IsEnabled = false;
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetMlEnvironmentStatusAsync();
+            MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось проверить ML-зависимости: {exception.Message}";
+        }
+        finally
+        {
+            CheckMlEnvironmentButton.IsEnabled = true;
+        }
+    }
+
+    private static string FormatMlEnvironmentStatus(LocalAudioMlEnvironmentStatus status)
+    {
+        var versions = status.Versions is { Count: > 0 }
+            ? string.Join(", ", status.Versions.OrderBy(item => item.Key)
+                .Select(item => $"{item.Key} {item.Value}"))
+            : "версии пакетов не определены";
+        var cuda = status.CudaAvailable switch
+        {
+            true => "CUDA доступна",
+            false => "CUDA не обнаружена — доступен CPU fallback",
+            _ => "CUDA пока не проверена"
+        };
+        return $"{(status.Installed ? "ML-окружение готово" : "ML-окружение не готово")}. " +
+               $"{cuda}. PyTorch: {status.TorchVersion ?? "не установлен"}. " +
+               $"{versions}. Путь: {status.PythonExecutable}";
+    }
+
     private async void RefreshManagedModels_Click(object sender, RoutedEventArgs e)
         => await RefreshManagedModelStatusesAsync();
 
