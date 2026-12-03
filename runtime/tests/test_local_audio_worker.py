@@ -60,7 +60,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
             worker.dependency_manager, "runtime_root", return_value=Path(temporary) / "runtime"
         ):
             root = Path(temporary) / "runtime"
-            env = root / "ml-env"
+            env = root / "inference-packages"
             env.mkdir(parents=True)
             base_runtime = root / "python311"
             base_runtime.mkdir()
