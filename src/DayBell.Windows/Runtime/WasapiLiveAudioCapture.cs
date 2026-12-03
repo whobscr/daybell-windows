@@ -19,8 +19,12 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     private readonly string? _systemDeviceId;
     private readonly ConcurrentQueue<float[]> _microphoneChunks = new();
     private readonly ConcurrentQueue<float[]> _systemChunks = new();
+    // Live ASR is allowed to drop stale frames when it cannot keep up. Recording is not:
+    // it has its own unbounded channel and consumer, independent of the inference queue.
     private readonly Channel<float[]> _frames = Channel.CreateBounded<float[]>(
         new BoundedChannelOptions(30) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true });
+    private readonly Channel<float[]> _recordingFrames = Channel.CreateUnbounded<float[]>(
+        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly List<float> _microphoneBuffer = [];
     private readonly List<float> _systemBuffer = [];
     private readonly AudioClockDriftCorrector _microphoneClock = new();
@@ -64,6 +68,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     }
 
     public ChannelReader<float[]> Frames => _frames.Reader;
+    public ChannelReader<float[]> RecordingFrames => _recordingFrames.Reader;
     public event Action<Exception>? CaptureError;
 
     public async Task StartAsync()
@@ -178,47 +183,61 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
             {
                 Drain(_microphoneChunks, _microphoneBuffer);
                 Drain(_systemChunks, _systemBuffer);
+
+                // Do not advance the common timeline while one selected source is
+                // temporarily starved. Waiting preserves alignment instead of
+                // inserting zeros for one source and speeding up the other.
+                var enoughMicrophone = !_captureMicrophone || _microphoneBuffer.Count >= FrameSamples + 16;
+                var enoughSystem = !_captureSystemAudio || _systemBuffer.Count >= FrameSamples + 16;
+                if (!enoughMicrophone || !enoughSystem)
+                {
+                    await Task.Delay(5, cancellationToken);
+                    continue;
+                }
+
                 var mic = _captureMicrophone ? TakeResampledFrame(_microphoneBuffer, _microphoneClock) : null;
                 var system = _captureSystemAudio ? TakeResampledFrame(_systemBuffer, _systemClock) : null;
+                var sourceCount = (_captureMicrophone ? 1 : 0) + (_captureSystemAudio ? 1 : 0);
                 var frame = new float[FrameSamples];
                 for (var i = 0; i < FrameSamples; i++)
                 {
-                    var activeSources = (mic is null ? 0 : 1) + (system is null ? 0 : 1);
                     var sum = (mic?[i] ?? 0f) + (system?[i] ?? 0f);
-                    frame[i] = activeSources == 0 ? 0f : Math.Clamp(sum / activeSources, -1f, 1f);
+                    frame[i] = Math.Clamp(sum / sourceCount, -1f, 1f);
                 }
-                await _frames.Writer.WriteAsync(frame, cancellationToken);
-                await Task.Delay(100, cancellationToken);
+
+                // Both consumers receive the same immutable frame. The recorder queue
+                // never drops; only the explicitly best-effort live-ASR queue is bounded.
+                _recordingFrames.Writer.TryWrite(frame);
+                _frames.Writer.TryWrite(frame);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception) { CaptureError?.Invoke(exception); }
     }
 
-    private static float[]? TakeResampledFrame(List<float> buffer, AudioClockDriftCorrector clock)
+    private static float[] TakeResampledFrame(List<float> buffer, AudioClockDriftCorrector clock)
     {
-        if (buffer.Count == 0) return null;
         var inputCount = clock.GetInputSampleCount(FrameSamples, buffer.Count, TargetBufferSamples);
+        if (buffer.Count < inputCount)
+            throw new InvalidOperationException("Audio source buffer became shorter than the requested synchronized frame.");
         var output = new float[FrameSamples];
-        var available = Math.Min(inputCount, buffer.Count);
-        if (available == 0) return null;
         var step = inputCount / (double)FrameSamples;
         for (var i = 0; i < FrameSamples; i++)
         {
             var position = i * step;
-            if (position >= available) break;
             var left = (int)position;
-            var right = Math.Min(left + 1, available - 1);
+            var right = Math.Min(left + 1, inputCount - 1);
             output[i] = buffer[left] + (buffer[right] - buffer[left]) * (float)(position - left);
         }
-        buffer.RemoveRange(0, available);
+        buffer.RemoveRange(0, inputCount);
         return output;
     }
 
     private static void Drain(ConcurrentQueue<float[]> queue, List<float> target)
     {
         while (queue.TryDequeue(out var chunk)) target.AddRange(chunk);
-        if (target.Count > OutputSampleRate * 3) target.RemoveRange(0, target.Count - OutputSampleRate * 2);
+        // Never silently trim captured samples. The common mixer waits for every
+        // selected source and consumes buffers only when a complete frame is ready.
     }
 
     public async Task StopAsync()
@@ -227,6 +246,8 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
         _mixCancellation?.Cancel();
         StopDevices();
         if (_mixTask is not null) { try { await _mixTask.ConfigureAwait(false); } catch (OperationCanceledException) { } }
+        _frames.Writer.TryComplete();
+        _recordingFrames.Writer.TryComplete();
         _mixCancellation?.Dispose();
         _mixCancellation = null;
         _mixTask = null;
@@ -248,6 +269,5 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopAsync().ConfigureAwait(false);
-        _frames.Writer.TryComplete();
     }
 }
