@@ -80,9 +80,22 @@ public sealed class LocalAudioRecordingProcessor
             try
             {
                 await runtime.GetHealthAsync(cancellationToken);
+                var environment = await runtime.GetMlEnvironmentStatusAsync(cancellationToken);
+                if (!environment.Installed)
+                    throw new InvalidOperationException("Сначала установите ML-зависимости в настройках локального аудио.");
+
                 var model = await runtime.GetWhisperModelStatusAsync(settings.FinalAsrModel, cancellationToken);
                 if (!model.Installed)
                     throw new FileNotFoundException($"Выбранная модель Whisper '{settings.FinalAsrModel}' не установлена.");
+
+                var managedModels = await runtime.ListManagedModelsAsync(cancellationToken);
+                foreach (var requiredModelId in new[] { settings.DiarizationModel, settings.SpeakerEmbeddingModel })
+                {
+                    var requiredModel = managedModels.FirstOrDefault(item =>
+                        string.Equals(item.Id, requiredModelId, StringComparison.Ordinal));
+                    if (requiredModel is null || !requiredModel.Installed)
+                        throw new FileNotFoundException($"Модель '{requiredModelId}' не установлена.");
+                }
 
                 hfToken = await new LocalAudioHuggingFaceTokenStore().LoadAsync(cancellationToken);
                 if (string.IsNullOrWhiteSpace(hfToken))
@@ -139,7 +152,11 @@ public sealed class LocalAudioRecordingProcessor
         {
             await _jobStore.UpdateAsync(job.Id, "transcription", LocalAudioJobStatus.Running,
                 modelFingerprint: $"{settings.FinalAsrModel}@managed", cancellationToken: cancellationToken);
-            var result = await runtime!.TranscribeLocalAsync(source, hfToken!, speakerProfiles, settings.FinalAsrModel, "ru", true, cancellationToken, streamIndices);
+            var result = await runtime!.TranscribeLocalAsync(
+                source, hfToken!, speakerProfiles, settings.FinalAsrModel, "ru", true,
+                cancellationToken, streamIndices, settings.FinalAsrDevice, settings.DiarizationDevice,
+                settings.SpeakerEmbeddingDevice, settings.WhisperComputeType, settings.CpuThreads,
+                settings.AllowCpuFallback, settings.GpuMemoryLimitPercent);
             var request = BuildSubmission(result, idempotencyKey, job.Id, settings.FinalAsrModel);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);
