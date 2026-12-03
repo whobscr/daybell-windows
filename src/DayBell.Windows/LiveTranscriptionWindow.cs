@@ -86,7 +86,6 @@ public sealed class LiveTranscriptionWindow : Window
     private Guid? _trackedIntelligenceJobId;
     private Guid? _trackedTranscriptId;
     private CancellationTokenSource? _jobTrackingCancellation;
-    private Task? _jobTrackingTask;
     private bool _windowInitialized;
     private bool _processingStateRestored;
 
@@ -1104,7 +1103,7 @@ public sealed class LiveTranscriptionWindow : Window
         _trackedIntelligenceJobId = intelligenceJobId;
         _trackedTranscriptId = transcriptId;
         PersistProcessingState();
-        _jobTrackingTask = TrackProcessingJobsAsync(
+        _ = TrackProcessingJobsAsync(
             occurrenceId, transcriptionJobId, intelligenceJobId, transcriptId,
             _jobTrackingCancellation.Token);
     }
