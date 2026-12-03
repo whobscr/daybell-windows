@@ -32,12 +32,37 @@ public sealed class ThemePaletteTests
     }
 
     [Fact]
-    public void Neutral_surfaces_remain_mode_specific()
+    public void Surfaces_are_tinted_by_accent_but_keep_dark_mode_luminance()
     {
-        var l=ThemePalette.Create("#465DCE",false); var d=ThemePalette.Create("#465DCE",true);
-        Assert.Equal("#F6F5FA",l.Surface); Assert.Equal("#FFFFFF",l.SurfaceContainer);
-        Assert.Equal("#171923",d.Surface); Assert.Equal("#242735",d.SurfaceContainer);
-        Assert.NotEqual(l.OnSurface,d.OnSurface);
+        var blue=ThemePalette.Create("#465DCE",true);
+        var red=ThemePalette.Create("#D32F45",true);
+        Assert.NotEqual(blue.Surface,red.Surface);
+        Assert.NotEqual(blue.SurfaceContainer,red.SurfaceContainer);
+        Assert.NotEqual(red.Surface,red.SurfaceContainer);
+        Assert.NotEqual("#000000",red.Surface);
+        Assert.NotEqual("#000000",red.SurfaceContainer);
+        Assert.NotEqual(ThemePalette.Create("#D32F45",false).Surface,red.Surface);
+        Assert.NotEqual(ThemePalette.Create("#D32F45",false).SurfaceContainer,red.SurfaceContainer);
+        Assert.NotEqual(blue.OnSurface,ThemePalette.Create("#465DCE",false).OnSurface);
+    }
+
+    [Theory]
+    [InlineData("#465DCE")][InlineData("#D32F45")][InlineData("#168C8C")]
+    [InlineData("#397653")][InlineData("#C46A4A")][InlineData("#79518F")]
+    public void Every_surface_role_returns_a_valid_hex_color(string color)
+    {
+        var light=ThemePalette.Create(color,false);
+        var dark=ThemePalette.Create(color,true);
+        foreach(var value in new[]
+        {
+            light.Surface,light.SurfaceContainer,light.Field,light.FieldBorder,light.HoverSurface,
+            light.Line,light.ReadOnlySurface,light.HeroSurface,light.SidebarLine,light.StatusSurface,
+            light.NavHover,light.DropdownBorder,light.ScrollTrack,light.ScrollThumb,light.ScrollThumbHover,
+            dark.Surface,dark.SurfaceContainer,dark.Field,dark.FieldBorder,dark.HoverSurface,
+            dark.Line,dark.ReadOnlySurface,dark.HeroSurface,dark.SidebarLine,dark.StatusSurface,
+            dark.NavHover,dark.DropdownBorder,dark.ScrollTrack,dark.ScrollThumb,dark.ScrollThumbHover
+        })
+            Assert.True(ThemePalette.IsValidHex(value), $"Invalid palette color: {value}");
     }
 
     [Theory]

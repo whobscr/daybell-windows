@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -56,12 +57,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         MeetingDetails.Text = $"{meeting.MeetingAt.ToLocalTime():dddd, d MMMM yyyy · HH:mm}" +
             (meetingTypeName is null ? "" : $" · {meetingTypeName}");
         MeetingDescription.Text = meeting.Description;
-        Loaded += async (_, _) =>
-        {
-            UpdateTranscriptCardHeight();
-            await LoadAsync();
-        };
-        SizeChanged += (_, _) => UpdateTranscriptCardHeight();
+        Loaded += async (_, _) => await LoadAsync();
         Unloaded += (_, _) =>
         {
             _intelligenceStreamCts?.Cancel();
@@ -371,7 +367,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             ? Array.Empty<PersonalHubTranscriptSegmentDto>()
             : await _client!.GetTranscriptSegmentsAsync(transcript.Id);
         TranscriptTextBlock.Text = TranscriptTextFormatter.Format(transcript?.FullText ?? "", segments);
-        TranscriptTextScrollViewer.ScrollToTop();
     }
 
     private void AnalysisVersionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -504,12 +499,6 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             && _speakerProfiles.Length > 0; }
     }
 
-    private void UpdateTranscriptCardHeight()
-    {
-        if (TranscriptCard is null || ActualHeight <= 0) return;
-        TranscriptCard.Height = Math.Max(240, ActualHeight * 0.75);
-    }
-
     private static string BuildAnalysisText(PersonalHubIntelligenceDto analysis)
     {
         var output = new StringBuilder();
@@ -611,7 +600,7 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Выберите запись встречи",
-            Filter = "Записи встреч|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg|Видео|*.mkv;*.mp4;*.mov;*.webm;*.avi;*.wmv|Аудио|*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg|Все файлы|*.*",
+            Filter = "Материалы встречи|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.txt;*.md;*.srt;*.vtt|Записи|*.mkv;*.mp4;*.mov;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg|Текстовые транскрипты|*.txt;*.md;*.srt;*.vtt|Все файлы|*.*",
             CheckFileExists = true,
             Multiselect = false
         };
@@ -622,6 +611,12 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
         {
             UploadRecordingButton.IsEnabled = false;
             await EnsureClientAsync();
+
+            if (IsTranscriptFile(dialog.FileName))
+            {
+                await ImportTranscriptFileAsync(dialog.FileName);
+                return;
+            }
 
             var uploadPath = dialog.FileName;
             if (VideoAudioTrackExtractor.IsVideoFile(dialog.FileName))
@@ -669,6 +664,73 @@ public partial class MeetingWorkspaceWindow : System.Windows.Controls.UserContro
             }
             UploadRecordingButton.IsEnabled = true;
         }
+    }
+
+    private static bool IsTranscriptFile(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".md" or ".srt" or ".vtt";
+
+    private async Task ImportTranscriptFileAsync(string path)
+    {
+        MediaStatusText.Text = $"Читаем готовую транскрипцию «{Path.GetFileName(path)}»…";
+        var text = await File.ReadAllTextAsync(path, Encoding.UTF8);
+        text = NormalizeImportedTranscript(text, Path.GetExtension(path));
+        if (string.IsNullOrWhiteSpace(text))
+            throw new InvalidOperationException("В выбранном файле не найден текст транскрипции.");
+        if (text.Length > 2_000_000)
+            throw new InvalidOperationException("Размер транскрипции превышает допустимые 2 000 000 символов.");
+
+        MediaStatusText.Text = "Отправляем готовую транскрипцию в PersonalHub…";
+        var request = new PersonalHubLocalProcessingResultRequest(
+            1,
+            $"transcript-import-{Guid.NewGuid():N}",
+            Guid.NewGuid(),
+            "external-transcript-import",
+            "1",
+            null,
+            text,
+            null,
+            [],
+            [],
+            []);
+        var result = await _client!.SubmitLocalProcessingResultAsync(_meeting.Id, request);
+        await RefreshMediaAsync();
+        if (result.IntelligenceJobId is { } jobId)
+        {
+            MediaStatusText.Text = "Готовая транскрипция сохранена. AI-анализ поставлен в очередь на сервере…";
+            ObserveIntelligenceJob(jobId);
+        }
+        else
+        {
+            MediaStatusText.Text = "Готовая транскрипция сохранена в материалах встречи.";
+        }
+    }
+
+    private static string NormalizeImportedTranscript(string content, string extension)
+    {
+        content = content.TrimStart('\uFEFF').Replace("\r\n", "\n").Replace('\r', '\n');
+        if (extension.Equals(".srt", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".vtt", StringComparison.OrdinalIgnoreCase))
+        {
+            var lines = content.Split('\n');
+            var output = new List<string>();
+            for (var index = 0; index < lines.Length; index++)
+            {
+                var line = lines[index].Trim();
+                if (line.Length == 0 || line.Equals("WEBVTT", StringComparison.OrdinalIgnoreCase)
+                    || line.StartsWith("NOTE ", StringComparison.OrdinalIgnoreCase)
+                    || line.StartsWith("STYLE", StringComparison.OrdinalIgnoreCase)
+                    || line.StartsWith("REGION", StringComparison.OrdinalIgnoreCase)
+                    || Regex.IsMatch(line, @"^\s*(?:\d{2}:)?\d{2}:\d{2}[,.]\d{3}\s+-->"))
+                    continue;
+                if (Regex.IsMatch(line, @"^\d+$") && index + 1 < lines.Length
+                    && Regex.IsMatch(lines[index + 1], @"^\s*(?:\d{2}:)?\d{2}:\d{2}[,.]\d{3}\s+-->"))
+                    continue;
+                line = Regex.Replace(line, @"</?(?:i|b|u|c(?:\.[^ >]+)?|v(?:\s+[^>]*)?)>", "", RegexOptions.IgnoreCase);
+                if (!string.IsNullOrWhiteSpace(line)) output.Add(line);
+            }
+            content = string.Join(Environment.NewLine, output);
+        }
+        return content.Trim();
     }
 
     private async Task WaitForTranscriptionAsync(Guid jobId)

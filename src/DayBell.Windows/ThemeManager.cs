@@ -56,38 +56,43 @@ public static class ThemeManager
         if(Application.Current is null)return;
         var dark=mode=="Dark";
         var p=ThemePalette.Create(accent,dark);
-        // Only accent-dependent resources are derived. Neutral theme surfaces are deliberately preserved.
+        // All color surfaces are derived from the chosen accent hue. Neutral roles
+        // stay low-chroma; dark mode uses low OKLCH lightness rather than blackening
+        // the accent itself.
         Set("DayBellAccent",p.Accent);
         Set("DayBellAccentSoft",p.AccentContainer);
         Set("DayBellAccentHover",p.AccentHover);
         Set("DayBellAccentSelected",p.AccentSelected);
         Set("DayBellOnAccent",p.OnAccent);
-        Set("DayBellHeroText",dark?"#F1F2F8":p.OnAccent);
+        Set("DayBellHeroText",p.OnSurface);
         Set("DayBellFieldFocus",p.Accent);
-        Set("DayBellHoverBorder",dark?p.AccentHover:p.AccentSelected);
+        Set("DayBellHoverBorder",p.AccentHover);
         Set("DayBellPrimaryHover",p.AccentHover);
         Set("DayBellHeroAccent",p.Accent);
         Set("DayBellDropdownHover",p.AccentSelected);
         Set("DayBellNavSelected",p.AccentSelected);
 
-        Set("DayBellBubbleText",dark?"#F1F2F8":"#20212A");
-        Set("DayBellSurface",dark?"#171923":"#F6F5FA");
-        Set("DayBellCard",dark?"#242735":"#FFFFFF");
-        Set("DayBellText",dark?"#F1F2F8":"#20212A");
+        Set("DayBellBubbleText",p.OnSurface);
+        Set("DayBellSurface",p.Surface);
+        Set("DayBellCard",p.SurfaceContainer);
+        Set("DayBellText",p.OnSurface);
         Set("DayBellMuted",dark?"#B0B4C4":"#777987");
-        Set("DayBellLine",dark?"#414657":"#DADCE6");
-        Set("DayBellField",dark?"#303545":"#FFFFFF");
-        Set("DayBellHoverBackground",dark?"#30364A":"#F8F9FF");
-        Set("DayBellFieldBorder",dark?"#50586D":"#BFC3D0");
-        Set("DayBellReadOnly",dark?"#292E3D":"#F0F1F6");
-        Set("DayBellHeroSurface",dark?"#202433":"#F0EFF7");
-        Set("DayBellSidebarLine",dark?"#343949":"#EAE9F0");
-        Set("DayBellStatusSurface",dark?"#202433":"#F0F1F8");
-        Set("DayBellNavHover",dark?"#30364A":"#F0EFF6");
-        Set("DayBellNavHoverText",dark?"#E5E8FF":"#20212A");
-        Set("DayBellDropdownSurface",dark?"#242735":"#FFFFFF");
-        Set("DayBellDropdownText",dark?"#F1F2F8":"#20212A");
-        Set("DayBellDropdownBorder",dark?"#50586D":"#BFC3D0");
+        Set("DayBellLine",p.Line);
+        Set("DayBellField",p.Field);
+        Set("DayBellHoverBackground",p.HoverSurface);
+        Set("DayBellFieldBorder",p.FieldBorder);
+        Set("DayBellReadOnly",p.ReadOnlySurface);
+        Set("DayBellHeroSurface",p.HeroSurface);
+        Set("DayBellSidebarLine",p.SidebarLine);
+        Set("DayBellStatusSurface",p.StatusSurface);
+        Set("DayBellNavHover",p.NavHover);
+        Set("DayBellNavHoverText",p.OnSurface);
+        Set("DayBellDropdownSurface",p.SurfaceContainer);
+        Set("DayBellDropdownText",p.OnSurface);
+        Set("DayBellDropdownBorder",p.DropdownBorder);
+        Set("DayBellScrollTrack",p.ScrollTrack);
+        Set("DayBellScrollThumb",p.ScrollThumb);
+        Set("DayBellScrollThumbHover",p.ScrollThumbHover);
     }
     private static string Normalize(string s)=>"#"+s.TrimStart('#').ToUpperInvariant();
     private static void Set(string key,string color)
