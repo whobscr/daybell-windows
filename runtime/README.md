@@ -91,3 +91,11 @@ The result contains transcript, timestamps, speaker turns, segment assignments, 
 normalized embeddings. The Windows processor protects the structured result with
 DPAPI before submission and retries the same idempotency key if PersonalHub is
 unavailable. The original recording is not sent on a successful local route.
+
+## Tests
+
+Run the worker unit tests with:
+
+```powershell
+python -m unittest discover -s runtime/tests -v
+```

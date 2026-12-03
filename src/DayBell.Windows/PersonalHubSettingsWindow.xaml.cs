@@ -94,7 +94,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             LocalAudioEnabledCheckBox.IsChecked = settings.Enabled;
             LoadLocalAudioExecutionControls(settings);
             LocalAudioRuntimeStatusText.Text = settings.Enabled
-                ? "Предпочтение сохранено. Локальный конвейер ещё не подключён; записи пока обрабатываются через PersonalHub."
+                ? "Локальная обработка включена. При отсутствии необходимых профилей запись будет обработана через PersonalHub."
                 : "Локальный режим выключен. Используется стандартная обработка PersonalHub.";
         }
         catch (Exception exception)
@@ -111,7 +111,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             var enabled = LocalAudioEnabledCheckBox.IsChecked == true;
             await _localAudioSettingsStore.SaveAsync(current with { Enabled = enabled });
             LocalAudioRuntimeStatusText.Text = enabled
-                ? "Предпочтение сохранено. Локальный конвейер ещё не подключён; записи пока обрабатываются через PersonalHub."
+                ? "Локальная обработка включена. При отсутствии необходимых профилей запись будет обработана через PersonalHub."
                 : "Локальная обработка отключена. Стандартная отправка записей в PersonalHub остаётся доступной.";
         }
         catch (Exception exception)
