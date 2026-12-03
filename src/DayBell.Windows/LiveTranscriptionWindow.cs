@@ -138,6 +138,20 @@ public sealed class LiveTranscriptionWindow : Window
         Closing += Window_Closing;
     }
 
+    private static void SetTransportIcon(WpfButton button, string geometry, string tooltip)
+    {
+        button.Content = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(geometry),
+            Width = 18,
+            Height = 18,
+            Stretch = Stretch.Uniform,
+            Fill = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black,
+            IsHitTestVisible = false
+        };
+        button.ToolTip = tooltip;
+    }
+
     private static WpfButton CreateTransportButton(string geometry, string tooltip, bool enabled = true)
     {
         var path = new System.Windows.Shapes.Path
@@ -247,7 +261,7 @@ public sealed class LiveTranscriptionWindow : Window
             _systemAudio.IsEnabled = false;
             _systemDevicePicker.IsEnabled = false;
             _meetingPicker.IsEnabled = false;
-            _start.Content = "Запущено";
+            SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Запись запущена");
             _pause.IsEnabled = true;
             _stop.IsEnabled = true;
             _speakerPanel.Children.Clear();
@@ -259,7 +273,7 @@ public sealed class LiveTranscriptionWindow : Window
         {
             await StopSessionAsync();
             _start.IsEnabled = true;
-            _start.Content = "Начать";
+            SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
             _microphone.IsEnabled = true;
             _microphoneDevicePicker.IsEnabled = true;
             _systemAudio.IsEnabled = true;
@@ -289,13 +303,28 @@ public sealed class LiveTranscriptionWindow : Window
         var cancellation = _captureCancellation.Token;
         _captureTask = Task.Run(async () =>
         {
+            var liveSession = session;
             await foreach (var frame in capture.Frames.ReadAllAsync(cancellation))
             {
+                // Persist audio before inference so a sidecar failure cannot discard the recording.
                 _recorder?.Write(frame);
-                if (session is not null)
+                if (liveSession is null) continue;
+                try
                 {
-                    var update = await session.SendAudioAsync(frame, cancellationToken: cancellation);
+                    var update = await liveSession.SendAudioAsync(frame, cancellationToken: cancellation);
                     await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    var failedSession = liveSession;
+                    liveSession = null;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (ReferenceEquals(_session, failedSession)) _session = null;
+                        _status.Text = $"Потоковое распознавание остановилось: {exception.Message}. Запись аудио продолжается и будет сохранена для финальной обработки после завершения.";
+                    });
+                    try { await failedSession.DisposeAsync(); } catch { }
                 }
             }
         }, cancellation);
@@ -399,13 +428,13 @@ public sealed class LiveTranscriptionWindow : Window
             if (_capture is not null)
             {
                 await StopCaptureAsync();
-                _pause.Content = "Продолжить";
+                SetTransportIcon(_pause, "M 2,1 L 14,9 L 2,17 Z", "Продолжить");
                 _status.Text = "Пауза. Сессия распознавания сохранена; новые аудиоданные не поступают.";
             }
             else
             {
                 await StartCaptureAsync();
-                _pause.Content = "Пауза";
+                SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
                 _status.Text = "Распознавание продолжено.";
             }
         }
