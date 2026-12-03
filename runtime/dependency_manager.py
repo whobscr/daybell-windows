@@ -132,6 +132,20 @@ print(json.dumps(result))
                 "error": "Не удалось разобрать результат проверки ML-окружения."}
 
 
+def _matches_expected_version(actual: str | None, expected: str) -> bool:
+    """Match the pinned release while allowing a PEP 440 local build suffix.
+
+    For packages pinned to a specific local build (for example torch +cu126),
+    the local suffix remains significant. For plain upstream pins such as
+    torchcodec 0.17.0, a wheel suffix like +cu126 does not change the release.
+    """
+    if not actual:
+        return False
+    if "+" in expected:
+        return actual == expected
+    return actual.split("+", 1)[0] == expected
+
+
 def status() -> dict:
     target = packages_root()
     if not target.is_dir():
@@ -145,7 +159,7 @@ def status() -> dict:
     version_mismatches = {
         package: {"expected": expected, "actual": versions.get(package)}
         for package, expected in ENVIRONMENT_PACKAGES.items()
-        if versions.get(package) != expected
+        if not _matches_expected_version(versions.get(package), expected)
     }
     complete = probe.get("imports_ok", False) and not version_mismatches
     return {
