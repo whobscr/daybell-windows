@@ -145,7 +145,7 @@ class AudioPipelineTests(unittest.TestCase):
         }
         with patch.object(audio_pipeline, "gpu_status", return_value=status):
             no_reserve = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 0})
-            full_reserve = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 100})
+            full_reserve = audio_pipeline.gpu_plan({"gpu_memory_reserve_percent": 100, "required_vram_mb": 1})
         self.assertEqual(no_reserve["available_budget_mb"], 8192)
         self.assertEqual(full_reserve["available_budget_mb"], 0)
         self.assertEqual(full_reserve["device"], "cpu")
