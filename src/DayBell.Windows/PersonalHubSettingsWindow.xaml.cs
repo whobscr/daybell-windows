@@ -389,6 +389,25 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private async void RemoveMlEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(
+            "Удалить только библиотеки локальной обработки DayBell? Веса моделей, Python Runtime, токен Hugging Face и пользовательские данные останутся.",
+            "Удаление ML-зависимостей", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes) return;
+
+        try
+        {
+            var settings = await _localAudioSettingsStore.LoadAsync();
+            await new LocalAudioRuntimeClient(settings.PythonExecutable).RemoveMlEnvironmentAsync();
+            MlEnvironmentStatusText.Text = "ML-зависимости удалены. Веса моделей и Python Runtime сохранены.";
+        }
+        catch (Exception exception)
+        {
+            MlEnvironmentStatusText.Text = $"Не удалось удалить ML-зависимости: {exception.Message}";
+        }
+    }
+
     private static string FormatMlEnvironmentStatus(LocalAudioMlEnvironmentStatus status)
     {
         var versions = status.Versions is { Count: > 0 }
