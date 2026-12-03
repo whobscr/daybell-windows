@@ -35,7 +35,7 @@ existence.
 
 The optional inference stack is installed only after the user clicks the explicit
 **Install ML dependencies** action. It is isolated at
-`%LOCALAPPDATA%\\DayBell\\runtime\\ml-env`; the embedded Python runtime and
+`%LOCALAPPDATA%\\DayBell\\runtime\\inference-packages`; the embedded Python runtime and
 system Python are not modified.
 
 Pinned initial stack for Python 3.11 / Windows x64:
@@ -65,12 +65,12 @@ or user data. Installation is retryable after a failed/partial pip operation.
 
 ## Important implementation boundary
 
-This manager downloads and inventories model weights. It does not by itself install
-all inference frameworks (PyTorch, faster-whisper, pyannote.audio, SpeechBrain), nor
-does it claim that every stage is ready to execute. The current local recording
-processor still depends on the sidecar inference handlers being implemented and
-validated separately. The existing PersonalHub server route remains the reliable
-processing path until those handlers are complete.
+The model manager downloads and inventories model weights; the dependency manager
+installs the inference libraries separately. Neither component provides the actual
+Whisper, diarization or speaker-embedding inference handlers yet. The current local
+recording processor therefore still depends on those sidecar handlers being implemented
+and validated separately. The existing PersonalHub server route remains the reliable
+processing path until the full pipeline is connected.
 
 ## Tests
 
