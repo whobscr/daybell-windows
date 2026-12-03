@@ -544,7 +544,7 @@ public sealed record PersonalHubTranscriptSegmentDto(
     [property: JsonPropertyName("end_seconds")] double EndSeconds,
     string Text,
     [property: JsonPropertyName("speaker_id")] Guid? SpeakerId,
-    [property: JsonPropertyName("speaker_name")] string? SpeakerName)
+    [property: JsonPropertyName("speaker_name")] string? SpeakerName);
 
 
 public sealed record PersonalHubSpeakerProfileCacheDto(
