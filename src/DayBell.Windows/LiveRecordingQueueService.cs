@@ -41,15 +41,11 @@ public sealed class LiveRecordingQueueService
     {
         _credentialStore = credentialStore;
         _dispatcher = System.Windows.Application.Current.Dispatcher;
-    }
-
-    public ReadOnlyObservableCollection<LiveRecordingQueueItem> Items { get; private set; } = null!;
-    public event Action? Changed;
-
-    public void InitializeCollection()
-    {
         Items = new ReadOnlyObservableCollection<LiveRecordingQueueItem>(_items);
     }
+
+    public ReadOnlyObservableCollection<LiveRecordingQueueItem> Items { get; }
+    public event Action? Changed;
 
     public async Task RestoreAsync()
     {
@@ -205,6 +201,7 @@ public sealed class LiveRecordingQueueService
             }
         }
 
+        Guid serverJobId;
         await _serverUploadGate.WaitAsync();
         try
         {
@@ -222,25 +219,22 @@ public sealed class LiveRecordingQueueService
                 await File.WriteAllTextAsync(assetPath, assetId.ToString());
             }
 
-            Guid jobId;
             if (File.Exists(jobPath) && Guid.TryParse(await File.ReadAllTextAsync(jobPath), out var savedJob))
-                jobId = savedJob;
+                serverJobId = savedJob;
             else
             {
                 await SetStatusAsync(item, "WAV загружен; ставим транскрибацию в очередь PersonalHub…");
                 var queued = await client.EnqueueTranscriptionAsync(assetId, assetId);
-                jobId = ReadGuid(queued, "job_id")
+                serverJobId = ReadGuid(queued, "job_id")
                     ?? throw new InvalidOperationException("PersonalHub не вернул job_id транскрибации.");
-                await File.WriteAllTextAsync(jobPath, jobId.ToString());
+                await File.WriteAllTextAsync(jobPath, serverJobId.ToString());
             }
-            await _serverUploadGate.ReleaseAsync();
-            await TrackServerJobsAsync(item, client, jobId);
         }
-        catch
+        finally
         {
             _serverUploadGate.Release();
-            throw;
         }
+        await TrackServerJobsAsync(item, client, serverJobId);
     }
 
     private async Task TrackServerJobsAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId)
