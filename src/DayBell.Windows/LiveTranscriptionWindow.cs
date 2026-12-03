@@ -54,7 +54,7 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfButton _pause = CreateTransportButton("M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза", false);
     private readonly WpfButton _stop = CreateTransportButton("M 3,3 H 15 V 15 H 3 Z", "Завершить запись", false);
     private readonly WpfButton _retry = new() { Visibility = Visibility.Collapsed, IsEnabled = false };
-    private readonly WpfButton _queueToggle = new() { Content = "Очередь (0)", MinWidth = 110, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
+    private readonly WpfButton _queueToggle = new() { Content = "Очередь (0)", MinWidth = 110, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = true };
     private readonly Border _queuePanel = new() { Width = 340, Padding = new WpfThickness(12), Margin = new WpfThickness(12, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel _queueRows = new();
     private readonly LiveRecordingQueueService _recordingQueue;
@@ -923,6 +923,8 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void RefreshQueuePanel()
     {
+        // The queue panel is also useful when empty, so its toggle must never be disabled.
+        _queueToggle.IsEnabled = true;
         if (!Dispatcher.CheckAccess()) { _ = Dispatcher.InvokeAsync(RefreshQueuePanel); return; }
         _queueRows.Children.Clear();
         var items = _recordingQueue.Items;
