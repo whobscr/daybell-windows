@@ -11,6 +11,7 @@
   <ItemGroup>
     <Resource Include="Assets\daybell.ico" />
     <Content Include="..\..\runtime\local_audio_worker.py" Link="runtime\local_audio_worker.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\runtime\model_manager.py" Link="runtime\model_manager.py" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\DayBell.Core\DayBell.Core.csproj" />
     <ProjectReference Include="..\DayBell.Windows.Tray\DayBell.Windows.Tray.csproj" />
     <PackageReference Include="MaterialDesignThemes" Version="5.2.1" />
