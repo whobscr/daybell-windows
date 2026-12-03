@@ -146,9 +146,9 @@ public sealed class LiveTranscriptionWindow : Window
             Width = 18,
             Height = 18,
             Stretch = Stretch.Uniform,
-            Fill = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black,
             IsHitTestVisible = false
         };
+        path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DayBellText");
         button.ToolTip = tooltip;
     }
 
@@ -160,9 +160,9 @@ public sealed class LiveTranscriptionWindow : Window
             Width = 18,
             Height = 18,
             Stretch = Stretch.Uniform,
-            Fill = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black,
             IsHitTestVisible = false
         };
+        path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DayBellText");
         return new WpfButton
         {
             Content = path,
@@ -192,7 +192,11 @@ public sealed class LiveTranscriptionWindow : Window
         {
             var microphones = WasapiLiveAudioCapture.EnumerateCaptureDevices();
             _microphoneDevicePicker.ItemsSource = microphones;
-            if (microphones.Count > 0) _microphoneDevicePicker.SelectedIndex = 0;
+            if (microphones.Count > 0)
+            {
+                var defaultMicrophone = WasapiLiveAudioCapture.GetDefaultCaptureDeviceId();
+                _microphoneDevicePicker.SelectedItem = microphones.FirstOrDefault(x => x.Id == defaultMicrophone) ?? microphones[0];
+            }
             else
             {
                 _microphone.IsChecked = false;
@@ -203,7 +207,11 @@ public sealed class LiveTranscriptionWindow : Window
 
             var outputs = WasapiLiveAudioCapture.EnumerateRenderDevices();
             _systemDevicePicker.ItemsSource = outputs;
-            if (outputs.Count > 0) _systemDevicePicker.SelectedIndex = 0;
+            if (outputs.Count > 0)
+            {
+                var defaultOutput = WasapiLiveAudioCapture.GetDefaultRenderDeviceId();
+                _systemDevicePicker.SelectedItem = outputs.FirstOrDefault(x => x.Id == defaultOutput) ?? outputs[0];
+            }
             else
             {
                 _systemAudio.IsChecked = false;
