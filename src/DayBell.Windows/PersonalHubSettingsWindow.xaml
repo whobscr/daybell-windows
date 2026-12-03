@@ -121,6 +121,18 @@
             </Border>
             <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
               <StackPanel>
+                <TextBlock Text="Библиотеки локальной обработки" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
+                <TextBlock Text="Отдельное ML-окружение для запуска Whisper, pyannote и SpeechBrain. Установка большая и выполняется только по кнопке; системный Python и другие приложения не затрагиваются." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                <WrapPanel HorizontalAlignment="Right">
+                  <Button x:Name="InstallMlEnvironmentButton" Content="Установить ML-зависимости" Click="InstallMlEnvironment_Click" Margin="0,0,8,8" />
+                  <Button x:Name="CheckMlEnvironmentButton" Content="Проверить зависимости" Click="CheckMlEnvironment_Click" Margin="0,0,0,8" />
+                </WrapPanel>
+                <TextBlock x:Name="MlEnvironmentStatusText" Text="ML-зависимости ещё не проверены." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" />
+                <TextBlock Text="Будут установлены PyTorch с CUDA 12.6, faster-whisper, pyannote.audio и SpeechBrain. Модели и зависимости — разные загрузки: скачанные веса сохраняются при удалении ML-окружения." FontSize="10" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+              </StackPanel>
+            </Border>
+            <Border Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
+              <StackPanel>
                 <TextBlock Text="Ограничения ресурсов компьютера" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" />
                 <TextBlock Text="Настройки для подбора параметров под CPU, оперативную память и видеокарту. Для GTX 1650 с 4 GB VRAM разумно начинать с последовательного выполнения тяжёлых этапов." FontSize="11" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,4,0,12" />
                 <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Потоки CPU" VerticalAlignment="Center" Foreground="{DynamicResource DayBellText}"/><TextBox x:Name="LocalAudioCpuThreadsBox" Grid.Column="1" Tag="Например, 4" Width="110" HorizontalAlignment="Left"/></Grid>
