@@ -310,9 +310,22 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requ
         return raw_turns, "cpu-fallback"
 
 
+def _load_speaker_encoder(model_path: Path, savedir: Path, device: str):
+    """Load ECAPA without symlinks: Windows commonly denies symlink creation."""
+    from speechbrain.inference.speaker import EncoderClassifier
+    from speechbrain.utils.fetching import LocalStrategy
+
+    return EncoderClassifier.from_hparams(
+        source=str(model_path),
+        savedir=str(savedir),
+        overrides={"pretrained_path": str(model_path)},
+        run_opts={"device": device},
+        local_strategy=LocalStrategy.COPY,
+    )
+
+
 def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, requested_device: str, allow_cpu_fallback: bool) -> tuple[dict[str, list[float]], str]:
     import torch
-    from speechbrain.inference.speaker import EncoderClassifier
 
     grouped: dict[str, list[tuple[int, int]]] = defaultdict(list)
     with wave.open(str(audio_path), "rb") as audio:
@@ -336,11 +349,7 @@ def _extract_embeddings(audio_path: Path, turns: list[dict], model_path: Path, r
     savedir.mkdir(parents=True, exist_ok=True)
 
     def encode_on(target_device: str) -> dict[str, list[float]]:
-        encoder = EncoderClassifier.from_hparams(
-            source=str(model_path), savedir=str(savedir),
-            overrides={"pretrained_path": str(model_path)},
-            run_opts={"device": target_device},
-        )
+        encoder = _load_speaker_encoder(model_path, savedir, target_device)
         result: dict[str, list[float]] = {}
         try:
             with wave.open(str(audio_path), "rb") as audio:
