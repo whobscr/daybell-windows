@@ -61,7 +61,7 @@ CATALOG = {
         "compute_type": "auto",
     },
 }
-HF_HUB_VERSION = "0.28.1"
+HF_HUB_VERSION = "0.34.4"
 
 
 def data_root() -> Path:
@@ -135,7 +135,7 @@ def _ensure_huggingface_hub() -> None:
 
     command = [
         sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
-        "--upgrade", "--target", package_path, f"huggingface_hub=={HF_HUB_VERSION}",
+        "--upgrade", "--target", package_path, f"huggingface_hub=={HF_HUB_VERSION}", "hf_xet>=1.1.0",
     ]
     environment = os.environ.copy()
     environment["PYTHONPATH"] = package_path + os.pathsep + environment.get("PYTHONPATH", "")
