@@ -132,7 +132,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         SelectComboValue(SpeakerEmbeddingModelBox, settings.SpeakerEmbeddingModel);
         SelectComboValue(SpeakerEmbeddingDeviceBox, settings.SpeakerEmbeddingDevice);
         LocalAudioCpuThreadsBox.Text = settings.CpuThreads.ToString();
-        LocalAudioGpuMemoryLimitBox.Text = settings.GpuMemoryReservePercent.ToString();
+        LocalAudioGpuMemoryReserveBox.Text = settings.GpuMemoryReservePercent.ToString();
         LocalAudioWhisperBatchSizeBox.Text = settings.WhisperBatchSize.ToString();
         SelectComboValue(LocalAudioMaxConcurrentModelsBox, "1");
         SelectComboValue(LocalAudioWhisperComputeTypeBox, settings.WhisperComputeType);

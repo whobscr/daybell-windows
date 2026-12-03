@@ -98,7 +98,6 @@ public sealed class LocalAudioProcessingSettingsTests
             Assert.Equal("auto", actual.FinalAsrDevice);
             Assert.Equal(5, actual.GpuMemoryReservePercent);
             Assert.Equal(1, actual.MaxConcurrentModels);
-            Assert.Equal(5, actual.GpuMemoryReservePercent);
             Assert.True(actual.AllowCpuFallback);
         }
         finally
