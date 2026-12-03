@@ -568,6 +568,10 @@ def transcribe(params: dict[str, Any]) -> dict:
             prepared_audio, whisper_path, final_device, compute_type, cpu_threads,
             allow_cpu_fallback, language, beam_size, word_timestamps, batch_size,
         )
+        if len(segments) > 100_000:
+            raise ValueError("Транскрипт содержит больше 100 000 сегментов — лимит PersonalHub.")
+        if len(full_text) > 2_000_000:
+            raise ValueError("Текст транскрипта превышает лимит PersonalHub в 2 000 000 символов.")
 
         gc.collect()
         try:
@@ -621,6 +625,8 @@ def transcribe(params: dict[str, Any]) -> dict:
              "end": max(0.0, turn["end"] + timeline_offset)}
             for turn in turns
         ]
+        if len(speakers) > 100 or len(absolute_turns) > 100_000:
+            raise ValueError("Результат диаризации превышает лимиты PersonalHub.")
         return {
             "text": full_text,
             "language": detected_language,
