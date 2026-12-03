@@ -60,7 +60,7 @@ def inspect_audio(source_path: str) -> dict:
                 if stream.start_time is not None and stream.time_base is not None else 0.0
             )
             metadata = stream.metadata or {}
-            # PyAV exposes this as an enum-like flag object; it supports bitwise\n            # checks but is not necessarily convertible with int().\n            disposition = getattr(stream, "disposition", 0)
+            # PyAV exposes disposition as an enum-like flag object.\n            # Check its default bit directly without converting it to int().\n            disposition = getattr(stream, "disposition", 0)
             streams.append({
                 "stream_index": int(stream.index),
                 "codec": str(stream.codec_context.name or "unknown"),
