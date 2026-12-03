@@ -67,7 +67,7 @@ def inspect_audio(source_path: str) -> dict:
                 "codec": str(stream.codec_context.name or "unknown"),
                 "sample_rate_hz": int(stream.codec_context.sample_rate or 0),
                 "channels": int(stream.codec_context.channels or 0),
-                "channel_layout": str(stream.codec_context.layout.name or ""),
+                "channel_layout": str(getattr(stream.codec_context.layout, "name", "") or ""),
                 "duration_seconds": duration,
                 "start_seconds": start,
                 "language": metadata.get("language"),
@@ -165,7 +165,7 @@ def _mix_wav_tracks(track_paths: list[Path], offsets: list[float], destination: 
                 length = chunk_end - chunk_start
                 accumulator = np.zeros(length, dtype=np.float32)
                 counts = np.zeros(length, dtype=np.float32)
-                for reader, track_start, track_end in zip(starts, ends, readers, strict=True):
+                for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
                     overlap_start = max(chunk_start, track_start)
                     overlap_end = min(chunk_end, track_end)
                     if overlap_end <= overlap_start:
@@ -212,7 +212,10 @@ def _match_profile(embedding: list[float], profiles: list[dict]) -> str | None:
     for profile in profiles:
         vector = profile.get("embedding")
         profile_id = profile.get("id")
-        if not isinstance(vector, list) or len(vector) != len(embedding) or not profile_id:
+        if (profile.get("embedding_model") != ECAPA_MODEL
+                or profile.get("embedding_model_version") != ECAPA_MODEL
+                or profile.get("embedding_preprocessing") != ECAPA_PREPROCESSING
+                or not isinstance(vector, list) or len(vector) != len(embedding) or not profile_id):
             continue
         try:
             score = sum(float(a) * float(b) for a, b in zip(embedding, vector, strict=True))
@@ -389,13 +392,16 @@ def _normalise_speaker_labels(raw_turns: list[dict]) -> tuple[list[dict], dict[s
     return turns, mapping
 
 
-def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, compute_type: str, cpu_threads: int, allow_cpu_fallback: bool, language: str, beam_size: int, word_timestamps: bool) -> tuple[list[dict], str, str]:
+def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, compute_type: str, cpu_threads: int, allow_cpu_fallback: bool, language: str, beam_size: int, word_timestamps: bool) -> tuple[list[dict], str, str, str]:
     from faster_whisper import WhisperModel
-
-    device = "cuda" if requested_device in ("auto", "cuda") else "cpu"
-    if requested_device == "cuda" and not allow_cpu_fallback:
-        # The model constructor will still validate CUDA runtime availability.
-        device = "cuda"
+    try:
+        import torch
+        cuda_available = bool(torch.cuda.is_available())
+    except Exception:
+        cuda_available = False
+    device = "cuda" if requested_device in ("auto", "cuda") and cuda_available else "cpu"
+    if requested_device == "cuda" and not cuda_available and not allow_cpu_fallback:
+        raise RuntimeError("Для Whisper запрошена CUDA, но PyTorch не видит совместимый GPU.")
     chosen_compute = compute_type if device == "cuda" else "int8"
     try:
         model = WhisperModel(
@@ -408,7 +414,11 @@ def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, comp
                 word_timestamps=bool(word_timestamps), condition_on_previous_text=True,
             )
             segments = []
+            text_parts = []
             for item in iterator:
+                segment_text = str(getattr(item, "text", "") or "")
+                if segment_text.strip():
+                    text_parts.append(segment_text)
                 words = getattr(item, "words", None) or []
                 if word_timestamps and words:
                     for word in words:
@@ -428,7 +438,7 @@ def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, comp
                             "text": text,
                         })
             detected_language = getattr(info, "language", None) or language or "unknown"
-            return segments, str(detected_language), device
+            return segments, str(detected_language), device, "".join(text_parts).strip()
         finally:
             del model
     except Exception:
@@ -445,7 +455,11 @@ def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, comp
                 word_timestamps=bool(word_timestamps), condition_on_previous_text=True,
             )
             segments = []
+            text_parts = []
             for item in iterator:
+                segment_text = str(getattr(item, "text", "") or "")
+                if segment_text.strip():
+                    text_parts.append(segment_text)
                 words = getattr(item, "words", None) or []
                 if word_timestamps and words:
                     for word in words:
@@ -459,7 +473,7 @@ def _run_whisper(audio_path: Path, model_path: Path, requested_device: str, comp
                         segments.append({"start": max(0.0, float(item.start)),
                                          "end": max(0.0, float(item.end)), "text": text})
             detected_language = getattr(info, "language", None) or language or "unknown"
-            return segments, str(detected_language), "cpu-fallback"
+            return segments, str(detected_language), "cpu-fallback", "".join(text_parts).strip()
         finally:
             del model
 
@@ -478,7 +492,6 @@ def transcribe(params: dict[str, Any]) -> dict:
     model_status = model_manager.model_status(model_id)
     if not model_status["installed"]:
         raise FileNotFoundError(f"Модель Whisper '{model_id}' не установлена.")
-    diarization_status = model_manager.model_status(DIARIZATION_MODEL.replace("/", "-"))
     # Model IDs in the manager are stable UI IDs, not repository names.
     diarization_id = "pyannote-speaker-diarization-community-1"
     diarization_status = model_manager.model_status(diarization_id)
@@ -510,16 +523,10 @@ def transcribe(params: dict[str, Any]) -> dict:
         work_dir = Path(temporary)
         prepared_audio, timeline_offset = prepare_audio(str(path), stream_indices, work_dir)
         whisper_path = Path(model_status["path"])
-        segments, detected_language, whisper_device = _run_whisper(
+        segments, detected_language, whisper_device, full_text = _run_whisper(
             prepared_audio, whisper_path, final_device, compute_type, cpu_threads,
             allow_cpu_fallback, language, beam_size, word_timestamps,
         )
-        for segment in segments:
-            segment["start"] += timeline_offset
-            segment["end"] += timeline_offset
-        full_text = " ".join(
-            str(segment["text"]).strip() for segment in segments if str(segment["text"]).strip()
-        ).strip()
 
         gc.collect()
         try:
@@ -535,6 +542,9 @@ def transcribe(params: dict[str, Any]) -> dict:
         )
         turns, speaker_mapping = _normalise_speaker_labels(raw_turns)
         _assign_speakers(segments, turns)
+        for segment in segments:
+            segment["start"] += timeline_offset
+            segment["end"] += timeline_offset
         embeddings = _extract_embeddings(
             prepared_audio, raw_turns, Path(embedding_status["path"]),
             embedding_device, allow_cpu_fallback,
