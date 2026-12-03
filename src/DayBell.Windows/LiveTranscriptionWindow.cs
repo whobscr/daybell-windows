@@ -930,7 +930,7 @@ public sealed class LiveTranscriptionWindow : Window
             if (!string.IsNullOrWhiteSpace(item.Error)) row.Children.Add(new TextBlock { Text = item.Error, TextWrapping = TextWrapping.Wrap, Foreground = WpfBrushes.IndianRed });
             var actions = new StackPanel { Orientation = WpfOrientation.Horizontal };
             var actionLabel = item.Status.StartsWith("Восстановлена после аварийного завершения", StringComparison.OrdinalIgnoreCase)
-                ? "Обработать восстановленную запись"
+                ? "Обработать"
                 : "Отправить / повторить";
             var retry = new WpfButton { Content = actionLabel, Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44 };
             retry.Click += (_, _) => _recordingQueue.Retry(item);
