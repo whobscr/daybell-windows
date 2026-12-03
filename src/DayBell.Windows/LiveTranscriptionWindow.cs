@@ -63,10 +63,14 @@ public sealed class LiveTranscriptionWindow : Window
         MinWidth = 620;
         MinHeight = 440;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = System.Windows.Application.Current.TryFindResource("DayBellBackground") as WpfBrush ?? WpfBrushes.White;
-        Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black;
+        // Use dynamic palette resources so this independently-created window follows theme changes.
+        SetResourceReference(BackgroundProperty, "DayBellSurface");
+        SetResourceReference(ForegroundProperty, "DayBellText");
+        _transcript.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellCard");
+        _transcript.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "DayBellText");
 
         var root = new DockPanel { Margin = new WpfThickness(22) };
+        root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "DayBellSurface");
         var controls = new StackPanel();
         controls.Children.Add(new TextBlock
         {
