@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 from pathlib import Path, PurePosixPath
+import model_manager
 PROTOCOL_VERSION = "1"
 RUNTIME_VERSION = "0.2.0"
 MODEL_ID = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
@@ -140,8 +141,26 @@ def dispatch(message):
         method = message.get("method")
         if method == "health": result = health()
         elif method == "models.list": result = {"models": [model_status()]}
-        elif method == "models.install": result = install_model(str(params.get("model_id", "")))
-        elif method == "models.remove": result = remove_model(str(params.get("model_id", "")))
+        elif method == "models.catalog": result = {"models": model_manager.list_models()}
+        elif method == "models.install":
+            model_id = str(params.get("model_id", ""))
+            result = install_model(model_id) if model_id == MODEL_ID else model_manager.install_model(
+                model_id, str(params.get("hf_token") or "") or None)
+        elif method == "models.remove":
+            model_id = str(params.get("model_id", ""))
+            result = remove_model(model_id) if model_id == MODEL_ID else model_manager.remove_model(model_id)
+        elif method == "whisper.status":
+            model_id = str(params.get("model_id", "small"))
+            if not model_id.startswith("faster-whisper-"): model_id = "faster-whisper-" + model_id
+            result = model_manager.model_status(model_id)
+        elif method == "whisper.install":
+            model_id = str(params.get("model_id", "small"))
+            if not model_id.startswith("faster-whisper-"): model_id = "faster-whisper-" + model_id
+            result = model_manager.install_model(model_id)
+        elif method == "whisper.remove":
+            model_id = str(params.get("model_id", "small"))
+            if not model_id.startswith("faster-whisper-"): model_id = "faster-whisper-" + model_id
+            result = model_manager.remove_model(model_id)
         else: raise ValueError(f"Unknown method: {method}")
         return {"id": request_id, "result": result}
     except Exception as exc:
