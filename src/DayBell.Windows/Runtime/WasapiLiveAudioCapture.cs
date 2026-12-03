@@ -49,7 +49,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     {
         using var enumerator = new MMDeviceEnumerator();
         try { return enumerator.GetDefaultAudioEndpoint(flow, role).ID; }
-        catch (NAudio.CoreAudioApi.Exceptions.MmException) { return null; }
+        catch (Exception) { return null; }
     }
 
     public static IReadOnlyList<AudioEndpointInfo> EnumerateCaptureDevices() => Enumerate(DataFlow.Capture);
