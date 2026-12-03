@@ -67,14 +67,38 @@ FFmpeg adds about 23 MB to the download and does not install a global ffmpeg.exe
 does not delete model weights, the private base Python runtime, Hugging Face token,
 or user data. Installation is retryable after a failed/partial pip operation.
 
-## Important implementation boundary
+## Local inference handlers
 
-The model manager downloads and inventories model weights; the dependency manager
-installs the inference libraries separately. Neither component provides the actual
-Whisper, diarization or speaker-embedding inference handlers yet. The current local
-recording processor therefore still depends on those sidecar handlers being implemented
-and validated separately. The existing PersonalHub server route remains the reliable
-processing path until the full pipeline is connected.
+The worker now exposes `audio.inspect`, `audio.transcribe`, `gpu.status`, and
+`gpu.plan`. Media inspection and preparation use PyAV (the FFmpeg-backed dependency
+installed with faster-whisper): selected audio streams are decoded to mono 16 kHz PCM,
+kept aligned by their stream timestamps, and averaged into one waveform before inference.
+If no stream selection is supplied, the default audio stream is used.
+
+The final pass runs the selected faster-whisper model, then pyannote Community-1
+diarization, then SpeechBrain ECAPA embeddings. Heavy models are loaded sequentially;
+the Whisper model is released before diarization and the diarization pipeline is released
+before ECAPA. CUDA is attempted only when PyTorch reports it available; failed CUDA
+execution can fall back to CPU when the saved setting allows it. The default ECAPA
+execution is CPU to match PersonalHub's `personalhub-ecapa-v1` preprocessing contract.
+
+Speaker labels are recording-local. ECAPA vectors use the same 16 kHz mono PCM16,
+1.5-second minimum, 30-second per-speaker cap, 8-second embedding chunks, L2
+normalization, cosine threshold (0.55), and best-vs-second-best margin (0.08) as
+PersonalHub. Only compatible cached profiles are considered. PersonalHub still
+re-validates profile matches on submission. Unmatched speakers remain unassigned;
+the worker never enrolls a new profile automatically.
+
+The result contains the transcript, word-level timestamps when available, speaker
+turns, segment-to-speaker assignments, and normalized embeddings. The existing Windows
+processor protects the structured result with DPAPI before submission and retries the
+same idempotency key if PersonalHub is unavailable. The original recording is not sent
+on a successful local route.
+
+These handlers are covered by Python unit tests, but CUDA/CTranslate2 compatibility,
+pyannote runtime behavior, audio quality, latency, and peak memory still require
+validation on the target Windows laptop. The server-side PersonalHub route remains the
+default and fallback until that acceptance testing is complete.
 
 ## Tests
 
