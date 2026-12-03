@@ -84,11 +84,12 @@ execution can fall back to CPU when the saved setting allows it. The default ECA
 execution is CPU to match PersonalHub's `personalhub-ecapa-v1` preprocessing contract.
 
 Speaker labels are recording-local. ECAPA vectors use the same 16 kHz mono PCM16,
-1.5-second minimum, 30-second per-speaker cap, 8-second embedding chunks, L2
-normalization, cosine threshold (0.55), and best-vs-second-best margin (0.08) as
-PersonalHub. Only compatible cached profiles are considered. PersonalHub still
-re-validates profile matches on submission. Unmatched speakers remain unassigned;
-the worker never enrolls a new profile automatically.
+1.5-second minimum, 30-second per-speaker cap, 8-second embedding chunks, and L2
+normalization as PersonalHub. The client sends vectors with the exact
+`personalhub-ecapa-v1` contract but does not assign profile IDs. PersonalHub matches
+against its current profile set during submission, so the server remains the single
+source of truth. Unmatched speakers remain unassigned; the worker never enrolls a new
+profile automatically.
 
 The result contains the transcript, word-level timestamps when available, speaker
 turns, segment-to-speaker assignments, and normalized embeddings. The existing Windows
