@@ -81,6 +81,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             await LoadGoogleCalendarSettingsAsync();
             await LoadLocalAudioSettingsAsync();
             await LoadHuggingFaceTokenAsync();
+            await RefreshMlEnvironmentStatusAsync();
             await RefreshManagedModelStatusesAsync();
         };
     }
@@ -366,6 +367,18 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         CheckMlEnvironmentButton.IsEnabled = false;
         try
         {
+            await RefreshMlEnvironmentStatusAsync();
+        }
+        finally
+        {
+            CheckMlEnvironmentButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshMlEnvironmentStatusAsync()
+    {
+        try
+        {
             var settings = await _localAudioSettingsStore.LoadAsync();
             var status = await new LocalAudioRuntimeClient(settings.PythonExecutable).GetMlEnvironmentStatusAsync();
             MlEnvironmentStatusText.Text = FormatMlEnvironmentStatus(status);
@@ -373,10 +386,6 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         catch (Exception exception)
         {
             MlEnvironmentStatusText.Text = $"Не удалось проверить ML-зависимости: {exception.Message}";
-        }
-        finally
-        {
-            CheckMlEnvironmentButton.IsEnabled = true;
         }
     }
 
