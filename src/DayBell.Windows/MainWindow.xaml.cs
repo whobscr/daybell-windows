@@ -87,7 +87,8 @@ public partial class MainWindow : Window
             _reconcileTimer.Stop();
             _calendarProjectionTimer.Stop();
             _realtimeSyncCancellation?.Cancel();
-            _liveTranscriptionWindow?.Close();
+            // Application.Shutdown closes remaining windows on explicit process exit.
+            // Do not call Close() on the live window here: its user-close path is hide-only.
             _trayIcon.Dispose();
         };
     }
