@@ -52,7 +52,11 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfButton _start = CreateTransportButton("M 2,1 L 14,9 L 2,17 Z", "Начать запись");
     private readonly WpfButton _pause = CreateTransportButton("M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза", false);
     private readonly WpfButton _stop = CreateTransportButton("M 3,3 H 15 V 15 H 3 Z", "Завершить запись", false);
-    private readonly WpfButton _retry = new() { Content = "Повторить сохранение", MinWidth = 150, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
+    private readonly WpfButton _retry = new() { Visibility = Visibility.Collapsed, IsEnabled = false };
+    private readonly WpfButton _queueToggle = new() { Content = "Очередь (0)", MinWidth = 110, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
+    private readonly Border _queuePanel = new() { Width = 340, Padding = new WpfThickness(12), Margin = new WpfThickness(12, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly StackPanel _queueRows = new();
+    private readonly LiveRecordingQueueService _recordingQueue;
     private readonly StringBuilder _finalized = new();
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
@@ -127,13 +131,8 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
         buttons.Children.Add(_stop);
-        buttons.Children.Add(_retry);
-        _retry.Click += async (_, _) =>
-        {
-            if (_recordingPath is null || _occurrenceId is null || !File.Exists(_recordingPath)) return;
-            _retry.IsEnabled = false;
-            await SubmitRecordingAsync(_occurrenceId.Value, _recordingPath);
-        };
+        buttons.Children.Add(_queueToggle);
+        _queueToggle.Click += (_, _) => _queuePanel.Visibility = _queuePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         var copyButton = new WpfButton
         {
             Content = "Копировать",
@@ -166,6 +165,13 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(_diagnostics);
         DockPanel.SetDock(controls, Dock.Top);
         root.Children.Add(controls);
+        var queueLayout = new DockPanel();
+        queueLayout.Children.Add(new TextBlock { Text = "Очередь записей", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new WpfThickness(0, 0, 0, 8) });
+        queueLayout.Children.Add(new ScrollViewer { Content = _queueRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        _queuePanel.Child = queueLayout;
+        _queuePanel.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellCard");
+        DockPanel.SetDock(_queuePanel, Dock.Right);
+        root.Children.Add(_queuePanel);
         root.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(8),
@@ -174,6 +180,9 @@ public sealed class LiveTranscriptionWindow : Window
         });
         Content = root;
 
+        _recordingQueue = new LiveRecordingQueueService(_credentialStore);
+        _recordingQueue.Changed += RefreshQueuePanel;
+        RefreshQueuePanel();
         _start.Click += Start_Click;
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
@@ -773,7 +782,10 @@ public sealed class LiveTranscriptionWindow : Window
                     return;
                 }
                 AppendDiagnostic("INFO", $"Запись сохранена: {recording.FullName}; размер: {recording.Length:N0} байт; длительность сессии: {DateTimeOffset.UtcNow - _sessionStartedAt}. Маршрут: {(_useLocalTranscription ? "локальный" : "серверный")}.");
-                await SubmitRecordingAsync(occurrenceId, _recordingPath);
+                _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription);
+                _recordingPath = null;
+                _occurrenceId = null;
+                SetStatus("Запись добавлена в очередь. Обработка продолжится в фоне; можно начинать следующую встречу.");
             }
             else if (_recordingPath is not null)
             {
@@ -790,6 +802,42 @@ public sealed class LiveTranscriptionWindow : Window
             }
         }
         finally { _stopping = false; }
+    }
+
+
+    private void RefreshQueuePanel()
+    {
+        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.InvokeAsync(RefreshQueuePanel); return; }
+        _queueRows.Children.Clear();
+        var items = _recordingQueue.Items;
+        var active = items.Count(item => item.IsProcessing);
+        var waiting = items.Count - active;
+        _queueToggle.Content = $"Очередь ({items.Count}) · {active} в работе";
+        _queueToggle.IsEnabled = items.Count > 0;
+        if (items.Count == 0)
+        {
+            _queueRows.Children.Add(new TextBlock { Text = "Нет записей, требующих внимания.", TextWrapping = TextWrapping.Wrap });
+            return;
+        }
+        _queueRows.Children.Add(new TextBlock { Text = $"Всего: {items.Count} · обрабатывается: {active} · ожидает: {waiting}", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 0, 0, 8) });
+        foreach (var item in items.OrderByDescending(x => x.CreatedAt))
+        {
+            var row = new StackPanel { Margin = new WpfThickness(0, 0, 0, 12) };
+            row.Children.Add(new TextBlock { Text = $"{item.CreatedAt:dd.MM.yyyy HH:mm:ss} · {item.OccurrenceId.ToString("N")[..8]}", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            row.Children.Add(new TextBlock { Text = $"{item.Duration:hh\\:mm\\:ss} · {item.SizeBytes:N0} байт · {(item.UseLocal ? "локальная GPU" : "сервер")}", Foreground = WpfBrushes.Gray });
+            row.Children.Add(new TextBlock { Text = item.Status, TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 3, 0, 3) });
+            if (!string.IsNullOrWhiteSpace(item.Error)) row.Children.Add(new TextBlock { Text = item.Error, TextWrapping = TextWrapping.Wrap, Foreground = WpfBrushes.IndianRed });
+            var actions = new StackPanel { Orientation = WpfOrientation.Horizontal };
+            var retry = new WpfButton { Content = "Повторить", Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) };
+            retry.Click += (_, _) => _recordingQueue.Retry(item);
+            actions.Children.Add(retry);
+            var remove = new WpfButton { Content = "Удалить локально", Padding = new WpfThickness(8, 4, 8, 4), Margin = new WpfThickness(6, 0, 0, 0), IsEnabled = !item.IsProcessing };
+            remove.Click += (_, _) => { if (MessageBox.Show("Удалить WAV и маркеры этой записи? Это действие нельзя отменить.", "DayBell", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) _recordingQueue.RemoveLocal(item); };
+            actions.Children.Add(remove);
+            row.Children.Add(actions);
+            row.Children.Add(new Separator { Margin = new WpfThickness(0, 8, 0, 0) });
+            _queueRows.Children.Add(row);
+        }
     }
 
     private string? RecoverPendingRecordings()
@@ -822,7 +870,8 @@ public sealed class LiveTranscriptionWindow : Window
     {
         // Repair local recordings before any network/credential dependency. Recovery
         // must still happen when PersonalHub is unavailable or not yet connected.
-        var pending = RecoverPendingRecordings();
+        await _recordingQueue.RestoreAsync();
+        string? pending = null;
         try
         {
             var credentials = await _credentialStore.LoadAsync()
