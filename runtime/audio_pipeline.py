@@ -145,6 +145,10 @@ def _extract_stream(source_path: str, stream_index: int, destination: Path) -> t
 
 
 def _mix_wav_tracks(track_paths: list[Path], offsets: list[float], destination: Path) -> float:
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
     readers = [wave.open(str(path), "rb") for path in track_paths]
     try:
         for reader in readers:
@@ -164,26 +168,47 @@ def _mix_wav_tracks(track_paths: list[Path], offsets: list[float], destination: 
             for chunk_start in range(0, total_frames, chunk_size):
                 chunk_end = min(total_frames, chunk_start + chunk_size)
                 length = chunk_end - chunk_start
-                accumulator = [0.0] * length
-                counts = [0] * length
-                for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
-                    overlap_start = max(chunk_start, track_start)
-                    overlap_end = min(chunk_end, track_end)
-                    if overlap_end <= overlap_start:
-                        continue
-                    reader.setpos(overlap_start - track_start)
-                    samples = array.array("h")
-                    samples.frombytes(reader.readframes(overlap_end - overlap_start))
-                    target_start = overlap_start - chunk_start
-                    for sample_index, sample in enumerate(samples):
-                        index = target_start + sample_index
-                        accumulator[index] += sample
-                        counts[index] += 1
-                mixed = array.array("h")
-                for sample, count in zip(accumulator, counts, strict=True):
-                    value = sample / count if count else 0.0
-                    mixed.append(max(-32768, min(32767, int(round(value)))))
-                output.writeframes(mixed.tobytes())
+                if np is not None:
+                    accumulator = np.zeros(length, dtype=np.float32)
+                    counts = np.zeros(length, dtype=np.float32)
+                    for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
+                        overlap_start = max(chunk_start, track_start)
+                        overlap_end = min(chunk_end, track_end)
+                        if overlap_end <= overlap_start:
+                            continue
+                        reader.setpos(overlap_start - track_start)
+                        samples = np.frombuffer(
+                            reader.readframes(overlap_end - overlap_start), dtype="<i2"
+                        ).astype(np.float32)
+                        target_start = overlap_start - chunk_start
+                        target_end = target_start + samples.size
+                        accumulator[target_start:target_end] += samples
+                        counts[target_start:target_end] += 1.0
+                    present = counts > 0
+                    accumulator[present] /= counts[present]
+                    mixed = np.clip(accumulator, -32768, 32767).astype("<i2")
+                    output.writeframes(mixed.tobytes())
+                else:
+                    accumulator = [0.0] * length
+                    counts = [0] * length
+                    for reader, track_start, track_end in zip(readers, starts, ends, strict=True):
+                        overlap_start = max(chunk_start, track_start)
+                        overlap_end = min(chunk_end, track_end)
+                        if overlap_end <= overlap_start:
+                            continue
+                        reader.setpos(overlap_start - track_start)
+                        samples = array.array("h")
+                        samples.frombytes(reader.readframes(overlap_end - overlap_start))
+                        target_start = overlap_start - chunk_start
+                        for sample_index, sample in enumerate(samples):
+                            index = target_start + sample_index
+                            accumulator[index] += sample
+                            counts[index] += 1
+                    mixed = array.array("h")
+                    for sample, count in zip(accumulator, counts, strict=True):
+                        value = sample / count if count else 0.0
+                        mixed.append(max(-32768, min(32767, int(round(value)))))
+                    output.writeframes(mixed.tobytes())
         return origin
     finally:
         for reader in readers:
