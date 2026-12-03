@@ -31,6 +31,9 @@ public partial class App : WpfApplication
         }
 
         base.OnStartup(e);
+        // Keep the tray resident even when every visible window is closed.
+        // The only normal application exit is the explicit tray-menu Exit command.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
         EventManager.RegisterClassHandler(
             typeof(ComboBox),
             UIElement.PreviewMouseLeftButtonDownEvent,
