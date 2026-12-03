@@ -65,7 +65,7 @@ class AudioPipelineTests(unittest.TestCase):
             open=lambda *_args, **_kwargs: FakeContainer(),
             time_base=Fraction(1, 1_000_000),
             stream=SimpleNamespace(
-                Disposition=SimpleNamespace(DEFAULT=default_flag),
+                Disposition=SimpleNamespace(default=default_flag),
             ),
         )
         with tempfile.TemporaryDirectory() as temporary:
