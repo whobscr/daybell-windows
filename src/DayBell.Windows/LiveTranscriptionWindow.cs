@@ -211,7 +211,7 @@ public sealed class LiveTranscriptionWindow : Window
             _audioDeviceRefreshTimer.Start();
             if (_windowInitialized && _processingStateRestored &&
                 _trackedOccurrenceId is Guid occurrenceId &&
-                (_trackedTranscriptionJobId is not null || _trackedIntelligenceJobId is not null) &&
+                _trackedTranscriptionJobId is not null &&
                 (_jobTrackingTask is null || _jobTrackingTask.IsCompleted))
             {
                 AppendDiagnostic("INFO", "Окно снова открыто; проверяем актуальный статус серверных задач.");
@@ -992,24 +992,21 @@ public sealed class LiveTranscriptionWindow : Window
                 var existingTranscripts = await client.GetTranscriptsAsync(occurrenceId);
                 transcriptId = existingTranscripts.OrderByDescending(item => item.Version).FirstOrDefault()?.Id;
             }
-            if (transcriptId is Guid existingTranscriptId && intelligenceJobId is null)
-            {
-                var existingJobs = await client.GetMeetingIntelligenceJobsAsync(occurrenceId);
-                intelligenceJobId = existingJobs.FirstOrDefault(job => job.TranscriptId == existingTranscriptId)?.Id;
-            }
+            // The local route ends when the GPU pipeline finishes and its result is
+            // persisted in PersonalHub. Do not wait for or poll a server-side AI job here.
             _trackedOccurrenceId = occurrenceId;
+            _trackedTranscriptionJobId = null;
             _trackedTranscriptId = transcriptId;
-            _trackedIntelligenceJobId = intelligenceJobId;
+            _trackedIntelligenceJobId = null;
             var audioDeleted = TryDeleteFile(audioPath, "Локальная обработка завершилась, но не удалось удалить исходный WAV.");
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", outcome.TranscriptId is Guid submittedTranscriptId ? $"Локальная обработка завершилась успешно. transcriptId={submittedTranscriptId}." : "Идемпотентный результат уже был завершён ранее.");
             var cleanupWarning = audioDeleted ? string.Empty : $" Исходный WAV оставлен на диске: {audioPath}";
             SetStatus((transcriptId is Guid id
-                ? $"Транскрипт сохранён в PersonalHub ({id}). Отслеживаем асинхронный AI-анализ…"
-                : "Результат уже был обработан ранее.") + cleanupWarning);
-            if (transcriptId is Guid completedTranscriptId)
-                StartProcessingJobTracking(occurrenceId, null, intelligenceJobId, completedTranscriptId);
+                ? $"Локальная обработка на этом компьютере завершена. Транскрипт сохранён в PersonalHub ({id})."
+                : "Локальная обработка уже была завершена ранее.") + cleanupWarning);
+            PersistProcessingState();
         }
         catch (LocalAudioFallbackAllowedException exception)
         {
@@ -1112,7 +1109,7 @@ public sealed class LiveTranscriptionWindow : Window
             }
 
             if (_recordingPath is null && state.OccurrenceId is Guid occurrenceId &&
-                (state.TranscriptionJobId is not null || state.IntelligenceJobId is not null))
+                state.TranscriptionJobId is not null)
             {
                 AppendDiagnostic("INFO", "Восстанавливаем отслеживание серверной обработки из сохранённого состояния.");
                 StartProcessingJobTracking(
