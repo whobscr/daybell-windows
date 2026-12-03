@@ -171,7 +171,7 @@ public sealed class LiveTranscriptionWindow : Window
         queueLayout.Children.Add(queueHeader);
         queueLayout.Children.Add(new ScrollViewer { Content = _queueRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         _queuePanel.Child = queueLayout;
-        _queuePanel.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellCard");
+        _queuePanel.SetResourceReference(Border.BackgroundProperty, "DayBellCard");
         DockPanel.SetDock(_queuePanel, Dock.Right);
         root.Children.Add(_queuePanel);
         root.Children.Add(new Border
