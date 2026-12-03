@@ -39,7 +39,7 @@ def _av_module():
 
 
 def _container_start_seconds(container, av) -> float:
-    return float(container.start_time / av.time_base) if container.start_time is not None else 0.0
+    return float(container.start_time * av.time_base) if container.start_time is not None else 0.0
 
 
 def inspect_audio(source_path: str) -> dict:
@@ -424,6 +424,7 @@ def _run_whisper(
     word_timestamps: bool, batch_size: int, whisper_workers: int,
 ) -> tuple[list[dict], str, str, str]:
     from faster_whisper import WhisperModel
+
     batch_size = max(1, int(batch_size))
     beam_size = max(1, int(beam_size))
     whisper_workers = max(1, int(whisper_workers))
@@ -453,13 +454,64 @@ def _run_whisper(
                 "word_timestamps": bool(word_timestamps),
                 "without_timestamps": False,
                 "vad_filter": False,
-                "condition_on_previous_text": True,
             }
             if pipeline is not None:
                 options["batch_size"] = batch_size
-            iterator, info = transcriber.transcribe(str(audio_path), **options)
-            segments = []
-            text_parts = []
+                # BatchedInferencePipeline does not implement previous-text conditioning.
+                # It also requires each non-VAD input clip to fit in one 30-second window.
+                # Split the prepared PCM WAV into contiguous, timestamp-preserving chunks.
+                chunk_sources = []
+                chunk_seconds = 29
+                with wave.open(str(audio_path), "rb") as source:
+                    params = source.getparams()
+                    if (params.nchannels, params.sampwidth, params.framerate) != (1, 2, SAMPLE_RATE):
+                        raise ValueError("Batched Whisper expects the prepared mono 16 kHz PCM16 WAV.")
+                    chunk_frames = chunk_seconds * SAMPLE_RATE
+                    offset_frames = 0
+                    with tempfile.TemporaryDirectory(prefix="daybell-whisper-batch-") as temporary:
+                        while True:
+                            payload = source.readframes(chunk_frames)
+                            if not payload:
+                                break
+                            chunk_path = Path(temporary) / f"chunk-{offset_frames:012d}.wav"
+                            with wave.open(str(chunk_path), "wb") as chunk:
+                                chunk.setparams(params)
+                                chunk.writeframes(payload)
+                            chunk_sources.append((chunk_path, offset_frames / SAMPLE_RATE))
+                            offset_frames += len(payload) // (params.sampwidth * params.nchannels)
+                        segments, text_parts, detected_language = [], [], language or "unknown"
+                        for chunk_path, offset_seconds in chunk_sources:
+                            iterator, info = transcriber.transcribe(str(chunk_path), **options)
+                            detected_language = getattr(info, "language", None) or detected_language
+                            for item in iterator:
+                                segment_text = str(getattr(item, "text", "") or "")
+                                if segment_text.strip():
+                                    text_parts.append(segment_text)
+                                words = getattr(item, "words", None) or []
+                                if word_timestamps and words:
+                                    for word in words:
+                                        word_text = str(getattr(word, "word", "") or "")
+                                        if word_text.strip():
+                                            segments.append({
+                                                "start": max(0.0, offset_seconds + float(word.start)),
+                                                "end": max(0.0, offset_seconds + float(word.end)),
+                                                "text": word_text,
+                                            })
+                                elif segment_text.strip():
+                                    segments.append({
+                                        "start": max(0.0, offset_seconds + float(item.start)),
+                                        "end": max(0.0, offset_seconds + float(item.end)),
+                                        "text": segment_text.strip(),
+                                    })
+                actual_device = "cpu-fallback" if fallback else target_device
+                return segments, str(detected_language), actual_device, "".join(text_parts).strip()
+
+            # Standard Whisper supports previous-text conditioning; keep it enabled
+            # only on this path, where the option is actually honored.
+            iterator, info = transcriber.transcribe(
+                str(audio_path), condition_on_previous_text=True, **options
+            )
+            segments, text_parts = [], []
             for item in iterator:
                 segment_text = str(getattr(item, "text", "") or "")
                 if segment_text.strip():
@@ -474,14 +526,12 @@ def _run_whisper(
                                 "end": max(0.0, float(word.end)),
                                 "text": word_text,
                             })
-                else:
-                    text = segment_text.strip()
-                    if text:
-                        segments.append({
-                            "start": max(0.0, float(item.start)),
-                            "end": max(0.0, float(item.end)),
-                            "text": text,
-                        })
+                elif segment_text.strip():
+                    segments.append({
+                        "start": max(0.0, float(item.start)),
+                        "end": max(0.0, float(item.end)),
+                        "text": segment_text.strip(),
+                    })
             detected_language = getattr(info, "language", None) or language or "unknown"
             actual_device = "cpu-fallback" if fallback else target_device
             return segments, str(detected_language), actual_device, "".join(text_parts).strip()
@@ -495,6 +545,12 @@ def _run_whisper(
     except Exception:
         if device != "cuda" or not allow_cpu_fallback:
             raise
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
         gc.collect()
         return run_on("cpu", "int8", True)
 
