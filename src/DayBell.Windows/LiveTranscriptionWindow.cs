@@ -53,6 +53,7 @@ public sealed class LiveTranscriptionWindow : Window
     private DateTimeOffset _sessionStartedAt;
     private bool _closing;
     private bool _stopping;
+    private bool _useLocalTranscription = true;
 
     public LiveTranscriptionWindow()
     {
@@ -94,7 +95,7 @@ public sealed class LiveTranscriptionWindow : Window
         {
             if (_recordingPath is null || _occurrenceId is null || !File.Exists(_recordingPath)) return;
             _retry.IsEnabled = false;
-            await FinalizeAndSubmitAsync(_occurrenceId.Value, _recordingPath);
+            await SubmitRecordingAsync(_occurrenceId.Value, _recordingPath);
         };
         var copyButton = new WpfButton
         {
@@ -143,23 +144,31 @@ public sealed class LiveTranscriptionWindow : Window
                 throw new InvalidOperationException("Выберите хотя бы один источник аудио.");
 
             var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
-            if (!settings.Enabled)
-                throw new InvalidOperationException("Сначала включите локальную обработку в настройках DayBell.");
-            var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
-            var environment = await runtime.GetMlEnvironmentStatusAsync();
-            if (!environment.Installed)
-                throw new InvalidOperationException("ML-окружение не установлено или повреждено. Проверьте его в настройках локальной обработки.");
-            var models = await runtime.ListModelsAsync();
-            if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
-                throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локальной обработки.");
+            _useLocalTranscription = settings.Enabled;
+            if (_useLocalTranscription)
+            {
+                var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
+                var environment = await runtime.GetMlEnvironmentStatusAsync();
+                if (!environment.Installed)
+                    throw new InvalidOperationException("ML-окружение не установлено или повреждено. Проверьте его в настройках локальной обработки.");
+                var models = await runtime.ListModelsAsync();
+                if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
+                    throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локальной обработки.");
 
-            _status.Text = "Загружаем потоковую модель…";
-            _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+                _status.Text = "Загружаем потоковую модель…";
+                _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+            }
+            else
+            {
+                _status.Text = "Локальная транскрипция выключена. Записываем аудио для отправки на сервер…";
+            }
             _sessionStartedAt = DateTimeOffset.UtcNow;
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             Directory.CreateDirectory(recordingDirectory);
             _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
             _recorder = new LiveAudioWavRecorder(_recordingPath);
+            if (!_useLocalTranscription)
+                await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
             _microphone.IsEnabled = false;
             _systemAudio.IsEnabled = false;
@@ -170,7 +179,7 @@ public sealed class LiveTranscriptionWindow : Window
             _speakerPanel.Children.Clear();
             _speakerNames.Clear();
             _speakerOccurrenceLabels.Clear();
-            _status.Text = "Идёт распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки.";
+            _status.Text = _useLocalTranscription ? "Идёт локальное распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки." : "Идёт запись аудио. После завершения файл будет отправлен в PersonalHub для серверной транскрибации.";
         }
         catch (Exception exception)
         {
@@ -194,15 +203,18 @@ public sealed class LiveTranscriptionWindow : Window
             _status.Text = $"Ошибка захвата аудио: {exception.Message}");
         await _capture.StartAsync();
         var capture = _capture;
-        var session = _session!;
+        var session = _session;
         var cancellation = _captureCancellation.Token;
         _captureTask = Task.Run(async () =>
         {
             await foreach (var frame in capture.Frames.ReadAllAsync(cancellation))
             {
                 _recorder?.Write(frame);
-                var update = await session.SendAudioAsync(frame, cancellationToken: cancellation);
-                await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
+                if (session is not null)
+                {
+                    var update = await session.SendAudioAsync(frame, cancellationToken: cancellation);
+                    await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
+                }
             }
         }, cancellation);
     }
@@ -393,7 +405,7 @@ public sealed class LiveTranscriptionWindow : Window
                 finally { await session.DisposeAsync(); }
             }
             if (_recordingPath is not null && File.Exists(_recordingPath) && _occurrenceId is Guid occurrenceId)
-                await FinalizeAndSubmitAsync(occurrenceId, _recordingPath);
+                await SubmitRecordingAsync(occurrenceId, _recordingPath);
         }
         finally { _stopping = false; }
     }
@@ -424,10 +436,11 @@ public sealed class LiveTranscriptionWindow : Window
                     {
                         _recordingPath = pending;
                         _occurrenceId = pendingOccurrence;
+                        _useLocalTranscription = !File.Exists(pending + ".server");
                         var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
                         if (match is not null) _meetingPicker.SelectedItem = match;
                         _retry.IsEnabled = true;
-                        _status.Text = "Найдена незавершённая локальная live-запись. Нажмите «Повторить сохранение», чтобы выполнить финальную обработку и отправить результат.";
+                        _status.Text = "Найдена незавершённая live-запись. Нажмите «Повторить сохранение», чтобы отправить её и запустить обработку.";
                         return;
                     }
                 }
@@ -435,6 +448,62 @@ public sealed class LiveTranscriptionWindow : Window
             _status.Text = options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.";
         }
         catch (Exception exception) { _status.Text = $"Не удалось загрузить встречи из PersonalHub: {exception.Message}"; _start.IsEnabled = false; }
+    }
+
+    private async Task SubmitRecordingAsync(Guid occurrenceId, string audioPath)
+    {
+        if (_useLocalTranscription)
+        {
+            await FinalizeAndSubmitAsync(occurrenceId, audioPath);
+            return;
+        }
+
+        try
+        {
+            _status.Text = "Отправляем запись в PersonalHub…";
+            var credentials = await _credentialStore.LoadAsync()
+                ?? throw new InvalidOperationException("Сначала подключите PersonalHub в настройках DayBell.");
+            using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            var assetIdPath = audioPath + ".asset-id";
+            Guid assetId;
+            if (File.Exists(assetIdPath) && Guid.TryParse(await File.ReadAllTextAsync(assetIdPath), out var savedAssetId))
+            {
+                assetId = savedAssetId;
+            }
+            else
+            {
+                var uploaded = await client.UploadMeetingAssetAsync(occurrenceId, audioPath);
+                assetId = ReadUploadedAssetId(uploaded);
+                await File.WriteAllTextAsync(assetIdPath, assetId.ToString());
+            }
+            await client.EnqueueTranscriptionAsync(assetId, assetId);
+            File.Delete(assetIdPath);
+            File.Delete(audioPath + ".server");
+            File.Delete(audioPath + ".server");
+            File.Delete(audioPath);
+            _recordingPath = null;
+            _retry.IsEnabled = false;
+            _status.Text = "Запись отправлена в PersonalHub. Сервер поставил транскрибацию и AI-анализ в очередь.";
+        }
+        catch (Exception exception)
+        {
+            _retry.IsEnabled = true;
+            _status.Text = $"Не удалось отправить запись на сервер: {exception.Message}. WAV сохранён локально: {audioPath}";
+        }
+    }
+
+    private static Guid ReadUploadedAssetId(System.Text.Json.JsonElement uploaded)
+    {
+        foreach (var property in new[] { "asset_id", "id" })
+        {
+            if (uploaded.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                uploaded.TryGetProperty(property, out var value) &&
+                value.ValueKind == System.Text.Json.JsonValueKind.String &&
+                Guid.TryParse(value.GetString(), out var id))
+                return id;
+        }
+
+        throw new InvalidOperationException("PersonalHub загрузил файл, но не вернул идентификатор аудио-ресурса для постановки транскрибации в очередь.");
     }
 
     private async Task FinalizeAndSubmitAsync(Guid occurrenceId, string audioPath)
