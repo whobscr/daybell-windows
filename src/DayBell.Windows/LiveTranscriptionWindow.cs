@@ -808,8 +808,9 @@ public sealed class LiveTranscriptionWindow : Window
         if (_stopSessionTask is { IsCompleted: false } running)
             return running;
 
-        _stopSessionTask = StopSessionCoreAsync();
-        return _stopSessionTask;
+        var stopTask = StopSessionCoreAsync();
+        _stopSessionTask = stopTask;
+        return stopTask;
     }
 
     private async Task StopSessionCoreAsync()
@@ -928,7 +929,10 @@ public sealed class LiveTranscriptionWindow : Window
             row.Children.Add(new TextBlock { Text = item.Status, TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 3, 0, 3) });
             if (!string.IsNullOrWhiteSpace(item.Error)) row.Children.Add(new TextBlock { Text = item.Error, TextWrapping = TextWrapping.Wrap, Foreground = WpfBrushes.IndianRed });
             var actions = new StackPanel { Orientation = WpfOrientation.Horizontal };
-            var retry = new WpfButton { Content = "Отправить / повторить", Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44 };
+            var actionLabel = item.Status.StartsWith("Восстановлена после аварийного завершения", StringComparison.OrdinalIgnoreCase)
+                ? "Обработать восстановленную запись"
+                : "Отправить / повторить";
+            var retry = new WpfButton { Content = actionLabel, Padding = new WpfThickness(8, 4, 8, 4), IsEnabled = !item.IsProcessing && File.Exists(item.AudioPath) && new FileInfo(item.AudioPath).Length > 44 };
             retry.Click += (_, _) => _recordingQueue.Retry(item);
             actions.Children.Add(retry);
             var remove = new WpfButton { Content = "Удалить локально", Padding = new WpfThickness(8, 4, 8, 4), Margin = new WpfThickness(6, 0, 0, 0), IsEnabled = !item.IsProcessing };
