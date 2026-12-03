@@ -89,11 +89,12 @@ public sealed class LiveRecordingQueueService
     public void RemoveLocal(LiveRecordingQueueItem item)
     {
         if (item.IsProcessing) return;
-        TryDelete(item.AudioPath);
-        TryDelete(item.AudioPath + ".asset-id");
-        TryDelete(item.AudioPath + ".job-id");
-        TryDelete(item.AudioPath + ".job-key");
-        TryDelete(item.AudioPath + ".server");
+        if (!Cleanup(item.AudioPath))
+        {
+            item.Status = "Не удалось удалить все локальные файлы; запись оставлена в очереди.";
+            Changed?.Invoke();
+            return;
+        }
         _items.Remove(item);
         Changed?.Invoke();
     }
@@ -127,12 +128,15 @@ public sealed class LiveRecordingQueueService
                 try
                 {
                     await ProcessOnceAsync(item);
+                    var cleaned = Cleanup(item.AudioPath);
                     await _dispatcher.InvokeAsync(() =>
                     {
-                        item.Status = "Готово — результат сохранён в PersonalHub";
+                        item.Status = cleaned
+                            ? "Готово — результат сохранён в PersonalHub"
+                            : "Результат сохранён, но локальные файлы не удалось полностью удалить";
                         item.IsProcessing = false;
                         Changed?.Invoke();
-                        _items.Remove(item);
+                        if (cleaned) _items.Remove(item);
                         Changed?.Invoke();
                     });
                     return;
@@ -188,7 +192,6 @@ public sealed class LiveRecordingQueueService
                     ? "Локальная обработка уже завершена; проверяем результат в PersonalHub…"
                     : "Локальная GPU-обработка завершена; результат сохранён в PersonalHub.");
                 await ConfirmTranscriptAsync(item, client, outcome.TranscriptId);
-                Cleanup(item.AudioPath);
                 return;
             }
             catch (LocalAudioSubmissionPendingException)
@@ -336,13 +339,15 @@ public sealed class LiveRecordingQueueService
         property.ValueKind == JsonValueKind.String &&
         Guid.TryParse(property.GetString(), out var id) ? id : null;
 
-    private static void Cleanup(string path)
+    private static bool Cleanup(string path)
     {
-        TryDelete(path);
-        TryDelete(path + ".asset-id");
-        TryDelete(path + ".job-id");
-        TryDelete(path + ".job-key");
-        TryDelete(path + ".server");
+        var success = true;
+        foreach (var candidate in new[] { path, path + ".asset-id", path + ".job-id", path + ".job-key", path + ".server" })
+        {
+            try { if (File.Exists(candidate)) File.Delete(candidate); }
+            catch { success = false; }
+        }
+        return success;
     }
 
     private static void TryDelete(string path)
