@@ -1,4 +1,5 @@
 import tempfile
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,6 +8,22 @@ from runtime import dependency_manager
 
 
 class DependencyManagerTests(unittest.TestCase):
+
+    def test_probe_passes_profile_as_plain_string(self):
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout='{"versions": {}, "imports_ok": true, "cuda_available": null, "torch_version": null}',
+            stderr="",
+        )
+        with patch.object(dependency_manager.subprocess, "run", return_value=completed) as run:
+            result = dependency_manager._probe("live", Path("profile-root"))
+
+        self.assertTrue(result["imports_ok"])
+        command = run.call_args.args[0]
+        self.assertEqual(command[-2], "live")
+        self.assertIn("profile = sys.argv[2]", command[2])
+        self.assertNotIn("json.loads(sys.argv[2])", command[2])
+
     def test_profiles_are_split_by_pipeline_stage(self):
         self.assertEqual(set(dependency_manager.PROFILES), {"live", "asr", "speaker"})
         self.assertEqual(set(dependency_manager.PROFILES["live"]["packages"]), {"numpy", "sherpa-onnx"})
