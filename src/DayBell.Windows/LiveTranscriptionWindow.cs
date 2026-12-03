@@ -776,11 +776,13 @@ public sealed class LiveTranscriptionWindow : Window
             if (_recordingPath is not null && File.Exists(_recordingPath) && _occurrenceId is Guid occurrenceId)
             {
                 var recording = new FileInfo(_recordingPath);
-                if (recording.Length == 0)
+                if (recording.Length <= 44)
                 {
-                    _retry.IsEnabled = true;
-                    AppendDiagnostic("ERROR", $"Записанный WAV пуст. occurrenceId={occurrenceId}; path={recording.FullName}. Файл оставлен для диагностики.");
-                    SetStatus($"Финальная обработка не запущена: записанный WAV пуст ({recording.FullName}).");
+                    _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription);
+                    _recordingPath = null;
+                    _occurrenceId = null;
+                    AppendDiagnostic("ERROR", $"Записанный WAV пуст. occurrenceId={occurrenceId}; path={recording.FullName}. Файл оставлен в очереди для диагностики.");
+                    SetStatus("WAV пустой. Запись оставлена в очереди для диагностики; следующую встречу можно начинать.");
                     return;
                 }
                 AppendDiagnostic("INFO", $"Запись сохранена: {recording.FullName}; размер: {recording.Length:N0} байт; длительность сессии: {DateTimeOffset.UtcNow - _sessionStartedAt}. Маршрут: {(_useLocalTranscription ? "локальный" : "серверный")}.");
