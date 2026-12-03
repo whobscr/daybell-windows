@@ -211,6 +211,14 @@ public sealed class LiveTranscriptionWindow : Window
         _recordingQueue = new LiveRecordingQueueService(_credentialStore);
         _recordingQueue.Changed += RefreshQueuePanel;
         RefreshQueuePanel();
+        _meetingPicker.SelectionChanged += (_, _) =>
+        {
+            if (_meetingPicker.SelectedItem is LiveMeetingOption selectedMeeting)
+            {
+                _requestedOccurrenceId = selectedMeeting.Id;
+                _requestedMeetingDisplay = selectedMeeting.Display;
+            }
+        };
         _start.Click += Start_Click;
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
@@ -278,6 +286,7 @@ public sealed class LiveTranscriptionWindow : Window
             _meetingPicker.ItemsSource = options;
         }
         _meetingPicker.SelectedItem = target;
+        _start.IsEnabled = true;
         SetStatus($"Выбрана встреча: {target.Display}. Запись можно начать вручную.");
         return true;
     }
@@ -988,8 +997,12 @@ public sealed class LiveTranscriptionWindow : Window
             {
                 _meetingPicker.ItemsSource = new[] { new LiveMeetingOption(requestedId, _requestedMeetingDisplay ?? "Выбранная встреча") };
                 _meetingPicker.SelectedIndex = 0;
+                _start.IsEnabled = true;
             }
-            _start.IsEnabled = false;
+            else
+            {
+                _start.IsEnabled = false;
+            }
         }
     }
 
