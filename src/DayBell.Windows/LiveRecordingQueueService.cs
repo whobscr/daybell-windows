@@ -248,6 +248,7 @@ public sealed class LiveRecordingQueueService
                 item.Error = exception.Message;
                 await File.WriteAllTextAsync(item.AudioPath + ".server", "1");
                 await SetStatusAsync(item, $"Локальный маршрут недоступен ({exception.Message}); переключаемся на сервер.");
+            }
         }
 
         Guid serverJobId;
