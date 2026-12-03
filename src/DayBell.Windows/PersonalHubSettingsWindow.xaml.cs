@@ -154,8 +154,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
                 throw new InvalidOperationException($"Число потоков CPU должно быть от 1 до {Math.Max(1, Environment.ProcessorCount)}.");
             if (!int.TryParse(LocalAudioGpuMemoryLimitBox.Text, out var gpuLimit) || gpuLimit is < 10 or > 95)
                 throw new InvalidOperationException("Лимит VRAM должен быть от 10 до 95 процентов.");
-            if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 32)
-                throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 32.");
+            if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 8)
+                throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 8.");
             const int maxConcurrentModels = 1;
 
             var current = await _localAudioSettingsStore.LoadAsync();
