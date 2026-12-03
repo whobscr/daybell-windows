@@ -423,6 +423,8 @@ public sealed class LocalAudioRuntimeClient
 
         using var process = new System.Diagnostics.Process { StartInfo = startInfo };
         if (!process.Start()) throw new InvalidOperationException("Не удалось запустить локальный audio runtime.");
+        var timeout = operationTimeout ??
+            (method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30));
         try
         {
             var request = JsonSerializer.Serialize(new
@@ -435,8 +437,6 @@ public sealed class LocalAudioRuntimeClient
             await process.StandardInput.WriteLineAsync(request);
             process.StandardInput.Close();
 
-            var timeout = operationTimeout ??
-                (method is "models.install" or "environment.install" ? TimeSpan.FromMinutes(90) : TimeSpan.FromSeconds(30));
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(timeout);
             var stderrTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
