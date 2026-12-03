@@ -10,6 +10,9 @@
       <Color x:Key="DayBellAccentColor">#465DCE</Color>
       <SolidColorBrush x:Key="DayBellAccent" Color="{StaticResource DayBellAccentColor}" />
       <SolidColorBrush x:Key="DayBellAccentSoft" Color="#E7EAFE" />
+      <SolidColorBrush x:Key="DayBellScrollTrack" Color="#E4E6ED" />
+      <SolidColorBrush x:Key="DayBellScrollThumb" Color="#9298A8" />
+      <SolidColorBrush x:Key="DayBellScrollThumbHover" Color="#606A82" />
     <SolidColorBrush x:Key="DayBellAccentHover" Color="#394FB9" />
     <SolidColorBrush x:Key="DayBellAccentSelected" Color="#EEEFFE" />
     <SolidColorBrush x:Key="DayBellOnAccent" Color="#FFFFFF" />
@@ -462,6 +465,71 @@
                 </Trigger>
                 <Trigger Property="IsInactive" Value="True">
                   <Setter Property="Foreground" Value="{DynamicResource DayBellMuted}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <!-- Keep scrollbars visible and usable in both themes. The Material Design
+           defaults can collapse the thumb against the track on some Windows setups. -->
+      <Style TargetType="{x:Type ScrollBar}">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="MinWidth" Value="14" />
+        <Setter Property="Background" Value="{DynamicResource DayBellScrollTrack}" />
+        <Setter Property="Foreground" Value="{DynamicResource DayBellScrollThumb}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="{x:Type ScrollBar}">
+              <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                <Track x:Name="PART_Track"
+                       Orientation="{TemplateBinding Orientation}"
+                       IsDirectionReversed="True"
+                       Minimum="{TemplateBinding Minimum}"
+                       Maximum="{TemplateBinding Maximum}"
+                       Value="{TemplateBinding Value}"
+                       ViewportSize="{TemplateBinding ViewportSize}">
+                  <Track.DecreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}"
+                                  Focusable="False" IsTabStop="False" Opacity="0" />
+                  </Track.DecreaseRepeatButton>
+                  <Track.Thumb>
+                    <Thumb MinHeight="28" MinWidth="28" Focusable="False">
+                      <Thumb.Template>
+                        <ControlTemplate TargetType="{x:Type Thumb}">
+                          <Border x:Name="ThumbChrome"
+                                  Background="{DynamicResource DayBellScrollThumb}"
+                                  CornerRadius="6"
+                                  Margin="1"
+                                  SnapsToDevicePixels="True" />
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="ThumbChrome" Property="Background"
+                                      Value="{DynamicResource DayBellScrollThumbHover}" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                              <Setter TargetName="ThumbChrome" Property="Background"
+                                      Value="{DynamicResource DayBellAccent}" />
+                            </Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Thumb.Template>
+                    </Thumb>
+                  </Track.Thumb>
+                  <Track.IncreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}"
+                                  Focusable="False" IsTabStop="False" Opacity="0" />
+                  </Track.IncreaseRepeatButton>
+                </Track>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                  <Setter Property="Width" Value="Auto" />
+                  <Setter Property="MinWidth" Value="0" />
+                  <Setter Property="Height" Value="14" />
+                  <Setter Property="MinHeight" Value="14" />
+                  <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
