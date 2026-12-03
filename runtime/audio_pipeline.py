@@ -529,6 +529,12 @@ def transcribe(params: dict[str, Any]) -> dict:
             "allow_cpu_fallback": allow_cpu_fallback,
             "gpu_memory_limit_percent": gpu_memory_limit_percent,
         })["device"]
+    if embedding_device == "auto":
+        embedding_device = gpu_plan({
+            "model_role": "speaker-embedding", "prefer_gpu": True,
+            "allow_cpu_fallback": allow_cpu_fallback,
+            "gpu_memory_limit_percent": gpu_memory_limit_percent,
+        })["device"]
     compute_type = str(params.get("compute_type") or model_status.get("compute_type") or "int8_float16")
     cpu_threads = int(params.get("cpu_threads") or max(1, (os.cpu_count() or 2) // 2))
     language = str(params.get("language") or "ru")
@@ -655,7 +661,8 @@ def gpu_plan(params: dict[str, Any]) -> dict:
     total = status.get("total_vram_mb") or 0
     free = status.get("free_vram_mb") or 0
     budget = int(total * target_percent / 100) if total else 0
-    enough = status["available"] and free >= required_mb and budget >= required_mb and free > 0
+    minimum_free = max(required_mb, 512)
+    enough = status["available"] and free >= minimum_free and budget >= minimum_free
     prefer_gpu = bool(params.get("prefer_gpu", True))
     if enough and prefer_gpu:
         device, reason = "cuda", "CUDA доступна; фактическая загрузка модели всё равно проверяется при запуске."
