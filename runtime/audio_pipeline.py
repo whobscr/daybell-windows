@@ -421,7 +421,7 @@ def _normalise_speaker_labels(raw_turns: list[dict]) -> tuple[list[dict], dict[s
 def _run_whisper(
     audio_path: Path, model_path: Path, requested_device: str, compute_type: str,
     cpu_threads: int, allow_cpu_fallback: bool, language: str, beam_size: int,
-    word_timestamps: bool, batch_size: int, beam_size: int, whisper_workers: int,
+    word_timestamps: bool, batch_size: int, whisper_workers: int,
 ) -> tuple[list[dict], str, str, str]:
     from faster_whisper import WhisperModel
     batch_size = max(1, int(batch_size))
@@ -549,7 +549,7 @@ def transcribe(params: dict[str, Any]) -> dict:
         embedding_device = gpu_plan({
             "model_role": "speaker-embedding", "prefer_gpu": True,
             "allow_cpu_fallback": allow_cpu_fallback,
-            "gpu_memory_limit_percent": gpu_memory_limit_percent,
+            "gpu_memory_reserve_percent": gpu_memory_reserve_percent,
         })["device"]
     compute_type = str(params.get("compute_type") or model_status.get("compute_type") or "int8_float16")
     cpu_threads = int(params.get("cpu_threads") or max(1, (os.cpu_count() or 2) // 2))
@@ -570,7 +570,7 @@ def transcribe(params: dict[str, Any]) -> dict:
         batch_size = max(1, int(params.get("batch_size") or 1))
         segments, detected_language, whisper_device, full_text = _run_whisper(
             prepared_audio, whisper_path, final_device, compute_type, cpu_threads,
-            allow_cpu_fallback, language, beam_size, word_timestamps, batch_size, beam_size, whisper_workers,
+            allow_cpu_fallback, language, beam_size, word_timestamps, batch_size, whisper_workers,
         )
         if len(segments) > 100_000:
             raise ValueError("Транскрипт содержит больше 100 000 сегментов — лимит PersonalHub.")
