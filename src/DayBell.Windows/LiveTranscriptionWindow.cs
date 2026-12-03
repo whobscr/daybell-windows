@@ -986,7 +986,6 @@ public sealed class LiveTranscriptionWindow : Window
             AppendDiagnostic("INFO", "Передаём WAV в LocalAudioRecordingProcessor.ProcessAsync. Внутри процессора будут проверены runtime, профили и модели, затем запущены Whisper, диаризация и speaker embeddings.");
             var outcome = await processor.ProcessAsync(occurrenceId, audioPath, client);
             var transcriptId = outcome.TranscriptId;
-            var intelligenceJobId = outcome.IntelligenceJobId;
             if (transcriptId is null)
             {
                 var existingTranscripts = await client.GetTranscriptsAsync(occurrenceId);
