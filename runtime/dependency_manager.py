@@ -111,12 +111,6 @@ from pathlib import Path
 packages = Path(sys.argv[1])
 sys.path.insert(0, str(packages))
 profile = json.loads(sys.argv[2])
-if profile == "speaker":
-    try:
-        import torchcodec_ffmpeg
-        torchcodec_ffmpeg.install()
-    except Exception:
-        pass
 dll_handles = []
 if os.name == "nt" and profile == "speaker" and hasattr(os, "add_dll_directory"):
     for relative in ("torch/lib", "nvidia/cublas/bin", "nvidia/cudnn/bin",
@@ -124,6 +118,12 @@ if os.name == "nt" and profile == "speaker" and hasattr(os, "add_dll_directory")
         directory = packages / relative
         if directory.is_dir():
             dll_handles.append(os.add_dll_directory(str(directory)))
+if profile == "speaker":
+    try:
+        import torchcodec_ffmpeg
+        torchcodec_ffmpeg.install()
+    except Exception:
+        pass
 result = {"versions": {}, "imports_ok": True, "cuda_available": None, "torch_version": None}
 for package, module in json.loads(sys.argv[3]).items():
     try:
@@ -311,7 +311,7 @@ def configure_dll_search(profiles: tuple[str, ...] | list[str] = ()) -> None:
     candidates = ([legacy] if legacy.is_dir() else []) + [
         profile_root(item) for item in selected if profile_root(item).is_dir()
     ]
-    for path in reversed(candidates):
+    for path in candidates:
         value = str(path)
         if value not in sys.path:
             sys.path.insert(0, value)
