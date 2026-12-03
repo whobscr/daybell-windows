@@ -911,30 +911,15 @@ public sealed class LiveTranscriptionWindow : Window
                 _session = null;
                 try
                 {
-                    var stopTask = session.StopAsync();
-                    // T-one runs on CPU and may need longer than a short UI timeout
-                    // to flush its final decoding window. The independent WAV recorder
-                    // remains authoritative, but give live.stop enough time to finish.
-                    if (await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(30))) != stopTask)
-                    {
-                        session.Abort();
-                        await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(2)));
-                        throw new TimeoutException("Local live.stop did not finish within 30 seconds; the worker was terminated and the WAV remains available for final processing.");
-                    }
-                    var final = await stopTask;
-                    if (!string.IsNullOrWhiteSpace(final))
-                    {
-                        AppendFinalText(final);
-                        _partial = "";
-                        _transcript.Text = _finalized.ToString();
-                        _transcript.CaretIndex = _transcript.Text.Length;
-                        _transcript.ScrollToEnd();
-                    }
+                    // The WAV is the authoritative input for final ASR/diarization.
+                    // T-one is only a live preview; flushing it can hang inside native
+                    // sherpa-onnx decoding and must never block saving/queuing the WAV.
+                    session.Abort();
+                    AppendDiagnostic("INFO", "Потоковый worker остановлен без финального flush: итоговая транскрибация будет выполнена по сохранённому WAV.");
                 }
                 catch (Exception exception)
                 {
-                    LogException("Не удалось выполнить live.stop.", exception);
-                    SetStatus($"Не удалось завершить live-сессию: {exception.Message}");
+                    LogException("Не удалось остановить live sidecar.", exception);
                 }
                 finally
                 {
