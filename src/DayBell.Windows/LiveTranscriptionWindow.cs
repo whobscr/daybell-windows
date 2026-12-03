@@ -167,6 +167,8 @@ public sealed class LiveTranscriptionWindow : Window
             Directory.CreateDirectory(recordingDirectory);
             _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
             _recorder = new LiveAudioWavRecorder(_recordingPath);
+            if (!_useLocalTranscription)
+                await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
             _microphone.IsEnabled = false;
             _systemAudio.IsEnabled = false;
@@ -434,7 +436,7 @@ public sealed class LiveTranscriptionWindow : Window
                     {
                         _recordingPath = pending;
                         _occurrenceId = pendingOccurrence;
-                        _useLocalTranscription = (await new LocalAudioProcessingSettingsStore().LoadAsync()).Enabled;
+                        _useLocalTranscription = !File.Exists(pending + ".server");
                         var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
                         if (match is not null) _meetingPicker.SelectedItem = match;
                         _retry.IsEnabled = true;
@@ -476,6 +478,8 @@ public sealed class LiveTranscriptionWindow : Window
             }
             await client.EnqueueTranscriptionAsync(assetId, assetId);
             File.Delete(assetIdPath);
+            File.Delete(audioPath + ".server");
+            File.Delete(audioPath + ".server");
             File.Delete(audioPath);
             _recordingPath = null;
             _retry.IsEnabled = false;
