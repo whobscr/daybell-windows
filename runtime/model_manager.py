@@ -35,7 +35,7 @@ CATALOG = {
         "repository": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
         "estimated_size_gb": 1.6,
         "requires_token": False,
-        "required_files": ("model.bin", "config.json"),
+        "required_files": ("model.bin", "config.json", "tokenizer.json"),
         "language": "multilingual",
         "provider": "CTranslate2",
         "compute_type": "int8_float16",
