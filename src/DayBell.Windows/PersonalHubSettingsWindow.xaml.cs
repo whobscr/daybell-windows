@@ -407,6 +407,37 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private static string? FormatMlEnvironmentError(System.Text.Json.JsonElement? error)
+    {
+        if (error is null || error.Value.ValueKind is System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined)
+            return null;
+
+        var value = error.Value;
+        if (value.ValueKind == System.Text.Json.JsonValueKind.String)
+            return value.GetString();
+
+        if (value.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            var details = new List<string>();
+            foreach (var item in value.EnumerateObject())
+            {
+                if (item.Value.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    item.Value.TryGetProperty("expected", out var expected) &&
+                    item.Value.TryGetProperty("actual", out var actual))
+                {
+                    details.Add($"{item.Name}: ожидалось {expected}, установлено {actual}");
+                }
+                else
+                {
+                    details.Add($"{item.Name}: {item.Value}");
+                }
+            }
+            return details.Count == 0 ? value.ToString() : string.Join("; ", details);
+        }
+
+        return value.ToString();
+    }
+
     private static string FormatMlEnvironmentStatus(LocalAudioMlEnvironmentStatus status)
     {
         var versions = status.Versions is { Count: > 0 }
@@ -419,9 +450,11 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             false => "CUDA не обнаружена — доступен CPU fallback",
             _ => "CUDA пока не проверена"
         };
+        var diagnostic = FormatMlEnvironmentError(status.Error);
         return $"{(status.Installed ? "ML-окружение готово" : "ML-окружение не готово")}. " +
                $"{cuda}. PyTorch: {status.TorchVersion ?? "не установлен"}. " +
-               $"{versions}. Путь: {status.PythonExecutable}";
+               $"{versions}. Путь: {status.PythonExecutable}" +
+               (string.IsNullOrWhiteSpace(diagnostic) ? string.Empty : $". Причина: {diagnostic}");
     }
 
     private async void RefreshManagedModels_Click(object sender, RoutedEventArgs e)
