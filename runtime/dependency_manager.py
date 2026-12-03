@@ -264,3 +264,6 @@ def configure_dll_search() -> None:
             torchcodec_ffmpeg.install()
         except ImportError:
             pass
+        except Exception:
+            # Keep the worker available so environment.status can report the failure.
+            pass
