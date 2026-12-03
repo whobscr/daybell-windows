@@ -150,7 +150,8 @@ public sealed class LocalAudioRecordingProcessor
                 cancellationToken, streamIndices, settings.FinalAsrDevice, settings.DiarizationDevice,
                 settings.SpeakerEmbeddingDevice, settings.WhisperComputeType, settings.CpuThreads,
                 settings.AllowCpuFallback, settings.GpuMemoryReservePercent, settings.WhisperBatchSize,
-                settings.DiarizationModel, settings.SpeakerEmbeddingModel);
+                settings.DiarizationModel, settings.SpeakerEmbeddingModel,
+                settings.WhisperBeamSize, settings.WhisperWorkers);
             var request = BuildSubmission(result, idempotencyKey, job.Id, settings.FinalAsrModel);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);
