@@ -45,10 +45,13 @@ Pinned initial stack for Python 3.11 / Windows x64:
 - faster-whisper 1.2.1 (CTranslate2).
 - pyannote.audio 4.1.1.
 - SpeechBrain 1.1.2.
+- TorchCodec 0.17.0 + torchcodec-ffmpeg 8.1.3 (private FFmpeg 8 shared libraries for pyannote audio I/O).
 
 The CUDA 12.6 PyTorch build is selected explicitly for the GTX 1650 (Turing) target.
-The worker adds only DayBell's private PyTorch/CUDA DLL directories to its own process
-DLL search path. It does not modify the global PATH. A successful package install
+The worker adds only DayBell's private PyTorch/CUDA/FFmpeg DLL directories to its own process
+DLL search path. It does not modify the global PATH. `torchcodec_ffmpeg.install()` runs
+before TorchCodec/pyannote imports, so pyannote audio decoding does not depend on a
+machine-wide FFmpeg installation. A successful package install
 does not guarantee that the current NVIDIA driver or device can execute every model;
 the environment status reports whether PyTorch actually sees CUDA.
 
@@ -59,7 +62,8 @@ environment; its CUDA execution still requires the NVIDIA CUDA/cuDNN DLLs to loa
 successfully on the target machine. CPU fallback remains the safe option until
 hardware validation is complete.
 
-The dependency package directory can be checked or removed independently. Removing it
+The dependency package directory can be checked or removed independently. The bundled
+FFmpeg adds about 23 MB to the download and does not install a global ffmpeg.exe or change PATH. Removing it
 does not delete model weights, the private base Python runtime, Hugging Face token,
 or user data. Installation is retryable after a failed/partial pip operation.
 
