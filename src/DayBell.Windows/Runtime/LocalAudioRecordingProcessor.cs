@@ -6,7 +6,7 @@ using DayBell.Windows.Sync;
 
 namespace DayBell.Windows.Runtime;
 
-public sealed record LocalAudioProcessingOutcome(bool AlreadyCompleted, Guid? TranscriptId);
+public sealed record LocalAudioProcessingOutcome(bool AlreadyCompleted, Guid? TranscriptId, Guid? IntelligenceJobId = null);
 
 public sealed class LocalAudioFallbackAllowedException(string message, Exception? inner = null)
     : Exception(message, inner);
