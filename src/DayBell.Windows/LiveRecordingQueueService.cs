@@ -166,6 +166,11 @@ public sealed class LiveRecordingQueueService
                 catch (Exception exception)
                 {
                     attempt++;
+                    if (attempt == 1)
+                        ReportDiagnostic("ERROR",
+                            $"Ошибка фоновой обработки записи. occurrenceId={item.OccurrenceId}; " +
+                            $"route={(item.UseLocal ? "local" : "server")}; audio={item.AudioPath}",
+                            exception);
                     await SetWorkingAsync(item, false);
                     var seconds = Math.Min(300, Math.Pow(2, Math.Min(attempt, 8)));
                     await _dispatcher.InvokeAsync(() =>
