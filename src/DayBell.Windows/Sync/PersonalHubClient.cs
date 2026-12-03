@@ -164,6 +164,11 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubTranscriptDto[]> GetTranscriptsAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubTranscriptDto[]>($"/v1/media/meetings/{occurrenceId}/transcripts", cancellationToken);
 
+    public Task<PersonalHubDeleteTranscriptResponse> DeleteTranscriptAsync(
+        Guid transcriptId, CancellationToken cancellationToken = default) =>
+        SendAsync<PersonalHubDeleteTranscriptResponse>(
+            HttpMethod.Delete, $"/v1/media/transcripts/{transcriptId}", null, cancellationToken);
+
     public Task<PersonalHubTranscriptSegmentDto[]> GetTranscriptSegmentsAsync(Guid transcriptId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubTranscriptSegmentDto[]>($"/v1/media/transcripts/{transcriptId}/segments", cancellationToken);
 
@@ -195,6 +200,11 @@ public sealed class PersonalHubClient : IDisposable
 
     public Task<PersonalHubIntelligenceDto[]> GetMeetingIntelligenceAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubIntelligenceDto[]>($"/v1/media/meetings/{occurrenceId}/intelligence", cancellationToken);
+
+    public Task<JsonElement> DeleteMeetingIntelligenceAsync(
+        Guid analysisId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(
+            HttpMethod.Delete, $"/v1/media/intelligence/{analysisId}", null, cancellationToken);
 
     public Task<PersonalHubMediaJobDto[]> GetMeetingIntelligenceJobsAsync(Guid occurrenceId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubMediaJobDto[]>($"/v1/media/meetings/{occurrenceId}/intelligence/jobs", cancellationToken);
@@ -514,6 +524,10 @@ public sealed record PersonalHubTranscriptDto(
     Guid Id, int Version, string Provider, string Model, string? Language,
     [property: JsonPropertyName("full_text")] string FullText,
     [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt);
+
+public sealed record PersonalHubDeleteTranscriptResponse(
+    bool Deleted,
+    [property: JsonPropertyName("deleted_analysis_count")] int DeletedAnalysisCount);
 
 public sealed record PersonalHubIntelligenceDto(
     Guid Id, int Version,

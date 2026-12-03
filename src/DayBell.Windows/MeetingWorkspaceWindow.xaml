@@ -88,6 +88,10 @@
             <TextBlock x:Name="MediaStatusText" Foreground="{DynamicResource DayBellMuted}" Margin="0,8,0,8" TextWrapping="Wrap"/>
             <DockPanel LastChildFill="False" Margin="0,0,0,2">
               <TextBlock Text="Транскрипция" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
+              <Button x:Name="DeleteTranscriptButton" Content="×" DockPanel.Dock="Right"
+                      Width="28" Height="28" MinWidth="28" MinHeight="28" Padding="0"
+                      Margin="6,0,0,0" FontSize="17" ToolTip="Удалить выбранную версию транскрипции"
+                      IsEnabled="False" Click="DeleteTranscript_Click"/>
               <ComboBox x:Name="TranscriptVersionPicker" DockPanel.Dock="Right" Width="112" Height="28"
                         Margin="10,0,0,0" FontSize="11" SelectionChanged="TranscriptVersionPicker_SelectionChanged"
                         ToolTip="Версия транскрипции"/>
@@ -130,6 +134,10 @@
                        Padding="2,4,10,8" />
             <DockPanel LastChildFill="False" Margin="0,8,0,0">
               <TextBlock Text="AI-результат" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" VerticalAlignment="Center"/>
+              <Button x:Name="DeleteAnalysisButton" Content="×" DockPanel.Dock="Right"
+                      Width="28" Height="28" MinWidth="28" MinHeight="28" Padding="0"
+                      Margin="6,0,0,0" FontSize="17" ToolTip="Удалить выбранную версию AI-результата"
+                      IsEnabled="False" Click="DeleteAnalysis_Click"/>
               <ComboBox x:Name="AnalysisVersionPicker" DockPanel.Dock="Right" Width="112" Height="28"
                         Margin="10,0,0,0" FontSize="11" SelectionChanged="AnalysisVersionPicker_SelectionChanged"
                         ToolTip="Версия AI-анализа"/>
