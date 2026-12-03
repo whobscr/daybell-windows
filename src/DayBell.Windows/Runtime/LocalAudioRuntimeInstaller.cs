@@ -275,7 +275,7 @@ public sealed class LocalAudioRuntimeInstaller
     }
 
     private static string QuoteForLog(string value) =>
-        value.Contains(' ') ? $"\\"{value}\\"" : value;
+        value.Contains(' ') ? "\"" + value + "\"" : value;
 
     private static async Task<bool> HasPipAsync(string executable, CancellationToken cancellationToken)
     {
