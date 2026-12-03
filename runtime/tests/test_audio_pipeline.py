@@ -29,6 +29,52 @@ class AudioPipelineTests(unittest.TestCase):
         av = SimpleNamespace(time_base=Fraction(1, 1_000_000))
         self.assertEqual(audio_pipeline._container_start_seconds(container, av), 2.5)
 
+    def test_inspect_audio_reads_default_disposition_without_int_conversion(self):
+        class FakeDisposition:
+            DEFAULT = 1
+
+            def __and__(self, other):
+                return 1 if other == self.DEFAULT else 0
+
+            def __int__(self):
+                raise TypeError("Disposition cannot be converted to int")
+
+        stream = SimpleNamespace(
+            index=0,
+            disposition=FakeDisposition(),
+            duration=16000,
+            time_base=Fraction(1, 16000),
+            start_time=0,
+            metadata={},
+            codec_context=SimpleNamespace(
+                name="pcm_s16le", sample_rate=16000, channels=1,
+                layout=SimpleNamespace(name="mono"),
+            ),
+        )
+
+        class FakeContainer:
+            start_time = 0
+            streams = SimpleNamespace(audio=[stream])
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        fake_av = SimpleNamespace(
+            open=lambda *_args, **_kwargs: FakeContainer(),
+            time_base=Fraction(1, 1_000_000),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "recording.wav"
+            source.touch()
+            with patch.dict(sys.modules, {"av": fake_av}):
+                result = audio_pipeline.inspect_audio(str(source))
+
+        self.assertEqual(result["default_stream_index"], 0)
+        self.assertTrue(result["streams"][0]["default"])
+
     def test_batched_whisper_splits_long_recordings_and_offsets_timestamps(self):
         class FakeModel:
             def __init__(self, *args, **kwargs):
