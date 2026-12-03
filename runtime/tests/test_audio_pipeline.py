@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from fractions import Fraction
 from enum import Flag, auto
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 import sys
 
 from runtime import audio_pipeline
@@ -62,7 +62,7 @@ class AudioPipelineTests(unittest.TestCase):
             open=lambda *_args, **_kwargs: FakeContainer(),
             time_base=Fraction(1, 1_000_000),
             stream=SimpleNamespace(
-                Disposition=SimpleNamespace(default=default_flag),
+                Disposition=FakeDisposition,
             ),
         )
         with tempfile.TemporaryDirectory() as temporary:
@@ -73,6 +73,44 @@ class AudioPipelineTests(unittest.TestCase):
 
         self.assertEqual(result["default_stream_index"], 0)
         self.assertTrue(result["streams"][0]["default"])
+
+    def test_speaker_encoder_uses_copy_strategy_on_windows(self):
+        from enum import Enum
+
+        class LocalStrategy(Enum):
+            COPY = 2
+
+        calls = {}
+
+        class FakeEncoderClassifier:
+            @classmethod
+            def from_hparams(cls, **kwargs):
+                calls.update(kwargs)
+                return object()
+
+        fake_speechbrain = ModuleType("speechbrain")
+        fake_inference = ModuleType("speechbrain.inference")
+        fake_speaker = ModuleType("speechbrain.inference.speaker")
+        fake_speaker.EncoderClassifier = FakeEncoderClassifier
+        fake_utils = ModuleType("speechbrain.utils")
+        fake_utils.__path__ = []
+        fake_fetching = ModuleType("speechbrain.utils.fetching")
+        fake_fetching.LocalStrategy = LocalStrategy
+        with tempfile.TemporaryDirectory() as temporary:
+            model_path = Path(temporary) / "model"
+            savedir = Path(temporary) / "cache"
+            with patch.dict(sys.modules, {
+                "speechbrain": fake_speechbrain,
+                "speechbrain.inference": fake_inference,
+                "speechbrain.inference.speaker": fake_speaker,
+                "speechbrain.utils": fake_utils,
+                "speechbrain.utils.fetching": fake_fetching,
+            }):
+                audio_pipeline._load_speaker_encoder(model_path, savedir, "cpu")
+
+        self.assertIs(calls["local_strategy"], LocalStrategy.COPY)
+        self.assertEqual(calls["source"], str(model_path))
+        self.assertEqual(calls["savedir"], str(savedir))
 
     def test_batched_whisper_splits_long_recordings_and_offsets_timestamps(self):
         class FakeModel:
