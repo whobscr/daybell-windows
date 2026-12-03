@@ -24,6 +24,19 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly WpfComboBox _systemDevicePicker = new() { MinWidth = 280, Margin = new WpfThickness(12, 0, 0, 0), DisplayMemberPath = "Name" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 8) };
+    private readonly WpfTextBox _diagnostics = new()
+    {
+        IsReadOnly = true,
+        AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+        FontSize = 11,
+        Padding = new WpfThickness(8),
+        MaxHeight = 145,
+        BorderThickness = new WpfThickness(1)
+    };
     private readonly StackPanel _speakerPanel = new() { Orientation = WpfOrientation.Vertical, Margin = new WpfThickness(0, 0, 0, 10) };
     private readonly Dictionary<string, string> _speakerNames = new();
     private readonly Dictionary<string, List<TextBlock>> _speakerOccurrenceLabels = new();
@@ -126,6 +139,8 @@ public sealed class LiveTranscriptionWindow : Window
         };
         controls.Children.Add(buttons);
         controls.Children.Add(_status);
+        controls.Children.Add(new TextBlock { Text = "Подробный журнал обработки", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 2, 0, 4) });
+        controls.Children.Add(_diagnostics);
         controls.Children.Add(new TextBlock { Text = "Обнаруженные голоса (предварительно)", FontWeight = FontWeights.SemiBold, Margin = new WpfThickness(0, 0, 0, 4) });
         controls.Children.Add(new ScrollViewer { Content = _speakerPanel, MaxHeight = 110, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         DockPanel.SetDock(controls, Dock.Top);
@@ -141,7 +156,7 @@ public sealed class LiveTranscriptionWindow : Window
         _start.Click += Start_Click;
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
-        _status.Text = "Выберите встречу. Для запуска нужен включённый локальный режим, ML-окружение и модель T-one.";
+        SetStatus("Выберите встречу. Для запуска нужен включённый локальный режим, ML-окружение и модель T-one.");
         _microphoneDevicePicker.SelectionChanged += (_, _) => OnAudioSelectionChanged();
         _systemDevicePicker.SelectionChanged += (_, _) => OnAudioSelectionChanged();
         _microphone.Checked += (_, _) => OnAudioSelectionChanged();
@@ -157,6 +172,41 @@ public sealed class LiveTranscriptionWindow : Window
         };
         Closing += (_, _) => _audioDeviceRefreshTimer.Stop();
         Closing += Window_Closing;
+    }
+
+    private void SetStatus(string message)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.InvokeAsync(() => SetStatus(message));
+            return;
+        }
+
+        SetStatus(message);
+        AppendDiagnostic("INFO", message);
+    }
+
+    private void LogException(string context, Exception exception)
+    {
+        var details = $"{context}{Environment.NewLine}{exception}";
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.InvokeAsync(() => AppendDiagnostic("ERROR", details));
+            return;
+        }
+        AppendDiagnostic("ERROR", details);
+    }
+
+    private void AppendDiagnostic(string level, string message)
+    {
+        var entry = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz}] [{level}] {message}{Environment.NewLine}";
+        _diagnostics.AppendText(entry);
+        // Keep the in-window log bounded during long recording sessions.
+        const int maxCharacters = 180_000;
+        if (_diagnostics.Text.Length > maxCharacters)
+            _diagnostics.Text = _diagnostics.Text[^maxCharacters..];
+        _diagnostics.CaretIndex = _diagnostics.Text.Length;
+        _diagnostics.ScrollToEnd();
     }
 
     private static void SetTransportIcon(WpfButton button, string geometry, string tooltip)
@@ -237,7 +287,7 @@ public sealed class LiveTranscriptionWindow : Window
         }
         catch (Exception exception)
         {
-            _status.Text = $"Не удалось обновить список аудиоустройств Windows: {exception.Message}";
+            SetStatus($"Не удалось обновить список аудиоустройств Windows: {exception.Message}");
         }
     }
 
@@ -301,7 +351,7 @@ public sealed class LiveTranscriptionWindow : Window
         catch (Exception exception)
         {
             _updatingAudioDevices = false;
-            _status.Text = $"Не удалось получить список аудиоустройств Windows: {exception.Message}";
+            SetStatus($"Не удалось получить список аудиоустройств Windows: {exception.Message}");
         }
     }
 
@@ -310,7 +360,7 @@ public sealed class LiveTranscriptionWindow : Window
         if (_updatingAudioDevices || _capture is null) return;
         if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
         {
-            _status.Text = "Оставьте включённым хотя бы один источник аудио.";
+            SetStatus("Оставьте включённым хотя бы один источник аудио.");
             return;
         }
         _ = ReconfigureCaptureAsync("Пользователь изменил источник аудио");
@@ -323,16 +373,16 @@ public sealed class LiveTranscriptionWindow : Window
         try
         {
             if (_capture is null || _stopping || _closeCleanupRunning) return;
-            _status.Text = $"{reason}. Переподключаем аудиозахват…";
+            SetStatus($"{reason}. Переподключаем аудиозахват…");
             await StopCaptureAsync();
             if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
                 throw new InvalidOperationException("Не выбран ни один источник аудио.");
             await StartCaptureAsync();
-            _status.Text = "Аудиозахват переключён. Запись продолжается; возможен короткий разрыв на стыке устройств.";
+            SetStatus("Аудиозахват переключён. Запись продолжается; возможен короткий разрыв на стыке устройств.");
         }
         catch (Exception exception)
         {
-            _status.Text = $"Не удалось переподключить аудио: {exception.Message}. Запись WAV сохранена; проверьте выбранные устройства.";
+            SetStatus($"Не удалось переподключить аудио: {exception.Message}. Запись WAV сохранена; проверьте выбранные устройства.");
         }
         finally { _captureReconfigureLock.Release(); }
     }
@@ -360,12 +410,12 @@ public sealed class LiveTranscriptionWindow : Window
                 if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
                     throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локальной обработки.");
 
-                _status.Text = "Загружаем потоковую модель…";
+                SetStatus("Загружаем потоковую модель…");
                 _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
             }
             else
             {
-                _status.Text = "Локальная транскрипция выключена. Записываем аудио для отправки на сервер…";
+                SetStatus("Локальная транскрипция выключена. Записываем аудио для отправки на сервер…");
             }
             _sessionStartedAt = DateTimeOffset.UtcNow;
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
@@ -387,7 +437,7 @@ public sealed class LiveTranscriptionWindow : Window
             _speakerPanel.Children.Clear();
             _speakerNames.Clear();
             _speakerOccurrenceLabels.Clear();
-            _status.Text = _useLocalTranscription ? "Идёт локальное распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки." : "Идёт запись аудио. После завершения файл будет отправлен в PersonalHub для серверной транскрибации.";
+            SetStatus(_useLocalTranscription ? "Идёт локальное распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки." : "Идёт запись аудио. После завершения файл будет отправлен в PersonalHub для серверной транскрибации.");
         }
         catch (Exception exception)
         {
@@ -401,7 +451,8 @@ public sealed class LiveTranscriptionWindow : Window
             _meetingPicker.IsEnabled = true;
             _pause.IsEnabled = false;
             _stop.IsEnabled = false;
-            _status.Text = $"Не удалось начать транскрибацию: {exception.Message}";
+            LogException("Ошибка запуска live-транскрибации.", exception);
+            SetStatus($"Не удалось начать транскрибацию: {exception.Message}");
         }
     }
 
@@ -420,7 +471,8 @@ public sealed class LiveTranscriptionWindow : Window
         {
             if (ReferenceEquals(_capture, capture))
             {
-                _status.Text = $"Аудиоустройство сообщило об ошибке: {exception.Message}. Пытаемся восстановить захват…";
+                LogException("Ошибка WASAPI аудиоустройства.", exception);
+                SetStatus($"Аудиоустройство сообщило об ошибке: {exception.Message}. Пытаемся восстановить захват…");
                 await ReconfigureCaptureAsync("Потеряно соединение с аудиоустройством");
             }
         });
@@ -449,7 +501,8 @@ public sealed class LiveTranscriptionWindow : Window
                     {
                         if (ReferenceEquals(_session, failedSession)) _session = null;
                         _pause.IsEnabled = false;
-                        _status.Text = $"Потоковое распознавание остановилось: {exception.Message}. Запись аудио продолжается и будет сохранена для финальной обработки после завершения.";
+                        LogException("Потоковое распознавание остановилось; запись аудио продолжается.", exception);
+                        SetStatus($"Потоковое распознавание остановилось: {exception.Message}. Запись аудио продолжается и будет сохранена для финальной обработки после завершения.");
                     });
                     try { await failedSession.DisposeAsync(); } catch { }
                 }
@@ -478,7 +531,7 @@ public sealed class LiveTranscriptionWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(speaker.Error))
         {
-            _status.Text = $"Не удалось определить голос: {speaker.Error}";
+            SetStatus($"Не удалось определить голос: {speaker.Error}");
             return;
         }
         if (string.IsNullOrWhiteSpace(speaker.SpeakerId)) return;
@@ -556,18 +609,18 @@ public sealed class LiveTranscriptionWindow : Window
             {
                 await StopCaptureAsync();
                 SetTransportIcon(_pause, "M 2,1 L 14,9 L 2,17 Z", "Продолжить");
-                _status.Text = "Пауза. Сессия распознавания сохранена; новые аудиоданные не поступают.";
+                SetStatus("Пауза. Сессия распознавания сохранена; новые аудиоданные не поступают.");
             }
             else
             {
                 await StartCaptureAsync();
                 SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
-                _status.Text = "Распознавание продолжено.";
+                SetStatus("Распознавание продолжено.");
             }
         }
         catch (Exception exception)
         {
-            _status.Text = $"Не удалось изменить состояние захвата: {exception.Message}";
+            SetStatus($"Не удалось изменить состояние захвата: {exception.Message}");
         }
         finally { _pause.IsEnabled = _session is not null; }
     }
@@ -575,18 +628,30 @@ public sealed class LiveTranscriptionWindow : Window
     private async void Stop_Click(object sender, RoutedEventArgs e)
     {
         _stop.IsEnabled = false;
-        await StopSessionAsync();
-        _start.IsEnabled = true;
-        SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
-        _pause.IsEnabled = false;
-        SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
-        _microphone.IsEnabled = true;
-        _microphoneDevicePicker.IsEnabled = true;
-        _systemAudio.IsEnabled = true;
-        _systemDevicePicker.IsEnabled = true;
-        _meetingPicker.IsEnabled = true;
-        _stop.IsEnabled = false;
-        _status.Text = "Транскрибация завершена. Текст остался в этом окне.";
+        try
+        {
+            await StopSessionAsync();
+        }
+        catch (Exception exception)
+        {
+            LogException("Необработанная ошибка при остановке live-записи.", exception);
+            _retry.IsEnabled = _recordingPath is not null && File.Exists(_recordingPath);
+            SetStatus($"Остановка завершилась с ошибкой: {exception.Message}" +
+                (_recordingPath is not null ? $" Исходная запись сохранена: {_recordingPath}" : string.Empty));
+        }
+        finally
+        {
+            _start.IsEnabled = true;
+            SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
+            _pause.IsEnabled = false;
+            SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
+            _microphone.IsEnabled = true;
+            _microphoneDevicePicker.IsEnabled = true;
+            _systemAudio.IsEnabled = true;
+            _systemDevicePicker.IsEnabled = true;
+            _meetingPicker.IsEnabled = true;
+            _stop.IsEnabled = false;
+        }
     }
 
     private async Task StopCaptureAsync()
@@ -640,12 +705,28 @@ public sealed class LiveTranscriptionWindow : Window
                 }
                 catch (Exception exception)
                 {
-                    _status.Text = $"Не удалось завершить live-сессию: {exception.Message}";
+                    LogException("Ошибка завершения live-сессии.", exception);
+                    LogException("Не удалось выполнить live.stop.", exception);
+                    SetStatus($"Не удалось завершить live-сессию: {exception.Message}");
                 }
                 finally { await session.DisposeAsync(); }
             }
             if (_recordingPath is not null && File.Exists(_recordingPath) && _occurrenceId is Guid occurrenceId)
+            {
+                var recording = new FileInfo(_recordingPath);
+                AppendDiagnostic("INFO", $"Запись сохранена: {recording.FullName}; размер: {recording.Length:N0} байт; длительность сессии: {DateTimeOffset.UtcNow - _sessionStartedAt}. Маршрут: {(_useLocalTranscription ? "локальный" : "серверный")}.");
                 await SubmitRecordingAsync(occurrenceId, _recordingPath);
+            }
+            else if (_recordingPath is not null)
+            {
+                _retry.IsEnabled = File.Exists(_recordingPath);
+                SetStatus($"Финальная обработка не запущена: WAV-файл не найден ({_recordingPath}).");
+                AppendDiagnostic("ERROR", $"Missing recording file. occurrenceId={_occurrenceId}; path={_recordingPath}");
+            }
+            else
+            {
+                SetStatus("Сессия остановлена. Запись для финальной обработки отсутствует.");
+            }
         }
         finally { _stopping = false; }
     }
@@ -680,12 +761,12 @@ public sealed class LiveTranscriptionWindow : Window
                         var match = options.FirstOrDefault(x => x.Id == pendingOccurrence);
                         if (match is not null) _meetingPicker.SelectedItem = match;
                         _retry.IsEnabled = true;
-                        _status.Text = "Найдена незавершённая live-запись. Нажмите «Повторить сохранение», чтобы отправить её и запустить обработку.";
+                        SetStatus("Найдена незавершённая live-запись. Нажмите «Повторить сохранение», чтобы отправить её и запустить обработку.");
                         return;
                     }
                 }
             }
-            _status.Text = options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.";
+            SetStatus(options.Length == 0 ? "В PersonalHub нет доступных встреч." : $"Выберите встречу и источники звука. Найдено встреч: {options.Length}.");
         }
         catch (Exception exception) { _status.Text = $"Не удалось загрузить встречи из PersonalHub: {exception.Message}"; _start.IsEnabled = false; }
     }
@@ -700,7 +781,8 @@ public sealed class LiveTranscriptionWindow : Window
 
         try
         {
-            _status.Text = "Отправляем запись в PersonalHub…";
+            SetStatus("Отправляем запись в PersonalHub…");
+            AppendDiagnostic("INFO", $"Серверный маршрут: occurrenceId={occurrenceId}; audio={Path.GetFullPath(audioPath)}; size={new FileInfo(audioPath).Length:N0} bytes.");
             var credentials = await _credentialStore.LoadAsync()
                 ?? throw new InvalidOperationException("Сначала подключите PersonalHub в настройках DayBell.");
             using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
@@ -712,22 +794,27 @@ public sealed class LiveTranscriptionWindow : Window
             }
             else
             {
+                SetStatus("Загружаем WAV в PersonalHub…");
                 var uploaded = await client.UploadMeetingAssetAsync(occurrenceId, audioPath);
                 assetId = ReadUploadedAssetId(uploaded);
                 await File.WriteAllTextAsync(assetIdPath, assetId.ToString());
             }
+            SetStatus($"WAV загружен (asset {assetId}). Ставим транскрибацию в очередь PersonalHub…");
             await client.EnqueueTranscriptionAsync(assetId, assetId);
             File.Delete(assetIdPath);
             File.Delete(audioPath + ".server");
             File.Delete(audioPath);
             _recordingPath = null;
             _retry.IsEnabled = false;
-            _status.Text = "Запись отправлена в PersonalHub. Сервер поставил транскрибацию и AI-анализ в очередь.";
+            AppendDiagnostic("INFO", $"PersonalHub подтвердил постановку задачи. assetId={assetId}.");
+            SetStatus("Готово: запись отправлена в PersonalHub. Сервер поставил транскрибацию и AI-анализ в очередь.");
         }
         catch (Exception exception)
         {
             _retry.IsEnabled = true;
-            _status.Text = $"Не удалось отправить запись на сервер: {exception.Message}. WAV сохранён локально: {audioPath}";
+            LogException($"Не удалось отправить WAV на сервер. Файл сохранён: {audioPath}", exception);
+            LogException($"Серверная отправка не завершилась. WAV сохранён: {audioPath}", exception);
+            SetStatus($"Ошибка отправки в PersonalHub: {exception.Message}. WAV сохранён локально: {audioPath}");
         }
     }
 
@@ -768,31 +855,37 @@ public sealed class LiveTranscriptionWindow : Window
     {
         try
         {
-            _status.Text = "Финальная обработка: faster-whisper, pyannote Community-1 и ECAPA…";
+            SetStatus("Финальная обработка: проверяем локальный runtime, профили зависимостей и модели…");
+            AppendDiagnostic("INFO", $"Локальный pipeline стартует. occurrenceId={occurrenceId}; audio={Path.GetFullPath(audioPath)}; size={new FileInfo(audioPath).Length:N0} bytes.");
             var credentials = await _credentialStore.LoadAsync() ?? throw new InvalidOperationException("PersonalHub credentials are unavailable.");
             using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
             var processor = new LocalAudioRecordingProcessor();
+            AppendDiagnostic("INFO", "Проверки завершены; запускается LocalAudioRecordingProcessor.ProcessAsync (Whisper → diarization → speaker embeddings → PersonalHub).");
             var outcome = await processor.ProcessAsync(occurrenceId, audioPath, client);
             File.Delete(audioPath);
             _recordingPath = null;
             _retry.IsEnabled = false;
-            _status.Text = outcome.TranscriptId is Guid id ? $"Транскрипт сохранён в PersonalHub ({id}). Сервер запустил асинхронный AI-анализ." : "Результат уже обработан ранее. Временное аудио удалено.";
+            AppendDiagnostic("INFO", outcome.TranscriptId is Guid transcriptId ? $"Локальная обработка завершилась успешно. transcriptId={transcriptId}." : "Идемпотентный результат уже был завершён ранее.");
+            SetStatus(outcome.TranscriptId is Guid id ? $"Готово: транскрипт сохранён в PersonalHub ({id}). Сервер запустил асинхронный AI-анализ." : "Готово: результат уже был обработан ранее. Временное аудио удалено.");
         }
         catch (LocalAudioFallbackAllowedException exception)
         {
             _useLocalTranscription = false;
-            _status.Text = $"{exception.Message} Для завершения обработки отправляем исходную запись в PersonalHub…";
+            LogException("Локальная обработка недоступна или завершилась ошибкой; переключаемся на серверный маршрут.", exception);
+            SetStatus($"{exception.Message} Для завершения обработки отправляем исходную запись в PersonalHub…");
             await SubmitRecordingAsync(occurrenceId, audioPath);
         }
         catch (LocalAudioSubmissionPendingException exception)
         {
             _retry.IsEnabled = true;
-            _status.Text = exception.Message + " Зашифрованный результат сохранён; исходный WAV оставлен локально для повторной отправки.";
+            LogException("Локальная транскрибация завершена, но отправка результата в PersonalHub ожидает повтора.", exception);
+            SetStatus(exception.Message + " Зашифрованный результат сохранён; исходный WAV оставлен локально для повторной отправки.");
         }
         catch (Exception exception)
         {
             _retry.IsEnabled = true;
-            _status.Text = $"Не удалось прикрепить транскрипт: {exception.Message} Исходный live WAV сохранён локально: {audioPath}";
+            LogException($"Не удалось выполнить локальную финализацию или отправить результат. WAV сохранён: {audioPath}", exception);
+            SetStatus($"Не удалось прикрепить транскрипт: {exception.Message} Исходный live WAV сохранён локально: {audioPath}");
         }
     }
 
