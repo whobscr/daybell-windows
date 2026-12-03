@@ -52,13 +52,14 @@ DLL search path. It does not modify the global PATH. A successful package instal
 does not guarantee that the current NVIDIA driver or device can execute every model;
 the environment status reports whether PyTorch actually sees CUDA.
 
-The three inference families share one isolated environment so pyannote and
-SpeechBrain use the same PyTorch/TorchAudio ABI. Whisper uses CTranslate2 in that
+The inference packages are installed together into one isolated package directory
+so pyannote and SpeechBrain use the same PyTorch/TorchAudio ABI. The embedded Python
+interpreter remains the only interpreter used by the sidecar. Whisper uses CTranslate2 in that
 environment; its CUDA execution still requires the NVIDIA CUDA/cuDNN DLLs to load
 successfully on the target machine. CPU fallback remains the safe option until
 hardware validation is complete.
 
-The dependency environment can be checked or removed independently. Removing it
+The dependency package directory can be checked or removed independently. Removing it
 does not delete model weights, the private base Python runtime, Hugging Face token,
 or user data. Installation is retryable after a failed/partial pip operation.
 
