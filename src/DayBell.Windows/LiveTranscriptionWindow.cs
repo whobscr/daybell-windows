@@ -19,8 +19,10 @@ namespace DayBell.Windows;
 public sealed class LiveTranscriptionWindow : Window
 {
     private readonly WpfComboBox _meetingPicker = new() { MinWidth = 360, Margin = new WpfThickness(0, 0, 0, 10), DisplayMemberPath = "Display" };
-    private readonly WpfCheckBox _microphone = new() { Content = "Микрофон (устройство по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
-    private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук (выход по умолчанию)", IsChecked = true, Margin = new WpfThickness(0, 0, 0, 8) };
+    private readonly WpfCheckBox _microphone = new() { Content = "Микрофон", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
+    private readonly WpfComboBox _microphoneDevicePicker = new() { MinWidth = 280, Margin = new WpfThickness(12, 0, 0, 0), DisplayMemberPath = "Name" };
+    private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
+    private readonly WpfComboBox _systemDevicePicker = new() { MinWidth = 280, Margin = new WpfThickness(12, 0, 0, 0), DisplayMemberPath = "Name" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 8) };
     private readonly StackPanel _speakerPanel = new() { Orientation = WpfOrientation.Vertical, Margin = new WpfThickness(0, 0, 0, 10) };
     private readonly Dictionary<string, string> _speakerNames = new();
@@ -36,9 +38,9 @@ public sealed class LiveTranscriptionWindow : Window
         Padding = new WpfThickness(14),
         BorderThickness = new WpfThickness(0)
     };
-    private readonly WpfButton _start = new() { Content = "Начать", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(0, 0, 8, 0) };
-    private readonly WpfButton _pause = new() { Content = "Пауза", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(0, 0, 8, 0), IsEnabled = false };
-    private readonly WpfButton _stop = new() { Content = "Завершить", MinWidth = 100, Padding = new WpfThickness(14, 8, 14, 8), IsEnabled = false };
+    private readonly WpfButton _start = CreateTransportButton("M 2,1 L 14,9 L 2,17 Z", "Начать запись");
+    private readonly WpfButton _pause = CreateTransportButton("M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза", false);
+    private readonly WpfButton _stop = CreateTransportButton("M 3,3 H 15 V 15 H 3 Z", "Завершить запись", false);
     private readonly WpfButton _retry = new() { Content = "Повторить сохранение", MinWidth = 150, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = false };
     private readonly StringBuilder _finalized = new();
     private LocalAudioStreamingSession? _session;
@@ -84,8 +86,8 @@ public sealed class LiveTranscriptionWindow : Window
         });
         controls.Children.Add(new TextBlock { Text = "Встреча PersonalHub", Margin = new WpfThickness(0, 0, 0, 4), FontWeight = FontWeights.SemiBold });
         controls.Children.Add(_meetingPicker);
-        controls.Children.Add(_microphone);
-        controls.Children.Add(_systemAudio);
+        controls.Children.Add(CreateDeviceRow(_microphone, _microphoneDevicePicker));
+        controls.Children.Add(CreateDeviceRow(_systemAudio, _systemDevicePicker));
         var buttons = new StackPanel { Orientation = WpfOrientation.Horizontal, Margin = new WpfThickness(0, 4, 0, 0) };
         buttons.Children.Add(_start);
         buttons.Children.Add(_pause);
@@ -128,8 +130,104 @@ public sealed class LiveTranscriptionWindow : Window
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
         _status.Text = "Выберите встречу. Для запуска нужен включённый локальный режим, ML-окружение и модель T-one.";
-        Loaded += async (_, _) => await LoadMeetingsAsync();
+        Loaded += async (_, _) =>
+        {
+            LoadAudioDevices();
+            await LoadMeetingsAsync();
+        };
         Closing += Window_Closing;
+    }
+
+    private static void SetTransportIcon(WpfButton button, string geometry, string tooltip)
+    {
+        var path = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(geometry),
+            Width = 18,
+            Height = 18,
+            Stretch = Stretch.Uniform,
+            IsHitTestVisible = false
+        };
+        path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DayBellText");
+        button.Content = path;
+        button.ToolTip = tooltip;
+        System.Windows.Automation.AutomationProperties.SetName(button, tooltip);
+    }
+
+    private static WpfButton CreateTransportButton(string geometry, string tooltip, bool enabled = true)
+    {
+        var path = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(geometry),
+            Width = 18,
+            Height = 18,
+            Stretch = Stretch.Uniform,
+            IsHitTestVisible = false
+        };
+        path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DayBellText");
+        var button = new WpfButton
+        {
+            Content = path,
+            ToolTip = tooltip,
+            Width = 42,
+            Height = 38,
+            Padding = new WpfThickness(0),
+            Margin = new WpfThickness(0, 0, 8, 0),
+            IsEnabled = enabled,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, tooltip);
+        return button;
+    }
+
+    private static DockPanel CreateDeviceRow(WpfCheckBox checkBox, WpfComboBox picker)
+    {
+        var row = new DockPanel { LastChildFill = true, Margin = new WpfThickness(0, 0, 0, 8) };
+        DockPanel.SetDock(checkBox, Dock.Left);
+        row.Children.Add(checkBox);
+        row.Children.Add(picker);
+        return row;
+    }
+
+    private void LoadAudioDevices()
+    {
+        try
+        {
+            var microphones = WasapiLiveAudioCapture.EnumerateCaptureDevices();
+            _microphoneDevicePicker.ItemsSource = microphones;
+            if (microphones.Count > 0)
+            {
+                var defaultMicrophone = WasapiLiveAudioCapture.GetDefaultCaptureDeviceId();
+                _microphoneDevicePicker.SelectedItem = microphones.FirstOrDefault(x => x.Id == defaultMicrophone) ?? microphones[0];
+            }
+            else
+            {
+                _microphone.IsChecked = false;
+                _microphone.IsEnabled = false;
+                _microphoneDevicePicker.IsEnabled = false;
+                _microphoneDevicePicker.ToolTip = "Windows не обнаружил активных устройств записи.";
+            }
+
+            var outputs = WasapiLiveAudioCapture.EnumerateRenderDevices();
+            _systemDevicePicker.ItemsSource = outputs;
+            if (outputs.Count > 0)
+            {
+                var defaultOutput = WasapiLiveAudioCapture.GetDefaultRenderDeviceId();
+                _systemDevicePicker.SelectedItem = outputs.FirstOrDefault(x => x.Id == defaultOutput) ?? outputs[0];
+            }
+            else
+            {
+                _systemAudio.IsChecked = false;
+                _systemAudio.IsEnabled = false;
+                _systemDevicePicker.IsEnabled = false;
+                _systemDevicePicker.ToolTip = "Windows не обнаружил активных устройств вывода.";
+            }
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Не удалось получить список аудиоустройств Windows: {exception.Message}";
+        }
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
@@ -171,9 +269,11 @@ public sealed class LiveTranscriptionWindow : Window
                 await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
             _microphone.IsEnabled = false;
+            _microphoneDevicePicker.IsEnabled = false;
             _systemAudio.IsEnabled = false;
+            _systemDevicePicker.IsEnabled = false;
             _meetingPicker.IsEnabled = false;
-            _start.Content = "Запущено";
+            SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Запись запущена");
             _pause.IsEnabled = true;
             _stop.IsEnabled = true;
             _speakerPanel.Children.Clear();
@@ -185,9 +285,11 @@ public sealed class LiveTranscriptionWindow : Window
         {
             await StopSessionAsync();
             _start.IsEnabled = true;
-            _start.Content = "Начать";
+            SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
             _microphone.IsEnabled = true;
+            _microphoneDevicePicker.IsEnabled = true;
             _systemAudio.IsEnabled = true;
+            _systemDevicePicker.IsEnabled = true;
             _meetingPicker.IsEnabled = true;
             _pause.IsEnabled = false;
             _stop.IsEnabled = false;
@@ -198,7 +300,13 @@ public sealed class LiveTranscriptionWindow : Window
     private async Task StartCaptureAsync()
     {
         _captureCancellation = new CancellationTokenSource();
-        _capture = new WasapiLiveAudioCapture(_microphone.IsChecked == true, _systemAudio.IsChecked == true);
+        var microphoneDeviceId = (_microphoneDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
+        var systemDeviceId = (_systemDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
+        _capture = new WasapiLiveAudioCapture(
+            _microphone.IsChecked == true,
+            _systemAudio.IsChecked == true,
+            microphoneDeviceId,
+            systemDeviceId);
         _capture.CaptureError += exception => Dispatcher.InvokeAsync(() =>
             _status.Text = $"Ошибка захвата аудио: {exception.Message}");
         await _capture.StartAsync();
@@ -207,13 +315,29 @@ public sealed class LiveTranscriptionWindow : Window
         var cancellation = _captureCancellation.Token;
         _captureTask = Task.Run(async () =>
         {
+            var liveSession = session;
             await foreach (var frame in capture.Frames.ReadAllAsync(cancellation))
             {
+                // Persist audio before inference so a sidecar failure cannot discard the recording.
                 _recorder?.Write(frame);
-                if (session is not null)
+                if (liveSession is null) continue;
+                try
                 {
-                    var update = await session.SendAudioAsync(frame, cancellationToken: cancellation);
+                    var update = await liveSession.SendAudioAsync(frame, cancellationToken: cancellation);
                     await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    var failedSession = liveSession;
+                    liveSession = null;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (ReferenceEquals(_session, failedSession)) _session = null;
+                        _pause.IsEnabled = false;
+                        _status.Text = $"Потоковое распознавание остановилось: {exception.Message}. Запись аудио продолжается и будет сохранена для финальной обработки после завершения.";
+                    });
+                    try { await failedSession.DisposeAsync(); } catch { }
                 }
             }
         }, cancellation);
@@ -317,13 +441,13 @@ public sealed class LiveTranscriptionWindow : Window
             if (_capture is not null)
             {
                 await StopCaptureAsync();
-                _pause.Content = "Продолжить";
+                SetTransportIcon(_pause, "M 2,1 L 14,9 L 2,17 Z", "Продолжить");
                 _status.Text = "Пауза. Сессия распознавания сохранена; новые аудиоданные не поступают.";
             }
             else
             {
                 await StartCaptureAsync();
-                _pause.Content = "Пауза";
+                SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
                 _status.Text = "Распознавание продолжено.";
             }
         }
@@ -339,11 +463,13 @@ public sealed class LiveTranscriptionWindow : Window
         _stop.IsEnabled = false;
         await StopSessionAsync();
         _start.IsEnabled = true;
-        _start.Content = "Начать";
+        SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Начать запись");
         _pause.IsEnabled = false;
-        _pause.Content = "Пауза";
+        SetTransportIcon(_pause, "M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза");
         _microphone.IsEnabled = true;
+        _microphoneDevicePicker.IsEnabled = true;
         _systemAudio.IsEnabled = true;
+        _systemDevicePicker.IsEnabled = true;
         _meetingPicker.IsEnabled = true;
         _stop.IsEnabled = false;
         _status.Text = "Транскрибация завершена. Текст остался в этом окне.";
