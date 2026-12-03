@@ -152,7 +152,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             if (!int.TryParse(LocalAudioCpuThreadsBox.Text, out var cpuThreads) || cpuThreads < 1 || cpuThreads > Math.Max(1, Environment.ProcessorCount))
                 throw new InvalidOperationException($"Число потоков CPU должно быть от 1 до {Math.Max(1, Environment.ProcessorCount)}.");
-            if (!int.TryParse(LocalAudioGpuMemoryLimitBox.Text, out var gpuReserve) || gpuReserve is < 0 or > 50)
+            if (!int.TryParse(LocalAudioGpuMemoryReserveBox.Text, out var gpuReserve) || gpuReserve is < 0 or > 50)
                 throw new InvalidOperationException("Резерв VRAM должен быть от 0 до 50 процентов.");
             if (!int.TryParse(LocalAudioWhisperBatchSizeBox.Text, out var batchSize) || batchSize is < 1 or > 8)
                 throw new InvalidOperationException("Размер батча Whisper должен быть от 1 до 8.");
