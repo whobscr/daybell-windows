@@ -762,8 +762,11 @@ public sealed class LiveTranscriptionWindow : Window
             else if (_recordingPath is not null)
             {
                 _retry.IsEnabled = File.Exists(_recordingPath);
-                SetStatus($"Финальная обработка не запущена: WAV-файл не найден ({_recordingPath}).");
-                AppendDiagnostic("ERROR", $"Missing recording file. occurrenceId={_occurrenceId}; path={_recordingPath}");
+                var reason = File.Exists(_recordingPath)
+                    ? "не удалось определить встречу PersonalHub"
+                    : "WAV-файл не найден";
+                SetStatus($"Финальная обработка не запущена: {reason} ({_recordingPath}).");
+                AppendDiagnostic("ERROR", $"Cannot start final processing: {reason}. occurrenceId={_occurrenceId}; path={_recordingPath}");
             }
             else
             {
@@ -843,13 +846,16 @@ public sealed class LiveTranscriptionWindow : Window
             }
             SetStatus($"WAV загружен (asset {assetId}). Ставим транскрибацию в очередь PersonalHub…");
             await client.EnqueueTranscriptionAsync(assetId, assetId);
-            File.Delete(assetIdPath);
-            File.Delete(audioPath + ".server");
-            File.Delete(audioPath);
+            var assetIdDeleted = TryDeleteFile(assetIdPath, "Не удалось удалить локальный маркер assetId после принятия записи сервером.");
+            var serverMarkerDeleted = TryDeleteFile(audioPath + ".server", "Не удалось удалить локальный маркер серверного маршрута.");
+            var audioDeleted = TryDeleteFile(audioPath, "PersonalHub принял запись, но не удалось удалить локальный WAV.");
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", $"PersonalHub подтвердил постановку задачи. assetId={assetId}.");
-            SetStatus("Отправлено: PersonalHub принял запись и поставил транскрибацию и AI-анализ в очередь. Фактическая серверная обработка ещё выполняется.");
+            var cleanupWarning = assetIdDeleted && serverMarkerDeleted && audioDeleted
+                ? string.Empty
+                : $" Локальная очистка завершилась не полностью; проверьте файлы рядом с {audioPath}.";
+            SetStatus("Отправлено: PersonalHub принял запись и поставил транскрибацию и AI-анализ в очередь. Фактическая серверная обработка ещё выполняется." + cleanupWarning);
         }
         catch (Exception exception)
         {
@@ -892,6 +898,21 @@ public sealed class LiveTranscriptionWindow : Window
         throw new InvalidOperationException("PersonalHub загрузил файл, но не вернул идентификатор аудио-ресурса для постановки транскрибации в очередь.");
     }
 
+    private bool TryDeleteFile(string path, string context)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            LogException($"{context} Путь: {path}", exception);
+            return false;
+        }
+    }
+
     private async Task FinalizeAndSubmitAsync(Guid occurrenceId, string audioPath)
     {
         try
@@ -909,13 +930,14 @@ public sealed class LiveTranscriptionWindow : Window
                 $"VRAM reserve={processingSettings.GpuMemoryReservePercent}%; CPU fallback={processingSettings.AllowCpuFallback}; " +
                 $"Python={processingSettings.PythonExecutable ?? "(default)"}.");
             var processor = new LocalAudioRecordingProcessor();
-            AppendDiagnostic("INFO", "Проверки завершены; запускается LocalAudioRecordingProcessor.ProcessAsync (Whisper → diarization → speaker embeddings → PersonalHub).");
+            AppendDiagnostic("INFO", "Передаём WAV в LocalAudioRecordingProcessor.ProcessAsync. Внутри процессора будут проверены runtime, профили и модели, затем запущены Whisper, диаризация и speaker embeddings.");
             var outcome = await processor.ProcessAsync(occurrenceId, audioPath, client);
-            File.Delete(audioPath);
+            var audioDeleted = TryDeleteFile(audioPath, "Локальная обработка завершилась, но не удалось удалить исходный WAV.");
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", outcome.TranscriptId is Guid transcriptId ? $"Локальная обработка завершилась успешно. transcriptId={transcriptId}." : "Идемпотентный результат уже был завершён ранее.");
-            SetStatus(outcome.TranscriptId is Guid id ? $"Готово: транскрипт сохранён в PersonalHub ({id}). Сервер запустил асинхронный AI-анализ." : "Готово: результат уже был обработан ранее. Временное аудио удалено.");
+            var cleanupWarning = audioDeleted ? string.Empty : $" Исходный WAV оставлен на диске: {audioPath}";
+            SetStatus((outcome.TranscriptId is Guid id ? $"Готово: транскрипт сохранён в PersonalHub ({id}). Сервер запустил асинхронный AI-анализ." : "Готово: результат уже был обработан ранее.") + cleanupWarning);
         }
         catch (LocalAudioFallbackAllowedException exception)
         {
