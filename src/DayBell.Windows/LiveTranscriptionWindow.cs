@@ -946,7 +946,7 @@ public sealed class LiveTranscriptionWindow : Window
             _retry.IsEnabled = _recordingPath is not null && File.Exists(_recordingPath);
             LogException("Не удалось корректно завершить live-запись при закрытии окна.", exception);
             SetStatus($"Не удалось корректно завершить live-запись: {exception.Message}" +
-                (_recordingPath is not null ? $" Запись сохранена: {_recordingPath}" : string.Empty);
+                (_recordingPath is not null ? $" Запись сохранена: {_recordingPath}" : string.Empty));
         }
         finally
         {
