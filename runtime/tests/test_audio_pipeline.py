@@ -29,15 +29,14 @@ class AudioPipelineTests(unittest.TestCase):
         av = SimpleNamespace(time_base=Fraction(1, 1_000_000))
         self.assertEqual(audio_pipeline._container_start_seconds(container, av), 2.5)
 
-    def test_inspect_audio_reads_default_disposition_without_int_conversion(self):
+    def test_inspect_audio_uses_pyav_default_disposition_enum(self):
+        default_flag = object()
+
         class FakeDisposition:
-            DEFAULT = 1
-
             def __and__(self, other):
-                return 1 if other == self.DEFAULT else 0
-
-            def __int__(self):
-                raise TypeError("Disposition cannot be converted to int")
+                if other is not default_flag:
+                    raise TypeError("Disposition must be compared with its enum flag")
+                return True
 
         stream = SimpleNamespace(
             index=0,
@@ -65,6 +64,9 @@ class AudioPipelineTests(unittest.TestCase):
         fake_av = SimpleNamespace(
             open=lambda *_args, **_kwargs: FakeContainer(),
             time_base=Fraction(1, 1_000_000),
+            stream=SimpleNamespace(
+                Disposition=SimpleNamespace(DEFAULT=default_flag),
+            ),
         )
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / "recording.wav"
