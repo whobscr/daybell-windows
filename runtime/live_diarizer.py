@@ -25,6 +25,8 @@ class LiveDiarizer:
             import torch
             import diart.models as diart_models
             from diart import SpeakerDiarization, SpeakerDiarizationConfig
+            from pyannote.audio import Model
+            from pyannote.audio.pipelines.speaker_verification import PretrainedSpeakerEmbedding
             from pyannote.core import SlidingWindow, SlidingWindowFeature
 
             root = Path(community_model_directory).resolve()
@@ -38,10 +40,21 @@ class LiveDiarizer:
                 raise RuntimeError("Live DIART requires an available CUDA device")
 
             # Reuse Community-1 component weights; do not download another model set.
-            segmentation = diart_models.SegmentationModel.from_pretrained(
-                str(segmentation_path), use_hf_token=False)
-            embedding = diart_models.EmbeddingModel.from_pretrained(
-                str(embedding_path), use_hf_token=False)
+            # DIART 0.9.x's built-in loader passes the removed use_auth_token
+            # keyword to Model.from_pretrained. Build its lazy wrappers explicitly
+            # with pyannote.audio 4's token= API instead of relying on that loader.
+            def load_segmentation():
+                model = Model.from_pretrained(str(segmentation_path), token=None)
+                if model.specifications.powerset:
+                    model = diart_models.PowersetAdapter(model)
+                return model
+
+            def load_embedding():
+                return PretrainedSpeakerEmbedding(
+                    str(embedding_path), device=torch.device("cuda"), token=None)
+
+            segmentation = diart_models.SegmentationModel(load_segmentation)
+            embedding = diart_models.EmbeddingModel(load_embedding)
             config = SpeakerDiarizationConfig(
                 segmentation=segmentation, embedding=embedding,
                 duration=self.WINDOW_SECONDS, step=self.STEP_SECONDS,
