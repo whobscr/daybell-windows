@@ -90,6 +90,34 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertIn(response["result"]["session_id"], worker.LIVE_SESSIONS)
         self.assertEqual([call.args[0] for call in profile_status.call_args_list], ["live", "speaker"])
 
+    def test_live_start_applies_torchaudio_compat_before_loading_diart(self):
+        events = []
+        torchaudio = types.ModuleType("torchaudio")
+        compat = types.ModuleType("torchaudio_compat")
+        def apply_compat(module):
+            self.assertIs(module, torchaudio)
+            events.append("compat")
+        compat.apply_torchaudio_compat = apply_compat
+        torch = types.ModuleType("torch")
+        torch.cuda = types.SimpleNamespace(is_available=lambda: True, get_device_name=lambda index: "Test GPU")
+        def create_diarizer(*args, **kwargs):
+            events.append("diarizer")
+            return object()
+        with patch.object(worker.dependency_manager, "configure_dll_search"), \
+             patch.object(worker.dependency_manager, "status", return_value={"installed": True, "diart_available": True}), \
+             patch.object(worker, "model_status", return_value={"installed": True, "path": "model"}), \
+             patch.object(worker, "safe_model_path", return_value=Path("model")), \
+             patch.object(worker, "LiveDiarizer", side_effect=create_diarizer), \
+             patch.object(worker, "LiveTranscriber", return_value=object()), \
+             patch.dict(sys.modules, {"torchaudio": torchaudio, "torchaudio_compat": compat, "torch": torch}):
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "live.start", "params": {"enable_asr": True, "enable_diarization": True},
+            })
+        self.assertNotIn("error", response)
+        self.assertEqual(events, ["compat", "diarizer"])
+        worker.LIVE_SESSIONS.pop(response["result"]["session_id"], None)
+
     def test_live_audio_and_stop_are_exposed_through_protocol(self):
         session = types.SimpleNamespace(
             accept_base64=lambda encoded, rate: {"partial_text": "тест", "final_text": "", "endpoint": False},
