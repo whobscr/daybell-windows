@@ -130,6 +130,54 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubMeetingDto[]> GetMeetingsAsync(CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubMeetingDto[]>("/v1/daybell/meetings?include_deleted=true", cancellationToken);
 
+
+    public Task<JsonElement[]> GetChecklistTypesAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<JsonElement[]>("/v1/checklists/types", cancellationToken);
+
+    public Task<JsonElement[]> GetChecklistsAsync(string status, string? query = null, Guid? typeId = null, CancellationToken cancellationToken = default)
+    {
+        var path = "/v1/checklists/?status=" + Uri.EscapeDataString(status);
+        if (!string.IsNullOrWhiteSpace(query)) path += "&q=" + Uri.EscapeDataString(query);
+        if (typeId is not null) path += "&type_id=" + typeId.Value;
+        return GetAsync<JsonElement[]>(path, cancellationToken);
+    }
+
+    public Task<JsonElement[]> GetChecklistSuggestionsAsync(string query, CancellationToken cancellationToken = default) =>
+        GetAsync<JsonElement[]>("/v1/checklists/items/suggestions?q=" + Uri.EscapeDataString(query), cancellationToken);
+
+    public Task<JsonElement> CreateChecklistAsync(string title, Guid? typeId, bool pinned, object[] items, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, "/v1/checklists/", new
+        {
+            title, type_id = typeId, pinned, items, mutation_id = mutationId
+        }, cancellationToken);
+
+    public Task<JsonElement> UpdateChecklistAsync(Guid id, int expectedRevision, string? title, Guid? typeId, bool? pinned, object[]? items, Guid mutationId, bool clearType = false, CancellationToken cancellationToken = default)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["mutation_id"] = mutationId,
+            ["expected_revision"] = expectedRevision
+        };
+        if (title is not null) payload["title"] = title;
+        if (clearType) payload["type_id"] = null;
+        else if (typeId is not null) payload["type_id"] = typeId;
+        if (pinned is not null) payload["pinned"] = pinned;
+        if (items is not null) payload["items"] = items;
+        return SendAsync<JsonElement>(HttpMethod.Patch, $"/v1/checklists/{id}", payload, cancellationToken);
+    }
+
+    public Task<JsonElement> ArchiveChecklistAsync(Guid id, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, $"/v1/checklists/{id}/archive?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    public Task<JsonElement> CopyArchivedChecklistAsync(Guid archiveId, string? title, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, $"/v1/checklists/archive/{archiveId}/copy", new
+        {
+            mutation_id = mutationId, title
+        }, cancellationToken);
+
+    public Task<JsonElement> CreateChecklistTypeAsync(string name, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, "/v1/checklists/types", new { name }, cancellationToken);
+
     public Task<PersonalHubNoteDto[]> GetNotesAsync(Guid? occurrenceId = null, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubNoteDto[]>(occurrenceId is null
             ? "/v1/notes/"
@@ -484,7 +532,7 @@ public sealed class PersonalHubClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new PersonalHubConnectionException("Personal Hub отклонил токен. Проверьте его или создайте новый в панели управления.", response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new PersonalHubConnectionException("У токена Personal Hub недостаточно разрешений. Для DayBell нужны daybell:read / daybell:write, для заметок — notes:read / notes:write, для AI Chat — ai:read / ai:write, для загрузки записей — media:read / media:write. Создайте новый долгоживущий токен в панели Personal Hub и замените его в настройках.", response.StatusCode);
+            throw new PersonalHubConnectionException("У токена Personal Hub недостаточно разрешений. Для DayBell нужны daybell:read / daybell:write, для заметок — notes:read / notes:write, для AI Chat — ai:read / ai:write, для загрузки записей — media:read / media:write, для чек-листов — checklists:read / checklists:write. Создайте новый долгоживущий токен в панели Personal Hub и замените его в настройках.", response.StatusCode);
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         throw new PersonalHubConnectionException($"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(), response.StatusCode);
     }

@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private double _workspaceScrollOffset;
     private MeetingTypesWindow? _meetingTypesPage;
     private NotesWindow? _notesPage;
+    private ChecklistsWindow? _checklistsPage;
     private AiChatWindow? _aiChatPage;
     private ConflictResolutionWindow? _conflictsPage;
     private PersonalHubSettingsWindow? _settingsPage;
@@ -123,6 +124,7 @@ public partial class MainWindow : Window
             ("alarms", AlarmsNavButton),
             ("types", MeetingTypesNavButton),
             ("notes", NotesNavButton),
+            ("checklists", ChecklistsNavButton),
             ("ai", AiChatNavButton),
             ("calendar", CalendarNavButton),
             ("conflicts", ConflictsNavButton),
@@ -167,6 +169,21 @@ public partial class MainWindow : Window
     {
         _meetingTypesPage ??= new MeetingTypesWindow();
         NavigateToPage(_meetingTypesPage, "types");
+    }
+
+    private void Checklists_Click(object sender, RoutedEventArgs e)
+    {
+        _checklistsPage ??= new ChecklistsWindow(CreateChecklistClientAsync);
+        NavigateToPage(_checklistsPage, "checklists");
+    }
+
+    private async Task<PersonalHubClient?> CreateChecklistClientAsync()
+    {
+        var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
+        var credentialsPath = Path.Combine(dataDirectory, "personalhub.credentials");
+        var store = new PersonalHubCredentialStore(credentialsPath);
+        var credentials = await store.LoadAsync();
+        return credentials is null ? null : new PersonalHubClient(credentials, credentialStore: store);
     }
 
     private void Notes_Click(object sender, RoutedEventArgs e)
