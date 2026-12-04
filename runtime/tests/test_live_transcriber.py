@@ -93,6 +93,7 @@ class LiveTranscriberTests(unittest.TestCase):
         self.module_patch.start()
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
+        self.model_directory = root
         (root / "model.onnx").write_bytes(b"model")
         (root / "tokens.txt").write_text("x 1", encoding="utf-8")
         self.transcriber = LiveTranscriber(str(root))
@@ -112,6 +113,26 @@ class LiveTranscriberTests(unittest.TestCase):
         self.assertEqual(result["speaker_updates"], [])
         self.assertIsNone(result["diarization_error"])
         self.assertEqual(self.recognizer.stream.frames[-1], (16000, 1600))
+
+    def test_diarization_failure_does_not_stop_cpu_asr(self):
+        class FailingDiarizer:
+            def submit(self, samples, sample_rate_hz):
+                raise RuntimeError("CUDA inference failed")
+
+            def poll(self):
+                return []
+
+            def finish(self):
+                return []
+
+        self.transcriber = LiveTranscriber(str(self.model_directory), diarizer=FailingDiarizer())
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        result = self.transcriber.accept_base64(
+            base64.b64encode(samples.tobytes()).decode("ascii"), 16000
+        )
+        self.assertEqual(result["partial_text"], "тест")
+        self.assertIn("CUDA inference failed", result["diarization_error"])
+        self.assertIn("CUDA inference failed", result["speaker_updates"][0]["error"])
 
     def test_endpoint_emits_final_text_and_resets_stream(self):
         self.recognizer.endpoint = True

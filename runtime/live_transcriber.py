@@ -79,6 +79,8 @@ class LiveTranscriber:
             except Exception as exc:
                 # Live diarization is best-effort: never interrupt CPU ASR or WAV capture.
                 self._diarization_error = f"{type(exc).__name__}: {exc}"
+                speaker_updates = [{"speaker_id": "", "label": "", "start_seconds": 0.0,
+                                    "end_seconds": 0.0, "error": self._diarization_error}]
                 try:
                     self._diarizer.finish()
                 except Exception:

@@ -697,6 +697,8 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void ApplyUpdate(LiveTranscriptionUpdate update)
     {
+        if (update.SpeakerUpdates.Any(item => !string.IsNullOrWhiteSpace(item.Error)))
+            _activeSpeakerLabel = "";
         if (update.SpeakerUpdates.Count > 0)
         {
             var latestSpeaker = update.SpeakerUpdates
