@@ -660,7 +660,8 @@ public sealed class LiveTranscriptionWindow : Window
             _session = await LocalAudioStreamingSession.StartAsync(
                 settings.PythonExecutable,
                 enableAsr: _runLiveAsr,
-                enableDiarization: _runLiveDiarization);
+                enableDiarization: _runLiveDiarization,
+                enableAec: _experimentalAec.IsChecked == true);
             AppendDiagnostic("INFO", $"Локальная live-сессия повторно запущена. {_session.DiarizationStatus}");
         }
         _captureCancellation = new CancellationTokenSource();
