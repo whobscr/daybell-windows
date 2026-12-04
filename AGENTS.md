@@ -1,12 +1,24 @@
-# Agent instructions
+# AGENTS.md
 
-1. Review your changes using SOLID, KISS, YAGNI and DRY.
-2. Read README.md, docs/ARCHITECTURE.md, docs/DAYBELL_SYNC.md and docs/ROADMAP.md before changing project architecture.
-3. Inspect the current implementation; never assume a planned feature exists.
-4. Keep the Windows client aligned with the Android client and the normative PersonalHub contract in `whobscr/personal-hub/docs/DAYBELL_SYNC.md`.
-5. PersonalHub is the sole source of truth for confirmed shared state. SQLite is the local working copy and durable outbox. Calendar is a projection and emergency exchange channel only.
-6. Alarm execution must never depend on network availability or a running PersonalHub connection.
-7. Do not store credentials in source control or logs. Use Windows-protected credential storage when authentication is implemented.
-8. Add tests for behavior and failure paths. Do not claim physical-device validation from CI.
-9. Keep documentation explicit about implemented, planned and unvalidated functionality.
-10. Do not add infrastructure or abstractions without a concrete requirement.
+## Working method
+
+- Review changes using SOLID, KISS, YAGNI and DRY.
+- Do not read every document by default. Start with `README.md`, `docs/CURRENT_STATUS.md` and `docs/ARCHITECTURE.md`.
+- Identify the feature from the task. Search the codebase for its ViewModel, service, domain type, persistence, settings, and tests; open only the relevant feature document from `docs/features/` or the focused operational document.
+- For server-bound behavior, read the normative PersonalHub contract and inspect the actual server API. For Android parity, inspect the Android implementation only when the changed behavior is shared.
+- Inspect callers and failure paths before editing. Treat code and tests as evidence of implementation; documentation describes behavior and known constraints.
+- PersonalHub owns confirmed shared state. SQLite is the local working copy and durable outbox. Alarm execution must remain independent of network availability.
+- Do not add abstractions, packages, services or background loops without a concrete requirement.
+
+## Quality and validation
+
+- Add regression tests for changed behavior and relevant failure paths.
+- Run relevant tests, then the full .NET build/test suite where available.
+- Clearly distinguish CI validation from physical Windows validation. Never claim hardware behavior was tested unless it was.
+
+## Documentation
+
+- Update the focused feature document when behavior changes; update CURRENT_STATUS only when repository-level implementation or validation status changes.
+- Keep one canonical cross-client contract in PersonalHub; this repository documents Windows-specific implementation details.
+- There is no active development roadmap. Historical stage notes are archived; do not treat their checklists as open work.
+- Keep docs readable for maintainers: purpose, behavior, boundaries, failure handling and verification.
