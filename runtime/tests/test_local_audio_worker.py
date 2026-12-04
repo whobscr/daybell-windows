@@ -88,7 +88,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertNotIn("error", response)
         self.assertTrue(response["result"]["session_id"])
         self.assertIn(response["result"]["session_id"], worker.LIVE_SESSIONS)
-        self.assertEqual([call.args[0] for call in profile_status.call_args_list], ["live", "speaker"])
+        self.assertEqual([call.args[0] for call in profile_status.call_args_list], ["live"])
 
     def test_live_start_applies_torchaudio_compat_before_loading_diart(self):
         events = []
