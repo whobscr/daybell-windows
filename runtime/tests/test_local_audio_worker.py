@@ -119,6 +119,34 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertEqual(events, ["compat", "diarizer"])
         worker.LIVE_SESSIONS.pop(response["result"]["session_id"], None)
 
+    def test_live_start_includes_traceback_when_diart_initialization_fails(self):
+        with (
+            patch.object(worker.dependency_manager, "configure_dll_search"),
+            patch.object(worker.dependency_manager, "status", return_value={"installed": True, "diart_available": True}),
+            patch.object(worker, "model_status", return_value={"installed": True, "path": "model"}),
+            patch.object(worker.model_manager, "model_status", return_value={"installed": True, "path": "model"}),
+            patch.object(worker, "safe_model_path", return_value=Path("model")),
+            patch.object(worker, "LiveDiarizer", side_effect=RecursionError("recursive import")),
+            patch.object(worker, "LiveTranscriber", return_value=object()),
+            patch.dict(sys.modules, {
+                "torchaudio": types.ModuleType("torchaudio"),
+                "torchaudio_compat": types.ModuleType("torchaudio_compat"),
+                "torch": types.SimpleNamespace(cuda=types.SimpleNamespace(
+                    is_available=lambda: True, get_device_name=lambda index: "Test GPU")),
+            }),
+        ):
+            sys.modules["torchaudio_compat"].apply_torchaudio_compat = lambda module: None
+            response = worker.dispatch({
+                "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
+                "method": "live.start", "params": {"enable_asr": True, "enable_diarization": True},
+            })
+        self.assertNotIn("error", response)
+        details = response["result"]["diarization_error"]
+        self.assertIn("RecursionError: recursive import", details)
+        self.assertIn("Traceback (most recent call last)", details)
+        self.assertIn("dispatch", details)
+        worker.LIVE_SESSIONS.pop(response["result"]["session_id"], None)
+
     def test_live_audio_and_stop_are_exposed_through_protocol(self):
         session = types.SimpleNamespace(
             accept_base64=lambda encoded, rate: {"partial_text": "тест", "final_text": "", "endpoint": False},
