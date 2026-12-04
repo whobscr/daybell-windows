@@ -155,12 +155,11 @@ public sealed class ChecklistsWindow : UserControl
 
         if (_rows.Count == 0)
         {
-            listPanel.Children.Add(new TextBlock
+            var emptyLabel = new TextBlock
             {
                 Text = _archived ? "В архиве пока нет чек-листов." : "Здесь пока нет чек-листов.",
                 Margin = new Thickness(0, 8, 0, 0)
             };
-            var emptyLabel = (TextBlock)listPanel.Children[^1];
             BindBrush(emptyLabel, TextBlock.ForegroundProperty, "DayBellMuted");
             listPanel.Children.Add(emptyLabel);
         }
