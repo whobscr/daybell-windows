@@ -262,6 +262,7 @@ public sealed class ChecklistsWindow : UserControl
         };
         header.Children.Add(back);
 
+        var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10), Visibility = _editingChecklistDetails ? Visibility.Visible : Visibility.Collapsed };
         var titleLine = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 2) };
         var titleActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         if (row.ArchiveId is null)
@@ -309,7 +310,6 @@ public sealed class ChecklistsWindow : UserControl
 
         if (row.ArchiveId is null)
         {
-            var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10), Visibility = _editingChecklistDetails ? Visibility.Visible : Visibility.Collapsed };
             var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             BindBrush(titleEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(titleEditor, Control.ForegroundProperty, "DayBellText");
@@ -322,10 +322,10 @@ public sealed class ChecklistsWindow : UserControl
             saveDetails.Click += async (_, _) =>
             {
                 var selectedType = typeEditor.SelectedItem as TypeRow;
+                _editingChecklistDetails = false;
                 await UpdateAsync(row, title: titleEditor.Text.Trim(),
                     typeId: selectedType is null || selectedType.Id == Guid.Empty ? null : selectedType.Id,
                     clearType: selectedType?.Id == Guid.Empty);
-                _editingChecklistDetails = false;
             };
             editRow.Children.Add(titleEditor);
             editRow.Children.Add(typeEditor);
