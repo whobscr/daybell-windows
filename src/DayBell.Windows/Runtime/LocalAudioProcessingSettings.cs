@@ -311,7 +311,8 @@ public sealed class LocalAudioRuntimeClient
         int cpuThreads = 0, bool allowCpuFallback = true, int gpuMemoryReservePercent = 5,
         int whisperBatchSize = 1, string diarizationModelId = "pyannote-speaker-diarization-community-1",
         string speakerEmbeddingModelId = "speechbrain-spkrec-ecapa-voxceleb",
-        int whisperBeamSize = 5, int whisperWorkers = 1)
+        int whisperBeamSize = 5, int whisperWorkers = 1,
+        bool finalDiarizationEnabled = true, bool speakerEmbeddingEnabled = true)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
@@ -324,7 +325,9 @@ public sealed class LocalAudioRuntimeClient
                   cpu_threads = cpuThreads, allow_cpu_fallback = allowCpuFallback,
                   gpu_memory_reserve_percent = gpuMemoryReservePercent, batch_size = whisperBatchSize,
                   diarization_model_id = diarizationModelId,
-                  speaker_embedding_model_id = speakerEmbeddingModelId },
+                  speaker_embedding_model_id = speakerEmbeddingModelId,
+                  final_diarization_enabled = finalDiarizationEnabled,
+                  speaker_embedding_enabled = speakerEmbeddingEnabled },
             cancellationToken, operationTimeout: TimeSpan.FromHours(6));
     }
 
