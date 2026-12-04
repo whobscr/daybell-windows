@@ -22,7 +22,6 @@ class SpeechBrainCompatTests(unittest.TestCase):
         )
         self.importer.start()
         self.addCleanup(self.importer.stop)
-        FakeLazyModule.__dict__.pop("_unused", None)
         if hasattr(FakeLazyModule, "_daybell_compat_patched"):
             delattr(FakeLazyModule, "_daybell_compat_patched")
         apply_speechbrain_compat()
