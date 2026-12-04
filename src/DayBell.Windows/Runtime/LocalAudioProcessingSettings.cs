@@ -9,10 +9,8 @@ public sealed record LocalAudioProcessingSettings(
     bool Enabled,
     string? PythonExecutable = null)
 {
-    // Per-stage routing is persisted independently of the local-processing opt-in.
-    // Stage adapters consume these values as they are connected to the sidecar pipeline.
-    // Live stages are independent from the final local/server route.
-    // Defaults preserve legacy behavior: live processing was previously tied to Enabled.
+    // Each processing stage can be switched independently. Live stages may run
+    // as a preview even when the authoritative final route is PersonalHub.
     public bool LiveAsrEnabled { get; init; }
     public bool LiveDiarizationEnabled { get; init; }
     public bool FinalAsrEnabled { get; init; } = true;
