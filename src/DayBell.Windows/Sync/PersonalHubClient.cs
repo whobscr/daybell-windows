@@ -274,6 +274,9 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubConversationDto> CreateAiConversationAsync(string title = "Новый диалог", CancellationToken cancellationToken = default) =>
         SendAsync<PersonalHubConversationDto>(HttpMethod.Post, "/v1/ai/conversations", new { title }, cancellationToken);
 
+    public Task<JsonElement> DeleteAiConversationAsync(Guid conversationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/ai/conversations/{conversationId}", null, cancellationToken);
+
     public Task<PersonalHubChatMessageDto[]> GetAiMessagesAsync(Guid conversationId, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubChatMessageDto[]>($"/v1/ai/conversations/{conversationId}/messages", cancellationToken);
 
