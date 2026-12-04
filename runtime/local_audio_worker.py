@@ -228,7 +228,8 @@ def dispatch(message):
                     diarizer = LiveDiarizer(community_model["path"], device="cuda")
                     diarization_provider = torch.cuda.get_device_name(0)
                 except Exception as exc:
-                    diarization_error = (f"{type(exc).__name__}: {exc}\\n" + "".join(\n                        traceback.format_exception(type(exc), exc, exc.__traceback__, limit=30)))
+                    diarization_error = (f"{type(exc).__name__}: {exc}\n" + "".join(
+                        traceback.format_exception(type(exc), exc, exc.__traceback__, limit=30)))
 
             from uuid import uuid4
             session_id = uuid4().hex
