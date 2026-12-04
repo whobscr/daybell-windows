@@ -7,6 +7,13 @@ import re
 from threading import Event, Lock, Thread
 
 
+def _validate_community_components(root: Path) -> None:
+    """Validate Community-1 component checkpoint files."""
+    for component in ("segmentation", "embedding"):
+        checkpoint = root / component / "pytorch_model.bin"
+        if not checkpoint.is_file():
+            raise FileNotFoundError(f"Community-1 {component} weights are missing")
+
 class LiveDiarizer:
     SAMPLE_RATE = 16000
     WINDOW_SECONDS = 5.0
@@ -36,10 +43,7 @@ class LiveDiarizer:
             # segmentation/pytorch_model.bin and embedding/pytorch_model.bin.
             # These component folders do not contain config.yaml files.
             # Model.from_pretrained accepts a local directory containing pytorch_model.bin.
-            if not (segmentation_path / "pytorch_model.bin").is_file():
-                raise FileNotFoundError("Community-1 segmentation weights are missing")
-            if not (embedding_path / "pytorch_model.bin").is_file():
-                raise FileNotFoundError("Community-1 embedding weights are missing")
+            _validate_community_components(root)
             if device != "cuda" or not torch.cuda.is_available():
                 raise RuntimeError("Live DIART requires an available CUDA device")
 
