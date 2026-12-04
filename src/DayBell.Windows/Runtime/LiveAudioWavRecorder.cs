@@ -95,6 +95,10 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
             BinaryPrimitives.ReadUInt16LittleEndian(header[20..22]) != 1 ||
             BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) is not (1 or 2) ||
             BinaryPrimitives.ReadUInt32LittleEndian(header[24..28]) != WasapiLiveAudioCapture.OutputSampleRate ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[28..32]) != WasapiLiveAudioCapture.OutputSampleRate *
+                BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) * 2 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(header[32..34]) !=
+                BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) * 2 ||
             BinaryPrimitives.ReadUInt16LittleEndian(header[34..36]) != 16)
             throw new InvalidDataException("Live recording has an unsupported or corrupt WAV header.");
 
