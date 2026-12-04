@@ -3,12 +3,11 @@
 ## Working method
 
 - Review changes using SOLID, KISS, YAGNI and DRY.
-- Do not read every document by default. Start with `README.md`, `docs/CURRENT_STATUS.md` and `docs/ARCHITECTURE.md`.
-- Identify the feature from the task. Search the codebase for its ViewModel, service, domain type, persistence, settings, and tests; open only the relevant feature document from `docs/features/` or the focused operational document.
-- For server-bound behavior, read the normative PersonalHub contract and inspect the actual server API. For Android parity, inspect the Android implementation only when the changed behavior is shared.
-- Inspect callers and failure paths before editing. Treat code and tests as evidence of implementation; documentation describes behavior and known constraints.
+- Do not pre-read every document. Use the task wording and repository search to identify the relevant Windows feature, then open its focused document in `docs/features/`.
+- Read `docs/ARCHITECTURE.md` only for cross-cutting Windows boundaries; read `docs/CURRENT_STATUS.md` when repository status or validation matters; use README for build commands.
+- Search for the actual ViewModels, services, domain types, persistence, settings, callers and tests involved. Follow references into PersonalHub or Android only when the changed behavior crosses that boundary.
 - PersonalHub owns confirmed shared state. SQLite is the local working copy and durable outbox. Alarm execution must remain independent of network availability.
-- Do not add abstractions, packages, services or background loops without a concrete requirement.
+- Treat code and tests as evidence of implementation; documentation describes behavior and known constraints.
 
 ## Quality and validation
 
