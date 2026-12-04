@@ -87,6 +87,9 @@ class LiveDiarizer:
         self._input_queue = Queue(maxsize=50)
         self._updates_lock = Lock()
         self._pending_updates: list[dict] = []
+        self._submitted_frames = 0
+        self._processed_frames = 0
+        self._queue_rejections = 0
         self._worker_error: str | None = None
         self._stop_event = Event()
         self._worker = Thread(target=self._run, name="DayBell-DIART", daemon=True)
@@ -102,8 +105,19 @@ class LiveDiarizer:
             return
         try:
             self._input_queue.put_nowait((incoming, sample_rate_hz))
+            self._submitted_frames += 1
         except Full as exc:
+            self._queue_rejections += 1
             raise RuntimeError("Live DIART is falling behind the audio stream; its queue is full") from exc
+
+    @property
+    def diagnostics(self) -> dict:
+        return {"submitted_frames": self._submitted_frames,
+                "processed_frames": self._processed_frames,
+                "queue_rejections": self._queue_rejections,
+                "queue_depth": self._input_queue.qsize(),
+                "worker_alive": self._worker.is_alive(),
+                "worker_error": self._worker_error}
 
     def poll(self) -> list[dict]:
         with self._updates_lock:
@@ -121,6 +135,7 @@ class LiveDiarizer:
                 continue
             try:
                 updates = self.accept(samples, sample_rate_hz)
+                self._processed_frames += 1
                 if updates:
                     with self._updates_lock:
                         self._pending_updates.extend(updates)
