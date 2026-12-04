@@ -146,7 +146,7 @@ class LiveTranscriber:
                 attribution = {"speaker_id": match.speaker_id, "label": match.label,
                                "overlap_ratio": match.overlap_ratio, "confidence": match.confidence}
             self._utterance_start_sample = frame_end_sample
-        diagnostics = self._diarizer.diagnostics if self._diarizer is not None else None
+        diagnostics = getattr(self._diarizer, "diagnostics", None) if self._diarizer is not None else None
         return {"partial_text": "" if endpoint else text, "final_text": final_text,
                 "endpoint": endpoint, "speaker_updates": speaker_updates,
                 "final_start_seconds": final_start_seconds if endpoint else None,
