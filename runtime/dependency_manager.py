@@ -21,6 +21,7 @@ TORCHCODEC_FFMPEG_VERSION = "8.1.3"
 NUMPY_VERSION = "2.2.6"
 SHERPA_ONNX_VERSION = "1.12.28"
 DIART_VERSION = "0.9.2"
+DIART_OPTIONAL_PACKAGES = {"diart": DIART_VERSION, "rx": "3.2.0"}
 CUDA_WHEEL_INDEX = "https://download.pytorch.org/whl/cu126"
 PYPI_INDEX = "https://pypi.org/simple"
 
@@ -43,14 +44,12 @@ PROFILES = {
             "torchaudio": TORCHAUDIO_VERSION, "torchvision": TORCHVISION_VERSION,
             "pyannote-audio": PYANNOTE_AUDIO_VERSION, "speechbrain": SPEECHBRAIN_VERSION,
             "torchcodec": TORCHCODEC_VERSION, "torchcodec-ffmpeg": TORCHCODEC_FFMPEG_VERSION,
-            "diart": DIART_VERSION, "rx": "3.2.0",
         },
         "modules": {
             "numpy": "numpy", "torch": "torch", "torchaudio": "torchaudio",
             "torchvision": "torchvision", "pyannote-audio": "pyannote.audio",
             "speechbrain": "speechbrain", "torchcodec": "torchcodec",
             "torchcodec-ffmpeg": "torchcodec_ffmpeg",
-            "diart": "diart", "rx": "rx",
         },
     },
 }
@@ -141,6 +140,16 @@ for package, module in json.loads(sys.argv[3]).items():
         result.setdefault("import_errors", {})[package] = f"{type(exc).__name__}: {exc}"
 if profile == "speaker":
     try:
+        import importlib.metadata as optional_metadata
+        import diart
+        optional_metadata.version("diart")
+        result["diart_available"] = True
+    except Exception as exc:
+        # DIART is an optional live-only extension. Its incompatibility must not
+        # mark the final pyannote/SpeechBrain speaker profile as broken.
+        result["diart_available"] = False
+        result["diart_error"] = f"{type(exc).__name__}: {exc}"
+    try:
         import torch
         result["torch_version"] = str(torch.__version__)
         result["cuda_available"] = bool(torch.cuda.is_available())
@@ -177,6 +186,8 @@ def _status_from_path(profile: str, path: Path, source: str) -> dict:
         "profile": profile, "label": definition["label"], "installed": bool(installed),
         "path": str(path), "source": source, "versions": versions,
         "cuda_available": probe.get("cuda_available"), "torch_version": probe.get("torch_version"),
+        "diart_available": probe.get("diart_available", False),
+        "diart_error": probe.get("diart_error"),
         "error": probe.get("error") or probe.get("import_errors") or probe.get("cuda_error") or mismatches or None,
     }
 
@@ -278,7 +289,7 @@ def install(profile: str) -> dict:
             diart_install = subprocess.run(
                 [sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
                  "--no-warn-script-location", "--no-deps", "--target", str(staging),
-                 f"diart=={DIART_VERSION}"],
+                 *(f"{package}=={version}" for package, version in DIART_OPTIONAL_PACKAGES.items())],
                 capture_output=True, text=True, timeout=900, check=False,
                 env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )

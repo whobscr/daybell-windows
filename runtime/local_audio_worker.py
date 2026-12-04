@@ -203,6 +203,9 @@ def dispatch(message):
                     "pyannote-speaker-diarization-community-1")
                 if not speaker_profile["installed"]:
                     raise RuntimeError("Не установлен профиль «Анализ спикеров».")
+                if not speaker_profile.get("diart_available", False):
+                    raise RuntimeError("DIART недоступна в профиле «Анализ спикеров»: " +
+                        str(speaker_profile.get("diart_error") or "проверка импорта не пройдена"))
                 if not community_model["installed"]:
                     raise RuntimeError("Не установлена модель pyannote Community-1.")
                 import torch

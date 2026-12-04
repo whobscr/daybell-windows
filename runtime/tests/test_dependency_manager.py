@@ -30,8 +30,9 @@ class DependencyManagerTests(unittest.TestCase):
         self.assertIn("faster-whisper", dependency_manager.PROFILES["asr"]["packages"])
         self.assertNotIn("torch", dependency_manager.PROFILES["asr"]["packages"])
         self.assertIn("torch", dependency_manager.PROFILES["speaker"]["packages"])
-        self.assertIn("diart", dependency_manager.PROFILES["speaker"]["packages"])
-        self.assertIn("rx", dependency_manager.PROFILES["speaker"]["packages"])
+        self.assertNotIn("diart", dependency_manager.PROFILES["speaker"]["packages"])
+        self.assertEqual(dependency_manager.DIART_OPTIONAL_PACKAGES["diart"], "0.9.2")
+        self.assertIn("rx", dependency_manager.DIART_OPTIONAL_PACKAGES)
         self.assertNotIn("sherpa-onnx", dependency_manager.PROFILES["speaker"]["packages"])
 
     def test_profile_paths_are_separate_and_daybell_owned(self):

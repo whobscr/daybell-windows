@@ -59,7 +59,8 @@ speaker profile is installed; otherwise the pipeline safely uses CPU where suppo
 
 DIART 0.9.2 is installed with --no-deps because its wheel metadata still declares
 numpy<2, while its 0.9.2 release notes report the NumPy 2 compatibility fix. The
-speaker-profile probe validates imports against the pinned NumPy 2 / pyannote 4 stack.
+DIART import compatibility is reported separately and never marks the existing final
+speaker profile as broken.
 Actual model loading and CUDA execution still require hardware validation.
 
 The CUDA 12.6 PyTorch build is selected explicitly for the GTX 1650 (Turing) target.

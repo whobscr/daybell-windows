@@ -83,8 +83,12 @@ class LiveDiarizer:
             else:
                 SlidingWindow, SlidingWindowFeature = self._sliding_window_types
                 start_seconds = self._next_window_start / self.SAMPLE_RATE
+                # Each row represents one PCM sample. The sliding-window
+                # resolution must therefore be one sample, not the five-second
+                # inference chunk duration (which belongs to DIART's config).
+                sample_period = 1.0 / self.SAMPLE_RATE
                 window = SlidingWindow(start=start_seconds,
-                    duration=self.WINDOW_SECONDS, step=self.WINDOW_SECONDS)
+                    duration=sample_period, step=sample_period)
                 wave = SlidingWindowFeature(chunk.reshape(-1, 1), window)
 
             for annotation, _waveform in self._pipeline([wave]):
