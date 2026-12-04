@@ -12,9 +12,10 @@ The installer is built with Inno Setup and bundles the published application tog
 2. Download `DayBell-Setup.exe` from the latest release.
 3. Run the installer.
 4. Keep the desktop shortcut option enabled if you want a DayBell icon on the desktop.
-5. Finish setup and launch DayBell from the desktop shortcut or the Start menu.
+5. Choose whether DayBell should start automatically when you sign in to Windows.
+6. Finish setup and launch DayBell from the desktop shortcut or the Start menu.
 
-The installer is per-user and does not require administrator privileges. By default, it installs under `%LOCALAPPDATA%\\Programs\\DayBell`. The Start menu shortcut is always created; the desktop shortcut is selected by default and can be disabled in setup.
+The installer is per-user and does not require administrator privileges. By default, it installs under `%LOCALAPPDATA%\\Programs\\DayBell`. The Start menu shortcut is always created; the desktop shortcut and automatic startup are selected by default on a first installation and can be disabled in setup. Updates preserve the existing automatic-startup preference.
 
 ## Updates and uninstall
 
