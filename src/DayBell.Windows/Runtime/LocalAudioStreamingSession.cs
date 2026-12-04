@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace DayBell.Windows.Runtime;
 
 public sealed record LiveSpeakerUpdate(string SpeakerId, string Label, double StartSeconds, double EndSeconds, double? Similarity, string? Error);
-public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates);
+public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates, string SpeakerLabel = "", double? FinalStartSeconds = null, double? FinalEndSeconds = null);
 
 /// <summary>Long-lived JSON-lines connection to the DayBell Python sidecar.</summary>
 public sealed class LocalAudioStreamingSession : IAsyncDisposable
@@ -123,7 +123,11 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
             result.TryGetProperty("partial_text", out var partial) ? partial.GetString() ?? "" : "",
             result.TryGetProperty("final_text", out var final) ? final.GetString() ?? "" : "",
             result.TryGetProperty("endpoint", out var endpoint) && endpoint.GetBoolean(),
-            speakerUpdates);
+            speakerUpdates,
+            result.TryGetProperty("speaker_attribution", out var attribution) && attribution.ValueKind == JsonValueKind.Object
+                && attribution.TryGetProperty("label", out var speakerLabel) ? speakerLabel.GetString() ?? "" : "",
+            result.TryGetProperty("final_start_seconds", out var finalStart) && finalStart.ValueKind == JsonValueKind.Number ? finalStart.GetDouble() : null,
+            result.TryGetProperty("final_end_seconds", out var finalEnd) && finalEnd.ValueKind == JsonValueKind.Number ? finalEnd.GetDouble() : null);
     }
 
     /// <summary>
