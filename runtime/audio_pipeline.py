@@ -312,7 +312,15 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requ
 
 def _load_speaker_encoder(model_path: Path, savedir: Path, device: str):
     """Load ECAPA without symlinks: Windows commonly denies symlink creation."""
+    import sys
     import torchaudio
+
+    # audio_pipeline may be loaded as a top-level module by the worker.
+    # In that case its sibling runtime modules are not on sys.path.
+    runtime_dir = str(Path(__file__).resolve().parent)
+    if runtime_dir not in sys.path:
+        sys.path.insert(0, runtime_dir)
+
     from torchaudio_compat import apply_torchaudio_compat
     apply_torchaudio_compat(torchaudio)
 
