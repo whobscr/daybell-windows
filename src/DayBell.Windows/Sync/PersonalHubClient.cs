@@ -532,7 +532,7 @@ public sealed class PersonalHubClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new PersonalHubConnectionException("Personal Hub отклонил токен. Проверьте его или создайте новый в панели управления.", response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new PersonalHubConnectionException("У токена Personal Hub недостаточно разрешений. Для DayBell нужны daybell:read / daybell:write, для заметок — notes:read / notes:write, для AI Chat — ai:read / ai:write, для загрузки записей — media:read / media:write. Создайте новый долгоживущий токен в панели Personal Hub и замените его в настройках.", response.StatusCode);
+            throw new PersonalHubConnectionException("У токена Personal Hub недостаточно разрешений. Для DayBell нужны daybell:read / daybell:write, для заметок — notes:read / notes:write, для AI Chat — ai:read / ai:write, для загрузки записей — media:read / media:write, для чек-листов — checklists:read / checklists:write. Создайте новый долгоживущий токен в панели Personal Hub и замените его в настройках.", response.StatusCode);
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         throw new PersonalHubConnectionException($"PersonalHub вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim(), response.StatusCode);
     }
