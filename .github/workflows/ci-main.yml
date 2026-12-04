@@ -12,16 +12,16 @@ jobs:
         shell: cmd
     steps:
       - uses: actions/checkout@v4
-      # setup-python extracts and executes a PowerShell installer script.
-      # The runner service uses a restricted policy by default, so allow scripts
-      # for its service account only (not machine-wide) before invoking the action.
+      # Configure the PowerShell policy in the runner service account's HKCU.
+      # Use cmd because PowerShell itself is blocked before a policy-changing
+      # PowerShell script can start. This does not change the machine-wide policy.
       - name: Allow PowerShell scripts for the runner service account
-        shell: powershell
+        shell: cmd
         run: |
-          Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Bypass -Force
-          if ((Get-ExecutionPolicy) -ne 'Bypass') {
-            throw "PowerShell execution policy is still restrictive: $(Get-ExecutionPolicy)"
-          }
+          reg add "HKCU\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell" /v ExecutionPolicy /t REG_SZ /d Bypass /f
+          if errorlevel 1 exit /b 1
+          reg query "HKCU\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell" /v ExecutionPolicy
+          if errorlevel 1 exit /b 1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
