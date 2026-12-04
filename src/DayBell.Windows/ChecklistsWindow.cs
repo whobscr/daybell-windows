@@ -328,10 +328,11 @@ public sealed class ChecklistsWindow : UserControl
         root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = itemPanel });
         _pageHost.Content = root;
         if (pendingFocus is Guid focusId)
-            Dispatcher.BeginInvoke(() => FindNameEditor(itemPanel, focusId)?.Focus(), System.Windows.Threading.DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(() => FindNameEditor(itemPanel, focusId)?.Focus()), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private Guid? _pendingFocusItemId;
+    private Item? _pendingNewItem;
 
     private void AddSection(Panel panel, List<Item> items, Row row, TextBlock status, Guid? pendingFocus)
     {
@@ -373,7 +374,6 @@ public sealed class ChecklistsWindow : UserControl
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(4, 5, 4, 5),
                 Margin = new Thickness(0, 0, 8, 0),
-                TextDecorations = item.Checked ? TextDecorations.Strikethrough : null,
                 Tag = item.Id
             };
             editor.LostKeyboardFocus += async (_, _) =>
@@ -394,7 +394,8 @@ public sealed class ChecklistsWindow : UserControl
                 var newItem = new Item(Guid.NewGuid(), "", 1, false, index + 1);
                 current.Insert(index + 1, newItem);
                 _pendingFocusItemId = newItem.Id;
-                await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray());
+                _pendingNewItem = newItem;
+                await UpdateAsync(row, items: current.Where(x => x.Id != newItem.Id).Select((x, i) => x with { Position = i }).ToArray());
             };
             Grid.SetColumn(editor, 2);
             line.Children.Add(editor);
@@ -470,6 +471,11 @@ public sealed class ChecklistsWindow : UserControl
             }).ToArray();
             var result = await client.UpdateChecklistAsync(row.Id, row.Revision, title, typeId, pinned, items is null ? null : payload, Guid.NewGuid(), clearType);
             _selected = ParseRow(result);
+            if (_pendingNewItem is not null)
+            {
+                _selected = _selected with { Items = _selected.Items.Append(_pendingNewItem with { Position = _selected.Items.Length }).ToArray() };
+                _pendingNewItem = null;
+            }
             await ShowDetailAsync();
             _status.Text = "";
         }
