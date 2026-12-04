@@ -747,26 +747,18 @@ public sealed class LiveTranscriptionWindow : Window
     {
         if (update.SpeakerUpdates.Any(item => !string.IsNullOrWhiteSpace(item.Error)))
             _activeSpeakerLabel = "";
-        if (update.SpeakerUpdates.Count > 0)
-        {
-            var latestSpeaker = update.SpeakerUpdates
-                .Where(item => string.IsNullOrWhiteSpace(item.Error) && !string.IsNullOrWhiteSpace(item.Label))
-                .OrderByDescending(item => item.EndSeconds)
-                .FirstOrDefault();
-            if (latestSpeaker is not null)
-                _activeSpeakerLabel = latestSpeaker.Label;
-        }
         if (!string.IsNullOrWhiteSpace(update.FinalText))
         {
-            AppendFinalText(update.FinalText, _activeSpeakerLabel);
+            // Final text is attributed by timestamp overlap in the runtime. Never
+            // assign it to whichever DIART update happened to arrive most recently.
+            AppendFinalText(update.FinalText, update.SpeakerLabel);
             _partial = "";
         }
         else
         {
-            _partial = string.IsNullOrWhiteSpace(update.PartialText)
-                ? ""
-                : (string.IsNullOrWhiteSpace(_activeSpeakerLabel) ? "" : _activeSpeakerLabel + ": ")
-                    + update.PartialText;
+            // Partial ASR text has no reliable utterance boundary yet; avoid
+            // displaying a potentially stale speaker label.
+            _partial = update.PartialText;
         }
         _transcript.Text = _finalized.ToString() + _partial;
         _transcript.CaretIndex = _transcript.Text.Length;
