@@ -4,7 +4,7 @@ Native Windows desktop client for DayBell, designed to provide the same alarm, r
 
 ## Status
 
-The project is being implemented in phases. See [ROADMAP.md](docs/ROADMAP.md) for implemented versus planned functionality. To connect a Windows device, follow [the PersonalHub token connection guide](docs/PERSONALHUB_CONNECTION.md). Google Calendar account setup is documented in [Google Calendar connection](docs/features/google-calendar.md).
+The Windows client is implemented. Current repository status and validation limits are in [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md). Feature-specific behavior is documented in [docs/features/README.md](docs/features/README.md). To connect a Windows device, follow [the PersonalHub token connection guide](docs/PERSONALHUB_CONNECTION.md).
 
 ## Technology
 
@@ -31,4 +31,4 @@ DayBell is distributed as a single self-contained Windows x64 installer, `DayBel
 
 ## Development
 
-Read `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DAYBELL_SYNC.md`, and `docs/ROADMAP.md` before making architectural changes.
+Read `AGENTS.md` and `docs/CURRENT_STATUS.md`, then inspect only the feature contract and source files relevant to the change.
