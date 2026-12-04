@@ -145,9 +145,16 @@ public sealed class ChecklistsWindow : UserControl
         {
             var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
-            var typeEditor = new ComboBox { ItemsSource = _types, DisplayMemberPath = "Name", SelectedItem = _types.FirstOrDefault(x => x.Id == row.TypeId), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
+            var editTypes = new[] { new TypeRow(Guid.Empty, "Без типа") }.Concat(_types).ToArray();
+            var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             var saveDetails = new Button { Content = "Сохранить название и тип" };
-            saveDetails.Click += async (_, _) => await UpdateAsync(row, title: titleEditor.Text.Trim(), typeId: (typeEditor.SelectedItem as TypeRow)?.Id, clearType: typeEditor.SelectedItem is null);
+            saveDetails.Click += async (_, _) =>
+            {
+                var selectedType = typeEditor.SelectedItem as TypeRow;
+                await UpdateAsync(row, title: titleEditor.Text.Trim(),
+                    typeId: selectedType is null || selectedType.Id == Guid.Empty ? null : selectedType.Id,
+                    clearType: selectedType?.Id == Guid.Empty);
+            };
             editRow.Children.Add(titleEditor); editRow.Children.Add(typeEditor); editRow.Children.Add(saveDetails);
             _content.Children.Add(editRow);
             var actions = new WrapPanel();
