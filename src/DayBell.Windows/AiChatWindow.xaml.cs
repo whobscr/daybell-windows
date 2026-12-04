@@ -169,21 +169,21 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             _selectedConversationId = conversation.Id;
             RefreshConversationPage();
             ConversationTitle.Text = conversation.Title;
-        _messages.Clear();
-        StatusText.Text = "Загрузка истории…";
-        try
-        {
-            if (_client is null) return;
-            var rows = await _client.GetAiMessagesAsync(conversation.Id);
-            foreach (var row in rows) _messages.Add(ToBubble(row));
-            ScrollToEnd();
-            StatusText.Text = "";
-            var active = rows.LastOrDefault(x => x.Role == "assistant" &&
-                x.Status is "queued" or "prefill" or "running" or "streaming" && x.JobId is not null);
-            if (active?.JobId is Guid jobId)
-                StartGeneration(jobId, active.Id);
-        }
-        catch (Exception exception) { ShowError(exception); }
+            _messages.Clear();
+            StatusText.Text = "Загрузка истории…";
+            try
+            {
+                if (_client is null) return;
+                var rows = await _client.GetAiMessagesAsync(conversation.Id);
+                foreach (var row in rows) _messages.Add(ToBubble(row));
+                ScrollToEnd();
+                StatusText.Text = "";
+                var active = rows.LastOrDefault(x => x.Role == "assistant" &&
+                    x.Status is "queued" or "prefill" or "running" or "streaming" && x.JobId is not null);
+                if (active?.JobId is Guid jobId)
+                    StartGeneration(jobId, active.Id);
+            }
+            catch (Exception exception) { ShowError(exception); }
         }
         finally
         {
