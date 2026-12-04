@@ -11,6 +11,14 @@ public sealed record LocalAudioProcessingSettings(
 {
     // Per-stage routing is persisted independently of the local-processing opt-in.
     // Stage adapters consume these values as they are connected to the sidecar pipeline.
+    // Live stages are independent from the final local/server route.
+    // Defaults preserve legacy behavior: live processing was previously tied to Enabled.
+    public bool LiveAsrEnabled { get; init; }
+    public bool LiveDiarizationEnabled { get; init; }
+    public bool FinalAsrEnabled { get; init; } = true;
+    public bool FinalDiarizationEnabled { get; init; } = true;
+    public bool SpeakerEmbeddingEnabled { get; init; } = true;
+
     public string LiveAsrModel { get; init; } = "sherpa-onnx-streaming-t-one-russian-2025-09-08";
     public string LiveAsrDevice { get; init; } = "cpu";
     public string FinalAsrModel { get; init; } = "faster-whisper-large-v3-turbo";
@@ -46,9 +54,22 @@ public sealed class LocalAudioProcessingSettingsStore
     public async Task<LocalAudioProcessingSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
         if (!File.Exists(_path)) return LocalAudioProcessingSettings.Default;
-        await using var stream = File.OpenRead(_path);
-        return await JsonSerializer.DeserializeAsync<LocalAudioProcessingSettings>(
-            stream, JsonOptions, cancellationToken) ?? LocalAudioProcessingSettings.Default;
+        var json = await File.ReadAllTextAsync(_path, cancellationToken);
+        var settings = JsonSerializer.Deserialize<LocalAudioProcessingSettings>(json, JsonOptions)
+            ?? LocalAudioProcessingSettings.Default;
+
+        // Older settings tied live processing to the master local-processing switch.
+        // Preserve that behavior on upgrade while allowing new users to configure each stage.
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (!root.TryGetProperty(nameof(LocalAudioProcessingSettings.LiveAsrEnabled), out _))
+                settings = settings with { LiveAsrEnabled = settings.Enabled };
+            if (!root.TryGetProperty(nameof(LocalAudioProcessingSettings.LiveDiarizationEnabled), out _))
+                settings = settings with { LiveDiarizationEnabled = settings.Enabled };
+        }
+        return settings;
     }
 
     public async Task SaveAsync(LocalAudioProcessingSettings settings, CancellationToken cancellationToken = default)
