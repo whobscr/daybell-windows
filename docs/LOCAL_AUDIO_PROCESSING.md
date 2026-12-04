@@ -123,6 +123,16 @@ Disabling local processing stops accepting new local jobs; it does not currently
 
 Store Hugging Face credentials using Windows-protected secret storage (DPAPI). Model terms and gated access requirements must be accepted by the user where applicable.
 
+## 8.1 Per-stage activation settings
+
+The **Local audio** settings tab exposes independent switches for live T-one ASR, live DIART diarization, final local Whisper ASR, final pyannote diarization, and ECAPA speaker embeddings.
+
+- Live ASR and live DIART are optional previews and do not determine where the original WAV is processed after the meeting.
+- The master local-processing opt-in together with the final Whisper switch selects the final route. If either is off, DayBell preserves the recording and submits the WAV to PersonalHub, even if a live preview was running.
+- Turning off both live switches records WAV only. The file is then processed by the selected final local route or by PersonalHub.
+- Final pyannote can be disabled while keeping local Whisper ASR. ECAPA embeddings require final pyannote and are automatically disabled when final diarization is switched off.
+- Legacy settings migrate the previous behavior: live stages are enabled only when the former local-processing opt-in was enabled.
+
 ## 8.1 Per-stage model and machine settings
 
 The Windows settings page has a separate **Models and performance** tab. It persists a model identifier and execution preference for each stage:

@@ -186,42 +186,53 @@ def dispatch(message):
             if not model_id.startswith("faster-whisper-"): model_id = "faster-whisper-" + model_id
             result = model_manager.remove_model(model_id)
         elif method == "live.start":
-            dependency_manager.configure_dll_search(("live", "speaker"))
-            if not dependency_manager.status("live")["installed"]:
-                raise RuntimeError("Для live-транскрибации установите профиль «Live»: NumPy + sherpa-onnx.")
-            if not model_status()["installed"]:
-                raise RuntimeError("Russian streaming model is not installed")
+            enable_asr = bool(params.get("enable_asr", True))
+            enable_diarization = bool(params.get("enable_diarization", True))
+            profiles_to_configure = ["live"] if enable_asr else []
+            if enable_diarization:
+                profiles_to_configure.append("speaker")
+            if profiles_to_configure:
+                dependency_manager.configure_dll_search(tuple(profiles_to_configure))
+            if enable_asr:
+                if not dependency_manager.status("live")["installed"]:
+                    raise RuntimeError("Для live-транскрибации установите профиль «Live»: NumPy + sherpa-onnx.")
+                if not model_status()["installed"]:
+                    raise RuntimeError("Russian streaming model is not installed")
 
-            # DIART is optional for live ASR. Missing speaker dependencies, models,
-            # or CUDA must never prevent CPU T-one recognition and WAV recording.
+            # DIART is optional and independent from CPU live ASR. A failure to
+            # initialize it must never prevent T-one recognition or WAV recording.
             diarizer = None
             diarization_error = None
             diarization_provider = "не активна"
-            try:
-                speaker_profile = dependency_manager.status("speaker")
-                community_model = model_manager.model_status(
-                    "pyannote-speaker-diarization-community-1")
-                if not speaker_profile["installed"]:
-                    raise RuntimeError("Не установлен профиль «Анализ спикеров».")
-                if not speaker_profile.get("diart_available", False):
-                    raise RuntimeError("DIART недоступна в профиле «Анализ спикеров»: " +
-                        str(speaker_profile.get("diart_error") or "проверка импорта не пройдена"))
-                if not community_model["installed"]:
-                    raise RuntimeError("Не установлена модель pyannote Community-1.")
-                import torch
-                if not torch.cuda.is_available():
-                    raise RuntimeError("PyTorch не обнаружил CUDA GPU.")
-                diarizer = LiveDiarizer(community_model["path"], device="cuda")
-                diarization_provider = torch.cuda.get_device_name(0)
-            except Exception as exc:
-                diarization_error = f"{type(exc).__name__}: {exc}"
+            if enable_diarization:
+                try:
+                    speaker_profile = dependency_manager.status("speaker")
+                    community_model = model_manager.model_status(
+                        "pyannote-speaker-diarization-community-1")
+                    if not speaker_profile["installed"]:
+                        raise RuntimeError("Не установлен профиль «Анализ спикеров».")
+                    if not speaker_profile.get("diart_available", False):
+                        raise RuntimeError("DIART недоступна в профиле «Анализ спикеров»: " +
+                            str(speaker_profile.get("diart_error") or "проверка импорта не пройдена"))
+                    if not community_model["installed"]:
+                        raise RuntimeError("Не установлена модель pyannote Community-1.")
+                    import torch
+                    if not torch.cuda.is_available():
+                        raise RuntimeError("PyTorch не обнаружил CUDA GPU.")
+                    diarizer = LiveDiarizer(community_model["path"], device="cuda")
+                    diarization_provider = torch.cuda.get_device_name(0)
+                except Exception as exc:
+                    diarization_error = f"{type(exc).__name__}: {exc}"
 
             from uuid import uuid4
             session_id = uuid4().hex
             LIVE_SESSIONS[session_id] = LiveTranscriber(
-                str(safe_model_path(MODEL_ID)), diarizer=diarizer)
+                str(safe_model_path(MODEL_ID)) if enable_asr else None,
+                diarizer=diarizer, enable_asr=enable_asr)
             result = {"session_id": session_id, "sample_rate_hz": 16000,
-                      "provider": "CPU", "diarization_enabled": diarizer is not None,
+                      "provider": "CPU" if enable_asr else "disabled",
+                      "asr_enabled": enable_asr,
+                      "diarization_enabled": diarizer is not None,
                       "diarization_provider": diarization_provider,
                       "diarization_error": diarization_error}
         elif method == "live.audio":
@@ -242,8 +253,11 @@ def dispatch(message):
                 raise RuntimeError("Для чтения аудио установите профиль «Распознавание аудио».")
             result = audio_pipeline.inspect_audio(str(params.get("source_path") or ""))
         elif method == "audio.transcribe":
-            dependency_manager.configure_dll_search(("asr", "speaker"))
-            missing = [name for name in ("asr", "speaker") if not dependency_manager.status(name)["installed"]]
+            required_profiles = ["asr"]
+            if bool(params.get("final_diarization_enabled", True)):
+                required_profiles.append("speaker")
+            dependency_manager.configure_dll_search(tuple(required_profiles))
+            missing = [name for name in required_profiles if not dependency_manager.status(name)["installed"]]
             if missing:
                 raise RuntimeError("Не установлены профили зависимостей: " + ", ".join(missing))
             result = audio_pipeline.transcribe(params)

@@ -7,32 +7,39 @@ from pathlib import Path
 class LiveTranscriber:
     """One incremental sherpa-onnx T-one stream. Audio input is mono float32."""
 
-    def __init__(self, model_directory: str, num_threads: int = 2, diarizer=None):
+    def __init__(self, model_directory: str | None, num_threads: int = 2,
+                 diarizer=None, enable_asr: bool = True):
         import numpy as np
-        import sherpa_onnx
 
-        root = Path(model_directory).resolve()
-        model = root / "model.onnx"
-        tokens = root / "tokens.txt"
-        if not model.is_file() or not tokens.is_file():
-            raise FileNotFoundError("Russian streaming model is not installed")
         self._np = np
-        self._recognizer = sherpa_onnx.OnlineRecognizer.from_t_one_ctc(
-            model=str(model),
-            tokens=str(tokens),
-            num_threads=max(1, min(int(num_threads), 4)),
-            enable_endpoint_detection=True,
-            decoding_method="greedy_search",
-            debug=False,
-        )
-        self._stream = self._recognizer.create_stream()
+        self._recognizer = None
+        self._stream = None
+        if enable_asr:
+            import sherpa_onnx
+            if not model_directory:
+                raise ValueError("Streaming model directory is required when live ASR is enabled")
+            root = Path(model_directory).resolve()
+            model = root / "model.onnx"
+            tokens = root / "tokens.txt"
+            if not model.is_file() or not tokens.is_file():
+                raise FileNotFoundError("Russian streaming model is not installed")
+            self._recognizer = sherpa_onnx.OnlineRecognizer.from_t_one_ctc(
+                model=str(model),
+                tokens=str(tokens),
+                num_threads=max(1, min(int(num_threads), 4)),
+                enable_endpoint_detection=True,
+                decoding_method="greedy_search",
+                debug=False,
+            )
+            self._stream = self._recognizer.create_stream()
         self._sample_rate = 16000
         self._diarizer = diarizer
         self._diarization_error = None
-        self._stream.accept_waveform(
-            self._sample_rate,
-            np.zeros(int(0.3 * self._sample_rate), dtype=np.float32),
-        )
+        if self._stream is not None:
+            self._stream.accept_waveform(
+                self._sample_rate,
+                np.zeros(int(0.3 * self._sample_rate), dtype=np.float32),
+            )
         self._closed = False
 
     @staticmethod
@@ -60,15 +67,20 @@ class LiveTranscriber:
         if not self._np.isfinite(samples).all():
             raise ValueError("Audio frame contains non-finite samples")
 
-        self._stream.accept_waveform(sample_rate_hz, samples)
-        while self._recognizer.is_ready(self._stream):
-            self._recognizer.decode_stream(self._stream)
-        result = self._recognizer.get_result(self._stream)
-        text = self._extract_text(result)
-        endpoint = bool(self._recognizer.is_endpoint(self._stream))
-        final_text = text if endpoint else ""
-        if endpoint:
-            self._recognizer.reset(self._stream)
+        text = ""
+        endpoint = False
+        final_text = ""
+        if self._recognizer is not None and self._stream is not None:
+            self._stream.accept_waveform(sample_rate_hz, samples)
+            while self._recognizer.is_ready(self._stream):
+                self._recognizer.decode_stream(self._stream)
+            result = self._recognizer.get_result(self._stream)
+            text = self._extract_text(result)
+            endpoint = bool(self._recognizer.is_endpoint(self._stream))
+            final_text = text if endpoint else ""
+            if endpoint:
+                self._recognizer.reset(self._stream)
+        
         speaker_updates = []
         if self._diarizer is not None:
             try:
@@ -94,14 +106,16 @@ class LiveTranscriber:
         if self._closed:
             return {"final_text": ""}
         self._closed = True
-        self._stream.accept_waveform(
-            self._sample_rate,
-            self._np.zeros(int(0.6 * self._sample_rate), dtype=self._np.float32),
-        )
-        self._stream.input_finished()
-        while self._recognizer.is_ready(self._stream):
-            self._recognizer.decode_stream(self._stream)
-        result = self._recognizer.get_result(self._stream)
+        result = ""
+        if self._recognizer is not None and self._stream is not None:
+            self._stream.accept_waveform(
+                self._sample_rate,
+                self._np.zeros(int(0.6 * self._sample_rate), dtype=self._np.float32),
+            )
+            self._stream.input_finished()
+            while self._recognizer.is_ready(self._stream):
+                self._recognizer.decode_stream(self._stream)
+            result = self._recognizer.get_result(self._stream)
         if self._diarizer is not None:
             try:
                 self._diarizer.finish()

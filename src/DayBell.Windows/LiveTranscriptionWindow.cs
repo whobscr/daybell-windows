@@ -75,6 +75,9 @@ public sealed class LiveTranscriptionWindow : Window
     private bool _stopping;
     private Task? _stopSessionTask;
     private bool _useLocalTranscription = true;
+    private bool _runLiveAsr;
+    private bool _runLiveDiarization;
+    private bool _runLivePipeline;
     private readonly System.Windows.Threading.DispatcherTimer _audioDeviceRefreshTimer =
         new(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
     private string? _lastDefaultMicrophoneId;
@@ -552,24 +555,38 @@ public sealed class LiveTranscriptionWindow : Window
                 throw new InvalidOperationException("Выберите хотя бы один источник аудио.");
 
             var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
-            _useLocalTranscription = settings.Enabled;
-            if (_useLocalTranscription)
+            // The final route and live preview are independent: live ASR may run
+            // while the authoritative recording is still sent to PersonalHub.
+            _useLocalTranscription = settings.Enabled && settings.FinalAsrEnabled;
+            _runLiveAsr = settings.LiveAsrEnabled;
+            _runLiveDiarization = settings.LiveDiarizationEnabled;
+            _runLivePipeline = _runLiveAsr || _runLiveDiarization;
+
+            if (_runLivePipeline)
             {
                 var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
-                var liveProfile = await runtime.GetDependencyProfileStatusAsync("live");
-                if (!liveProfile.GetProperty("installed").GetBoolean())
-                    throw new InvalidOperationException("Не установлен профиль Live (NumPy + sherpa-onnx). Установите его в настройках локальной обработки.");
-                var models = await runtime.ListModelsAsync();
-                if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
-                    throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локальной обработки.");
+                if (_runLiveAsr)
+                {
+                    var liveProfile = await runtime.GetDependencyProfileStatusAsync("live");
+                    if (!liveProfile.GetProperty("installed").GetBoolean())
+                        throw new InvalidOperationException("Не установлен профиль Live (NumPy + sherpa-onnx). Установите его в настройках локального аудио.");
+                    var models = await runtime.ListModelsAsync();
+                    if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
+                        throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локального аудио.");
+                }
 
-                SetStatus("Загружаем потоковую модель…");
-                _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
-                AppendDiagnostic("INFO", _session.DiarizationStatus);
+                SetStatus("Запускаем выбранные live-этапы…");
+                _session = await LocalAudioStreamingSession.StartAsync(
+                    settings.PythonExecutable,
+                    enableAsr: _runLiveAsr,
+                    enableDiarization: _runLiveDiarization);
+                AppendDiagnostic("INFO", $"Live ASR: {(_runLiveAsr ? "включён (CPU)" : "выключен")}; DIART: {_session.DiarizationStatus}");
             }
             else
             {
-                SetStatus("Локальная транскрипция выключена. Записываем аудио для отправки на сервер…");
+                SetStatus(_useLocalTranscription
+                    ? "Live-этапы отключены. Записываем WAV для финальной локальной обработки."
+                    : "Live-этапы отключены. Записываем WAV для отправки в PersonalHub.");
             }
             _sessionStartedAt = DateTimeOffset.UtcNow;
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
@@ -588,7 +605,9 @@ public sealed class LiveTranscriptionWindow : Window
             SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Запись запущена");
             _pause.IsEnabled = true;
             _stop.IsEnabled = true;
-            SetStatus(_useLocalTranscription ? "Идёт локальное распознавание. Метки голосов предварительные; финальная диаризация выполняется после остановки." : "Идёт запись аудио. После завершения файл будет отправлен в PersonalHub для серверной транскрибации.");
+            SetStatus(_useLocalTranscription
+                ? (_runLivePipeline ? "Идёт запись и выбранные live-этапы. Финальная обработка выполнится локально после остановки." : "Идёт запись. После остановки WAV будет обработан локально.")
+                : (_runLivePipeline ? "Идёт live-просмотр. После остановки исходный WAV будет отправлен в PersonalHub для серверной обработки." : "Идёт только запись. После остановки WAV будет отправлен в PersonalHub."));
         }
         catch (Exception exception)
         {
@@ -613,10 +632,13 @@ public sealed class LiveTranscriptionWindow : Window
         // A timed-out live sidecar is deliberately discarded rather than reused.
         // Resume/reconfigure starts a fresh stream while the WAV recorder remains the
         // durable source of truth for the complete recording.
-        if (_useLocalTranscription && _session is null)
+        if (_runLivePipeline && _session is null)
         {
             var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
-            _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+            _session = await LocalAudioStreamingSession.StartAsync(
+                settings.PythonExecutable,
+                enableAsr: _runLiveAsr,
+                enableDiarization: _runLiveDiarization);
             AppendDiagnostic("INFO", $"Локальная live-сессия повторно запущена. {_session.DiarizationStatus}");
         }
         _captureCancellation = new CancellationTokenSource();

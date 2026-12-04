@@ -9,8 +9,14 @@ public sealed record LocalAudioProcessingSettings(
     bool Enabled,
     string? PythonExecutable = null)
 {
-    // Per-stage routing is persisted independently of the local-processing opt-in.
-    // Stage adapters consume these values as they are connected to the sidecar pipeline.
+    // Each processing stage can be switched independently. Live stages may run
+    // as a preview even when the authoritative final route is PersonalHub.
+    public bool LiveAsrEnabled { get; init; }
+    public bool LiveDiarizationEnabled { get; init; }
+    public bool FinalAsrEnabled { get; init; } = true;
+    public bool FinalDiarizationEnabled { get; init; } = true;
+    public bool SpeakerEmbeddingEnabled { get; init; } = true;
+
     public string LiveAsrModel { get; init; } = "sherpa-onnx-streaming-t-one-russian-2025-09-08";
     public string LiveAsrDevice { get; init; } = "cpu";
     public string FinalAsrModel { get; init; } = "faster-whisper-large-v3-turbo";
@@ -46,9 +52,22 @@ public sealed class LocalAudioProcessingSettingsStore
     public async Task<LocalAudioProcessingSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
         if (!File.Exists(_path)) return LocalAudioProcessingSettings.Default;
-        await using var stream = File.OpenRead(_path);
-        return await JsonSerializer.DeserializeAsync<LocalAudioProcessingSettings>(
-            stream, JsonOptions, cancellationToken) ?? LocalAudioProcessingSettings.Default;
+        var json = await File.ReadAllTextAsync(_path, cancellationToken);
+        var settings = JsonSerializer.Deserialize<LocalAudioProcessingSettings>(json, JsonOptions)
+            ?? LocalAudioProcessingSettings.Default;
+
+        // Older settings tied live processing to the master local-processing switch.
+        // Preserve that behavior on upgrade while allowing new users to configure each stage.
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (!root.TryGetProperty(nameof(LocalAudioProcessingSettings.LiveAsrEnabled), out _))
+                settings = settings with { LiveAsrEnabled = settings.Enabled };
+            if (!root.TryGetProperty(nameof(LocalAudioProcessingSettings.LiveDiarizationEnabled), out _))
+                settings = settings with { LiveDiarizationEnabled = settings.Enabled };
+        }
+        return settings;
     }
 
     public async Task SaveAsync(LocalAudioProcessingSettings settings, CancellationToken cancellationToken = default)
@@ -290,7 +309,8 @@ public sealed class LocalAudioRuntimeClient
         int cpuThreads = 0, bool allowCpuFallback = true, int gpuMemoryReservePercent = 5,
         int whisperBatchSize = 1, string diarizationModelId = "pyannote-speaker-diarization-community-1",
         string speakerEmbeddingModelId = "speechbrain-spkrec-ecapa-voxceleb",
-        int whisperBeamSize = 5, int whisperWorkers = 1)
+        int whisperBeamSize = 5, int whisperWorkers = 1,
+        bool finalDiarizationEnabled = true, bool speakerEmbeddingEnabled = true)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("Путь к записи обязателен.", nameof(sourcePath));
@@ -303,7 +323,9 @@ public sealed class LocalAudioRuntimeClient
                   cpu_threads = cpuThreads, allow_cpu_fallback = allowCpuFallback,
                   gpu_memory_reserve_percent = gpuMemoryReservePercent, batch_size = whisperBatchSize,
                   diarization_model_id = diarizationModelId,
-                  speaker_embedding_model_id = speakerEmbeddingModelId },
+                  speaker_embedding_model_id = speakerEmbeddingModelId,
+                  final_diarization_enabled = finalDiarizationEnabled,
+                  speaker_embedding_enabled = speakerEmbeddingEnabled },
             cancellationToken, operationTimeout: TimeSpan.FromHours(6));
     }
 

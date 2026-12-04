@@ -31,7 +31,8 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
     }
 
     public static async Task<LocalAudioStreamingSession> StartAsync(
-        string? pythonExecutable = null, CancellationToken cancellationToken = default)
+        string? pythonExecutable = null, CancellationToken cancellationToken = default,
+        bool enableAsr = true, bool enableDiarization = true)
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
         var executable = pythonExecutable ?? Path.Combine(root, "runtime", "python311", "python.exe");
@@ -62,7 +63,8 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         var temporary = new LocalAudioStreamingSession(process, string.Empty);
         try
         {
-            var response = await temporary.SendRequestAsync("live.start", new { }, cancellationToken);
+            var response = await temporary.SendRequestAsync("live.start",
+                new { enable_asr = enableAsr, enable_diarization = enableDiarization }, cancellationToken);
             var sessionId = response.GetProperty("session_id").GetString();
             if (string.IsNullOrWhiteSpace(sessionId))
                 throw new InvalidDataException("Runtime не вернул идентификатор live-сессии.");
@@ -73,9 +75,11 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
                 ? providerValue.GetString() ?? "CUDA" : "CUDA";
             var error = response.TryGetProperty("diarization_error", out var errorValue)
                 ? errorValue.GetString() : null;
-            temporary.DiarizationStatus = enabled
-                ? $"DIART / CUDA: {provider}"
-                : $"DIART отключена: {error ?? "GPU или модели недоступны"}";
+            temporary.DiarizationStatus = !enableDiarization
+                ? "DIART отключена в настройках"
+                : enabled
+                    ? $"DIART / CUDA: {provider}"
+                    : $"DIART недоступна: {error ?? "GPU или модели недоступны"}";
             return temporary;
         }
         catch

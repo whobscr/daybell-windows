@@ -92,6 +92,13 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         {
             var settings = await _localAudioSettingsStore.LoadAsync();
             LocalAudioEnabledCheckBox.IsChecked = settings.Enabled;
+            LiveAsrEnabledCheckBox.IsChecked = settings.LiveAsrEnabled;
+            LiveDiarizationEnabledCheckBox.IsChecked = settings.LiveDiarizationEnabled;
+            FinalAsrEnabledCheckBox.IsChecked = settings.FinalAsrEnabled;
+            FinalDiarizationEnabledCheckBox.IsChecked = settings.FinalDiarizationEnabled;
+            SpeakerEmbeddingEnabledCheckBox.IsChecked =
+                settings.FinalDiarizationEnabled && settings.SpeakerEmbeddingEnabled;
+            SpeakerEmbeddingEnabledCheckBox.IsEnabled = settings.FinalDiarizationEnabled;
             LoadLocalAudioExecutionControls(settings);
             LocalAudioRuntimeStatusText.Text = settings.Enabled
                 ? "Локальная обработка включена. При отсутствии необходимых профилей запись будет обработана через PersonalHub."
@@ -119,6 +126,14 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             LocalAudioEnabledCheckBox.IsChecked = false;
             LocalAudioRuntimeStatusText.Text = $"Не удалось сохранить настройку: {exception.Message}";
         }
+    }
+
+    private void FinalDiarizationEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        if (SpeakerEmbeddingEnabledCheckBox is null || FinalDiarizationEnabledCheckBox is null) return;
+        SpeakerEmbeddingEnabledCheckBox.IsEnabled = FinalDiarizationEnabledCheckBox.IsChecked == true;
+        if (!SpeakerEmbeddingEnabledCheckBox.IsEnabled)
+            SpeakerEmbeddingEnabledCheckBox.IsChecked = false;
     }
 
     private void LoadLocalAudioExecutionControls(LocalAudioProcessingSettings settings)
@@ -165,9 +180,18 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             if (!int.TryParse(LocalAudioWhisperWorkersBox.Text, out var whisperWorkers) || whisperWorkers < 1)
                 throw new InvalidOperationException("Workers Whisper должно быть положительным целым числом.");
 
+            if (SpeakerEmbeddingEnabledCheckBox.IsChecked == true &&
+                FinalDiarizationEnabledCheckBox.IsChecked != true)
+                throw new InvalidOperationException("ECAPA требует включённую финальную диаризацию pyannote.");
+
             var current = await _localAudioSettingsStore.LoadAsync();
             var updated = current with
             {
+                LiveAsrEnabled = LiveAsrEnabledCheckBox.IsChecked == true,
+                LiveDiarizationEnabled = LiveDiarizationEnabledCheckBox.IsChecked == true,
+                FinalAsrEnabled = FinalAsrEnabledCheckBox.IsChecked == true,
+                FinalDiarizationEnabled = FinalDiarizationEnabledCheckBox.IsChecked == true,
+                SpeakerEmbeddingEnabled = SpeakerEmbeddingEnabledCheckBox.IsChecked == true,
                 LiveAsrModel = LiveAsrModelBox.SelectedValue?.ToString() ?? current.LiveAsrModel,
                 LiveAsrDevice = LiveAsrDeviceBox.SelectedValue?.ToString() ?? current.LiveAsrDevice,
                 FinalAsrModel = FinalAsrModelBox.SelectedValue?.ToString() ?? current.FinalAsrModel,

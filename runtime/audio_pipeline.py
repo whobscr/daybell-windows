@@ -577,21 +577,31 @@ def transcribe(params: dict[str, Any]) -> dict:
     model_id = str(params.get("model_id") or "faster-whisper-small")
     if not model_id.startswith("faster-whisper-"):
         model_id = "faster-whisper-" + model_id
+    run_diarization = bool(params.get("final_diarization_enabled", True))
+    run_embeddings = bool(params.get("speaker_embedding_enabled", True))
+    if run_embeddings and not run_diarization:
+        raise ValueError("Извлечение ECAPA требует включённую финальную диаризацию.")
     import model_manager
     model_status = model_manager.model_status(model_id)
     if not model_status["installed"]:
         raise FileNotFoundError(f"Модель Whisper '{model_id}' не установлена.")
-    # Model IDs are allowlisted by the model manager; no user-supplied repository paths are accepted.
-    diarization_id = str(params.get("diarization_model_id") or "pyannote-speaker-diarization-community-1")
-    diarization_status = model_manager.model_status(diarization_id)
-    embedding_id = str(params.get("speaker_embedding_model_id") or "speechbrain-spkrec-ecapa-voxceleb")
-    if embedding_id != "speechbrain-spkrec-ecapa-voxceleb":
-        raise ValueError("Выбранная модель speaker embedding несовместима с контрактом профилей PersonalHub.")
-    embedding_status = model_manager.model_status(embedding_id)
-    if not diarization_status["installed"]:
-        raise FileNotFoundError("Модель pyannote Community-1 не установлена.")
-    if not embedding_status["installed"]:
-        raise FileNotFoundError("Модель SpeechBrain ECAPA не установлена.")
+
+    diarization_status = None
+    if run_diarization:
+        diarization_id = str(params.get("diarization_model_id") or "pyannote-speaker-diarization-community-1")
+        diarization_status = model_manager.model_status(diarization_id)
+        if not diarization_status["installed"]:
+            raise FileNotFoundError("Модель pyannote Community-1 не установлена.")
+
+    embedding_status = None
+    if run_embeddings:
+        embedding_id = str(params.get("speaker_embedding_model_id") or "speechbrain-spkrec-ecapa-voxceleb")
+        if embedding_id != "speechbrain-spkrec-ecapa-voxceleb":
+            raise ValueError("Выбранная модель speaker embedding несовместима с контрактом профилей PersonalHub.")
+        embedding_status = model_manager.model_status(embedding_id)
+        if not embedding_status["installed"]:
+            raise FileNotFoundError("Модель SpeechBrain ECAPA не установлена.")
+
     token = str(params.get("hf_token") or "").strip() or None
     stream_indices = params.get("stream_indices")
     if stream_indices is not None:
@@ -608,13 +618,13 @@ def transcribe(params: dict[str, Any]) -> dict:
             "allow_cpu_fallback": allow_cpu_fallback,
             "gpu_memory_reserve_percent": gpu_memory_reserve_percent,
         })["device"]
-    if diarization_device == "auto":
+    if run_diarization and diarization_device == "auto":
         diarization_device = gpu_plan({
             "model_role": "diarization", "prefer_gpu": True,
             "allow_cpu_fallback": allow_cpu_fallback,
             "gpu_memory_reserve_percent": gpu_memory_reserve_percent,
         })["device"]
-    if embedding_device == "auto":
+    if run_embeddings and embedding_device == "auto":
         embedding_device = gpu_plan({
             "model_role": "speaker-embedding", "prefer_gpu": True,
             "allow_cpu_fallback": allow_cpu_fallback,
@@ -654,15 +664,21 @@ def transcribe(params: dict[str, Any]) -> dict:
         except Exception:
             pass
 
-        raw_turns, diarization_device_used = _run_diarization(
-            prepared_audio, Path(diarization_status["path"]), token,
-            diarization_device, allow_cpu_fallback,
-        )
-        turns, speaker_mapping = _normalise_speaker_labels(raw_turns)
-        _assign_speakers(segments, turns)
+        raw_turns = []
+        turns = []
+        speaker_mapping = {}
+        diarization_device_used = None
+        if run_diarization:
+            raw_turns, diarization_device_used = _run_diarization(
+                prepared_audio, Path(diarization_status["path"]), token,
+                diarization_device, allow_cpu_fallback,
+            )
+            turns, speaker_mapping = _normalise_speaker_labels(raw_turns)
+            _assign_speakers(segments, turns)
         for segment in segments:
             segment["start"] += timeline_offset
             segment["end"] += timeline_offset
+
         gc.collect()
         try:
             import torch
@@ -670,10 +686,14 @@ def transcribe(params: dict[str, Any]) -> dict:
                 torch.cuda.empty_cache()
         except Exception:
             pass
-        embeddings, embedding_device_used = _extract_embeddings(
-            prepared_audio, raw_turns, Path(embedding_status["path"]),
-            embedding_device, allow_cpu_fallback,
-        )
+
+        embeddings = {}
+        embedding_device_used = None
+        if run_embeddings:
+            embeddings, embedding_device_used = _extract_embeddings(
+                prepared_audio, raw_turns, Path(embedding_status["path"]),
+                embedding_device, allow_cpu_fallback,
+            )
 
         speakers = []
         for raw_speaker, speaker_key in sorted(speaker_mapping.items(), key=lambda item: item[1]):
@@ -706,7 +726,7 @@ def transcribe(params: dict[str, Any]) -> dict:
             "segments": segments,
             "speakers": speakers,
             "turns": absolute_turns,
-            "diarization_model": str(diarization_status["repository"]),
+            "diarization_model": str(diarization_status["repository"]) if diarization_status else None,
             "processing": {
                 "asr_model": model_id,
                 "whisper_batch_size": batch_size,
@@ -718,7 +738,6 @@ def transcribe(params: dict[str, Any]) -> dict:
                 "selected_stream_indices": _selected_streams(str(path), stream_indices),
             },
         }
-
 
 def gpu_status() -> dict:
     result = {
