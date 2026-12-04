@@ -1,3 +1,5 @@
+> Archived implementation checklist. This document is retained only as historical context; it is not an active roadmap or a list of current tasks. Use [CURRENT_STATUS.md](../CURRENT_STATUS.md) and focused feature documentation instead.
+
 # Roadmap
 
 Status reflects this repository only. A feature is not implemented because it appears in a future phase.
