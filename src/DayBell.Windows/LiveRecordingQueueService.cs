@@ -186,17 +186,6 @@ public sealed class LiveRecordingQueueService
                     });
                     return;
                 }
-                catch (TerminalQueueException exception)
-                {
-                    ReportDiagnostic("ERROR", $"Очередь транскрибации завершилась ошибкой. occurrenceId={item.OccurrenceId}; audio={item.AudioPath}", exception);
-                    await _dispatcher.InvokeAsync(() =>
-                    {
-                        item.Error = exception.Message;
-                        item.Status = "Ошибка обработки — требуется ручной повтор";
-                        Changed?.Invoke();
-                    });
-                    return;
-                }
                 catch (Exception exception)
                 {
                     attempt++;
