@@ -20,6 +20,7 @@ TORCHCODEC_VERSION = "0.17.0"
 TORCHCODEC_FFMPEG_VERSION = "8.1.3"
 NUMPY_VERSION = "2.2.6"
 SHERPA_ONNX_VERSION = "1.12.28"
+DIART_VERSION = "0.9.2"
 CUDA_WHEEL_INDEX = "https://download.pytorch.org/whl/cu126"
 PYPI_INDEX = "https://pypi.org/simple"
 
@@ -42,12 +43,14 @@ PROFILES = {
             "torchaudio": TORCHAUDIO_VERSION, "torchvision": TORCHVISION_VERSION,
             "pyannote-audio": PYANNOTE_AUDIO_VERSION, "speechbrain": SPEECHBRAIN_VERSION,
             "torchcodec": TORCHCODEC_VERSION, "torchcodec-ffmpeg": TORCHCODEC_FFMPEG_VERSION,
+            "diart": DIART_VERSION, "rx": "3.2.0",
         },
         "modules": {
             "numpy": "numpy", "torch": "torch", "torchaudio": "torchaudio",
             "torchvision": "torchvision", "pyannote-audio": "pyannote.audio",
             "speechbrain": "speechbrain", "torchcodec": "torchcodec",
             "torchcodec-ffmpeg": "torchcodec_ffmpeg",
+            "diart": "diart", "rx": "rx",
         },
     },
 }
@@ -255,7 +258,14 @@ def install(profile: str) -> dict:
         ]
         if profile == "speaker":
             command.extend(["--extra-index-url", CUDA_WHEEL_INDEX])
-        command.extend(f"{package}=={version}" for package, version in PROFILES[profile]["packages"].items())
+        # DIART 0.9.2 fixed NumPy 2 compatibility, but its wheel metadata still
+        # declares numpy<2. Install its pure-Python wheel without dependency
+        # resolution to reuse DayBell's existing CUDA/pyannote/NumPy stack.
+        packages = PROFILES[profile]["packages"]
+        command.extend(
+            f"{package}=={version}" for package, version in packages.items()
+            if not (profile == "speaker" and package == "diart")
+        )
         completed = subprocess.run(
             command, capture_output=True, text=True, timeout=5400, check=False,
             env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -263,6 +273,18 @@ def install(profile: str) -> dict:
         if completed.returncode != 0:
             details = (completed.stderr or completed.stdout)[-7000:]
             raise RuntimeError(f"Не удалось установить профиль {profile} (код {completed.returncode}): {details}")
+
+        if profile == "speaker":
+            diart_install = subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                 "--no-warn-script-location", "--no-deps", "--target", str(staging),
+                 f"diart=={DIART_VERSION}"],
+                capture_output=True, text=True, timeout=900, check=False,
+                env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if diart_install.returncode != 0:
+                details = (diart_install.stderr or diart_install.stdout)[-5000:]
+                raise RuntimeError(f"Не удалось установить DIART {DIART_VERSION}: {details}")
 
         probe = _probe(profile, staging)
         versions = probe.get("versions", {})

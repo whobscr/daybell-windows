@@ -1,0 +1,110 @@
+"""Best-effort streaming speaker diarization using DIART and Community-1 components."""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+
+
+class LiveDiarizer:
+    SAMPLE_RATE = 16000
+    WINDOW_SECONDS = 5.0
+    STEP_SECONDS = 0.5
+    LATENCY_SECONDS = 1.0
+
+    def __init__(self, community_model_directory: str, device: str = "cuda",
+                 pipeline=None, numpy_module=None, sliding_window_types=None):
+        if numpy_module is None:
+            import numpy as np
+            numpy_module = np
+        self._np = numpy_module
+        self._pipeline = pipeline
+        self._sliding_window_types = sliding_window_types
+        if self._pipeline is None:
+            import torch
+            import diart.models as diart_models
+            from diart import SpeakerDiarization, SpeakerDiarizationConfig
+            from pyannote.core import SlidingWindow, SlidingWindowFeature
+
+            root = Path(community_model_directory).resolve()
+            segmentation_path = root / "segmentation"
+            embedding_path = root / "embedding"
+            if not (segmentation_path / "config.yaml").is_file():
+                raise FileNotFoundError("Community-1 segmentation component is missing")
+            if not (embedding_path / "config.yaml").is_file():
+                raise FileNotFoundError("Community-1 embedding component is missing")
+            if device != "cuda" or not torch.cuda.is_available():
+                raise RuntimeError("Live DIART requires an available CUDA device")
+
+            # Reuse Community-1 component weights; do not download another model set.
+            segmentation = diart_models.SegmentationModel.from_pretrained(
+                str(segmentation_path), use_hf_token=False)
+            embedding = diart_models.EmbeddingModel.from_pretrained(
+                str(embedding_path), use_hf_token=False)
+            config = SpeakerDiarizationConfig(
+                segmentation=segmentation, embedding=embedding,
+                duration=self.WINDOW_SECONDS, step=self.STEP_SECONDS,
+                latency=self.LATENCY_SECONDS, max_speakers=8,
+                device=torch.device("cuda"), sample_rate=self.SAMPLE_RATE)
+            self._pipeline = SpeakerDiarization(config)
+            self._sliding_window_types = (SlidingWindow, SlidingWindowFeature)
+
+        self._window_samples = int(self.WINDOW_SECONDS * self.SAMPLE_RATE)
+        self._step_samples = int(self.STEP_SECONDS * self.SAMPLE_RATE)
+        self._audio = self._np.zeros(0, dtype=self._np.float32)
+        self._base_sample = 0
+        self._total_samples = 0
+        self._next_window_start = 0
+        self._speaker_labels: dict[str, str] = {}
+
+    def _label(self, speaker: str) -> str:
+        if speaker not in self._speaker_labels:
+            match = re.search(r"(\d+)$", speaker)
+            index = int(match.group(1)) if match else len(self._speaker_labels)
+            self._speaker_labels[speaker] = f"Говорящий {index + 1}"
+        return self._speaker_labels[speaker]
+
+    def accept(self, samples, sample_rate_hz: int) -> list[dict]:
+        if sample_rate_hz != self.SAMPLE_RATE:
+            raise ValueError("Live DIART expects 16 kHz mono audio")
+        incoming = self._np.asarray(samples, dtype=self._np.float32).reshape(-1)
+        if incoming.size == 0:
+            return []
+        self._audio = self._np.concatenate((self._audio, incoming))
+        self._total_samples += int(incoming.size)
+        updates: list[dict] = []
+
+        while self._next_window_start + self._window_samples <= self._total_samples:
+            offset = self._next_window_start - self._base_sample
+            chunk = self._audio[offset:offset + self._window_samples]
+            if len(chunk) != self._window_samples:
+                break
+            if self._sliding_window_types is None:
+                wave = chunk
+            else:
+                SlidingWindow, SlidingWindowFeature = self._sliding_window_types
+                start_seconds = self._next_window_start / self.SAMPLE_RATE
+                window = SlidingWindow(start=start_seconds,
+                    duration=self.WINDOW_SECONDS, step=self.WINDOW_SECONDS)
+                wave = SlidingWindowFeature(chunk.reshape(-1, 1), window)
+
+            for annotation, _waveform in self._pipeline([wave]):
+                for segment, _track, speaker in annotation.itertracks(yield_label=True):
+                    speaker_id = str(speaker)
+                    start = max(0.0, float(segment.start))
+                    end = max(start, float(segment.end))
+                    if end > start:
+                        updates.append({"speaker_id": speaker_id,
+                            "label": self._label(speaker_id),
+                            "start_seconds": start, "end_seconds": end})
+
+            self._next_window_start += self._step_samples
+            trim_count = max(0, self._next_window_start - self._base_sample)
+            if trim_count:
+                self._audio = self._audio[trim_count:]
+                self._base_sample += trim_count
+        return updates
+
+    def finish(self) -> list[dict]:
+        # Do not fabricate speaker turns by padding a short tail. The final
+        # Community-1 pass over the complete WAV remains authoritative.
+        return []

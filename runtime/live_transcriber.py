@@ -7,7 +7,7 @@ from pathlib import Path
 class LiveTranscriber:
     """One incremental sherpa-onnx T-one stream. Audio input is mono float32."""
 
-    def __init__(self, model_directory: str, num_threads: int = 2):
+    def __init__(self, model_directory: str, num_threads: int = 2, diarizer=None):
         import numpy as np
         import sherpa_onnx
 
@@ -27,6 +27,8 @@ class LiveTranscriber:
         )
         self._stream = self._recognizer.create_stream()
         self._sample_rate = 16000
+        self._diarizer = diarizer
+        self._diarization_error = None
         self._stream.accept_waveform(
             self._sample_rate,
             np.zeros(int(0.3 * self._sample_rate), dtype=np.float32),
@@ -67,8 +69,17 @@ class LiveTranscriber:
         final_text = text if endpoint else ""
         if endpoint:
             self._recognizer.reset(self._stream)
+        speaker_updates = []
+        if self._diarizer is not None:
+            try:
+                speaker_updates = self._diarizer.accept(samples, sample_rate_hz)
+            except Exception as exc:
+                # Live diarization is best-effort: never interrupt CPU ASR or WAV capture.
+                self._diarization_error = f"{type(exc).__name__}: {exc}"
+                self._diarizer = None
         return {"partial_text": "" if endpoint else text, "final_text": final_text,
-                "endpoint": endpoint}
+                "endpoint": endpoint, "speaker_updates": speaker_updates,
+                "diarization_error": self._diarization_error}
 
     def finish(self) -> dict:
         if self._closed:
@@ -82,4 +93,11 @@ class LiveTranscriber:
         while self._recognizer.is_ready(self._stream):
             self._recognizer.decode_stream(self._stream)
         result = self._recognizer.get_result(self._stream)
-        return {"final_text": self._extract_text(result)}
+        if self._diarizer is not None:
+            try:
+                self._diarizer.finish()
+            except Exception as exc:
+                self._diarization_error = f"{type(exc).__name__}: {exc}"
+            self._diarizer = None
+        return {"final_text": self._extract_text(result),
+                "diarization_error": self._diarization_error}

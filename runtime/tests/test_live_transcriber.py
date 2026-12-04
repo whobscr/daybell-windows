@@ -106,7 +106,11 @@ class LiveTranscriberTests(unittest.TestCase):
         result = self.transcriber.accept_base64(
             base64.b64encode(samples.tobytes()).decode("ascii"), 16000
         )
-        self.assertEqual(result, {"partial_text": "тест", "final_text": "", "endpoint": False})
+        self.assertEqual(result["partial_text"], "тест")
+        self.assertEqual(result["final_text"], "")
+        self.assertFalse(result["endpoint"])
+        self.assertEqual(result["speaker_updates"], [])
+        self.assertIsNone(result["diarization_error"])
         self.assertEqual(self.recognizer.stream.frames[-1], (16000, 1600))
 
     def test_endpoint_emits_final_text_and_resets_stream(self):

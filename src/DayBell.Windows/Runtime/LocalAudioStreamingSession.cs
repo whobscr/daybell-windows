@@ -19,6 +19,7 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private string _sessionId;
     private bool _stopped;
+    public string DiarizationStatus { get; private set; } = "не активна";
 
     private LocalAudioStreamingSession(Process process, string sessionId)
     {
@@ -66,6 +67,15 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
             if (string.IsNullOrWhiteSpace(sessionId))
                 throw new InvalidDataException("Runtime не вернул идентификатор live-сессии.");
             temporary._sessionId = sessionId;
+            var enabled = response.TryGetProperty("diarization_enabled", out var enabledValue)
+                && enabledValue.ValueKind == JsonValueKind.True;
+            var provider = response.TryGetProperty("diarization_provider", out var providerValue)
+                ? providerValue.GetString() ?? "CUDA" : "CUDA";
+            var error = response.TryGetProperty("diarization_error", out var errorValue)
+                ? errorValue.GetString() : null;
+            temporary.DiarizationStatus = enabled
+                ? $"DIART / CUDA: {provider}"
+                : $"DIART отключена: {error ?? "GPU или модели недоступны"}";
             return temporary;
         }
         catch
