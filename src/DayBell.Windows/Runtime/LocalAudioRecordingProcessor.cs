@@ -86,7 +86,10 @@ public sealed class LocalAudioRecordingProcessor
                 await runtime.GetHealthAsync(cancellationToken);
                 var dependencyProfiles = await runtime.GetDependencyProfilesAsync(cancellationToken);
                 var profiles = dependencyProfiles.GetProperty("profiles");
-                foreach (var requiredProfile in new[] { "asr", "speaker" })
+                var requiredProfiles = settings.FinalDiarizationEnabled
+                    ? new[] { "asr", "speaker" }
+                    : new[] { "asr" };
+                foreach (var requiredProfile in requiredProfiles)
                 {
                     if (!profiles.GetProperty(requiredProfile).GetProperty("installed").GetBoolean())
                         throw new InvalidOperationException($"Сначала установите профиль зависимостей «{requiredProfile}» в настройках локального аудио.");
@@ -96,13 +99,19 @@ public sealed class LocalAudioRecordingProcessor
                 if (!model.Installed)
                     throw new FileNotFoundException($"Выбранная модель Whisper '{settings.FinalAsrModel}' не установлена.");
 
-                var managedModels = await runtime.ListManagedModelsAsync(cancellationToken);
-                foreach (var requiredModelId in new[] { settings.DiarizationModel, settings.SpeakerEmbeddingModel })
+                if (settings.FinalDiarizationEnabled)
                 {
-                    var requiredModel = managedModels.FirstOrDefault(item =>
-                        string.Equals(item.Id, requiredModelId, StringComparison.Ordinal));
-                    if (requiredModel is null || !requiredModel.Installed)
-                        throw new FileNotFoundException($"Модель '{requiredModelId}' не установлена.");
+                    var managedModels = await runtime.ListManagedModelsAsync();
+                    var requiredModelIds = settings.SpeakerEmbeddingEnabled
+                        ? new[] { settings.DiarizationModel, settings.SpeakerEmbeddingModel }
+                        : new[] { settings.DiarizationModel };
+                    foreach (var requiredModelId in requiredModelIds)
+                    {
+                        var requiredModel = managedModels.FirstOrDefault(item =>
+                            string.Equals(item.Id, requiredModelId, StringComparison.Ordinal));
+                        if (requiredModel is null || !requiredModel.Installed)
+                            throw new FileNotFoundException($"Модель '{requiredModelId}' не установлена.");
+                    }
                 }
 
             }
@@ -151,7 +160,8 @@ public sealed class LocalAudioRecordingProcessor
                 settings.SpeakerEmbeddingDevice, settings.WhisperComputeType, settings.CpuThreads,
                 settings.AllowCpuFallback, settings.GpuMemoryReservePercent, settings.WhisperBatchSize,
                 settings.DiarizationModel, settings.SpeakerEmbeddingModel,
-                settings.WhisperBeamSize, settings.WhisperWorkers);
+                settings.WhisperBeamSize, settings.WhisperWorkers,
+                settings.FinalDiarizationEnabled, settings.SpeakerEmbeddingEnabled);
             var request = BuildSubmission(result, idempotencyKey, job.Id, settings.FinalAsrModel);
             savedResultPath = GetResultPath(job.Id);
             await WriteProtectedResultAsync(savedResultPath, request, cancellationToken);
