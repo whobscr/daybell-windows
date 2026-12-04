@@ -116,6 +116,8 @@ import sys
 from pathlib import Path
 packages = Path(sys.argv[1])
 sys.path.insert(0, str(packages))
+runtime_path = Path(sys.argv[4])
+sys.path.insert(0, str(runtime_path))
 profile = sys.argv[2]
 dll_handles = []
 if os.name == "nt" and profile == "speaker" and hasattr(os, "add_dll_directory"):
@@ -125,6 +127,15 @@ if os.name == "nt" and profile == "speaker" and hasattr(os, "add_dll_directory")
         if directory.is_dir():
             dll_handles.append(os.add_dll_directory(str(directory)))
 if profile == "speaker":
+    try:
+        import torchaudio
+        from torchaudio_compat import apply_torchaudio_compat
+        apply_torchaudio_compat(torchaudio)
+    except Exception as exc:
+        result = {"versions": {}, "imports_ok": False,
+                  "import_errors": {"torchaudio-compat": f"{type(exc).__name__}: {exc}"}}
+        print(json.dumps(result))
+        raise SystemExit(0)
     try:
         import torchcodec_ffmpeg
         torchcodec_ffmpeg.install()
@@ -162,7 +173,8 @@ if profile == "speaker":
 print(json.dumps(result))
 """
     completed = subprocess.run(
-        [sys.executable, "-c", script, str(package_path), profile, json.dumps(definition["modules"])],
+        [sys.executable, "-c", script, str(package_path), profile,
+         json.dumps(definition["modules"]), str(Path(__file__).resolve().parent)],
         capture_output=True, text=True, timeout=300, check=False,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
