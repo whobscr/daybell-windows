@@ -254,12 +254,12 @@ public sealed class ChecklistsWindow : UserControl
         if (row.ArchiveId is null)
         {
             var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0),  };
+            var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             BindBrush(titleEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(titleEditor, Control.ForegroundProperty, "DayBellText");
             BindBrush(titleEditor, Control.BorderBrushProperty, "DayBellFieldBorder");
             var editTypes = new[] { new TypeRow(Guid.Empty, "Без типа") }.Concat(_types).ToArray();
-            var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0),  };
+            var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             BindBrush(typeEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(typeEditor, Control.ForegroundProperty, "DayBellText");
             var saveDetails = MakeButton("Сохранить название и тип", new Thickness(0));
@@ -291,6 +291,7 @@ public sealed class ChecklistsWindow : UserControl
 
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
         BindBrush(status, TextBlock.ForegroundProperty, "DayBellMuted");
+        _detailStatus = status;
         header.Children.Add(status);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
@@ -342,6 +343,7 @@ public sealed class ChecklistsWindow : UserControl
 
     private Guid? _pendingFocusItemId;
     private Item? _pendingNewItem;
+    private TextBlock? _detailStatus;
 
     private void AddSection(Panel panel, List<Item> items, Row row, TextBlock status, Guid? pendingFocus)
     {
@@ -478,7 +480,7 @@ public sealed class ChecklistsWindow : UserControl
         {
             using var client = await ClientAsync();
             var source = items ?? row.Items;
-            var payload = source.OrderBy(x => x.Position).Select((x, index) => (object)new Dictionary<string, object?>
+            var payload = source.Where(x => !string.IsNullOrWhiteSpace(x.Name)).OrderBy(x => x.Position).Select((x, index) => (object)new Dictionary<string, object?>
             {
                 ["id"] = x.Id, ["name"] = x.Name, ["quantity"] = x.Quantity, ["checked"] = x.Checked, ["position"] = index
             }).ToArray();
@@ -486,7 +488,7 @@ public sealed class ChecklistsWindow : UserControl
             _selected = ParseRow(result);
             if (_pendingNewItem is not null)
             {
-                _selected = _selected with { Items = _selected.Items.Append(_pendingNewItem with { Position = _selected.Items.Length }).ToArray() };
+                _selected = _selected with { Items = _selected.Items.Append(_pendingNewItem).ToArray() };
                 _pendingNewItem = null;
             }
             await ShowDetailAsync();
@@ -494,7 +496,8 @@ public sealed class ChecklistsWindow : UserControl
         }
         catch (Exception ex)
         {
-            _status.Text = ex.Message;
+            if (_detailStatus is not null) _detailStatus.Text = ex.Message;
+            else _status.Text = ex.Message;
             _pendingNewItem = null;
         }
     }
