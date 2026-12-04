@@ -12,6 +12,16 @@ jobs:
         shell: cmd
     steps:
       - uses: actions/checkout@v4
+      # setup-python extracts and executes a PowerShell installer script.
+      # The runner service uses a restricted policy by default, so allow scripts
+      # for its service account only (not machine-wide) before invoking the action.
+      - name: Allow PowerShell scripts for the runner service account
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Bypass -Force
+          if ((Get-ExecutionPolicy) -ne 'Bypass') {
+            throw "PowerShell execution policy is still restrictive: $(Get-ExecutionPolicy)"
+          }
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
