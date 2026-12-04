@@ -239,5 +239,31 @@ class LiveTranscriberTests(unittest.TestCase):
             )
 
 
+    def test_final_text_uses_timestamp_overlap_for_speaker_attribution(self):
+        class FakeDiarizer:
+            diagnostics = {"submitted_frames": 1, "processed_frames": 1, "queue_depth": 0}
+            def submit(self, samples, sample_rate_hz):
+                self.submitted = len(samples)
+            def poll(self):
+                return [{"speaker_id": "SPEAKER_00", "label": "Говорящий 1",
+                         "start_seconds": 0.0, "end_seconds": 0.1}]
+            def finish(self):
+                return []
+
+        diarizer = FakeDiarizer()
+        transcriber = LiveTranscriber(str(self.model_directory), diarizer=diarizer)
+        self.recognizer.endpoint = True
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        result = transcriber.accept_base64(
+            base64.b64encode(samples.tobytes()).decode("ascii"), 16000
+        )
+        self.assertEqual(result["speaker_attribution"]["speaker_id"], "SPEAKER_00")
+        self.assertEqual(result["speaker_attribution"]["label"], "Говорящий 1")
+        self.assertEqual(result["final_start_seconds"], 0.0)
+        self.assertAlmostEqual(result["final_end_seconds"], 0.1)
+        self.assertEqual(result["diarization_diagnostics"]["processed_frames"], 1)
+        transcriber.finish()
+
+
 if __name__ == "__main__":
     unittest.main()
