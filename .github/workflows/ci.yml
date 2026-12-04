@@ -44,6 +44,10 @@ jobs:
             echo runtime\\live_diarizer.py is missing from the published application.
             exit /b 1
           )
+          if not exist artifacts\\publish\\runtime\\torchaudio_compat.py (
+            echo runtime\\torchaudio_compat.py is missing from the published application.
+            exit /b 1
+          )
       - name: Install Inno Setup
         run: |
           set "INNO_INSTALLER=%RUNNER_TEMP%\\innosetup-installer.exe"
