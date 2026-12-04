@@ -46,6 +46,7 @@
   <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
     <Border Grid.Column="0" Background="{DynamicResource DayBellCard}" BorderBrush="{DynamicResource DayBellSidebarLine}" BorderThickness="0,0,1,0">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
       <DockPanel Margin="16,20,14,16">
         <StackPanel DockPanel.Dock="Top">
           <StackPanel Orientation="Horizontal" Margin="4,0,0,28">
@@ -79,6 +80,7 @@
           <TextBlock Text="DAYBELL FOR WINDOWS" FontSize="9" Foreground="{DynamicResource DayBellMuted}" Margin="8,16,0,0" />
         </StackPanel>
       </DockPanel>
+      </ScrollViewer>
     </Border>
     <Grid Grid.Column="1">
     <ScrollViewer x:Name="MainContent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
