@@ -140,6 +140,13 @@ public sealed class ChecklistsWindow : UserControl
         _content.Children.Add(heading);
         if (row.ArchiveId is null)
         {
+            var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
+            var typeEditor = new ComboBox { ItemsSource = _types, DisplayMemberPath = "Name", SelectedItem = _types.FirstOrDefault(x => x.Id == row.TypeId), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
+            var saveDetails = new Button { Content = "Сохранить название и тип" };
+            saveDetails.Click += async (_, _) => await UpdateAsync(row, title: titleEditor.Text.Trim(), typeId: (typeEditor.SelectedItem as TypeRow)?.Id);
+            editRow.Children.Add(titleEditor); editRow.Children.Add(typeEditor); editRow.Children.Add(saveDetails);
+            _content.Children.Add(editRow);
             var actions = new WrapPanel();
             var pin = new Button { Content = row.Pinned ? "Открепить" : "Закрепить", Margin = new Thickness(0, 0, 6, 8) };
             pin.Click += async (_, _) => await UpdateAsync(row, pinned: !row.Pinned);
@@ -224,7 +231,7 @@ public sealed class ChecklistsWindow : UserControl
     private async Task SetCheckedAsync(Row row, Item item, bool value) =>
         await UpdateAsync(row, items: row.Items.Select(x => x.Id == item.Id ? x with { Checked = value } : x).ToArray());
 
-    private async Task UpdateAsync(Row row, Item[]? items = null, bool? pinned = null)
+    private async Task UpdateAsync(Row row, Item[]? items = null, bool? pinned = null, string? title = null, Guid? typeId = null)
     {
         try
         {
@@ -233,7 +240,7 @@ public sealed class ChecklistsWindow : UserControl
             {
                 ["id"] = x.Id, ["name"] = x.Name, ["quantity"] = x.Quantity, ["checked"] = x.Checked, ["position"] = index
             }).ToArray();
-            var result = await client.UpdateChecklistAsync(row.Id, row.Revision, null, null, pinned, items is null ? null : payload, Guid.NewGuid());
+            var result = await client.UpdateChecklistAsync(row.Id, row.Revision, title, typeId, pinned, items is null ? null : payload, Guid.NewGuid());
             _selected = ParseRow(result);
             await ShowDetailAsync();
             _status.Text = "";
@@ -272,7 +279,7 @@ public sealed class ChecklistsWindow : UserControl
             : [];
         return new Row(
             json.TryGetProperty("id", out var id) ? id.GetGuid() : Guid.Empty,
-            json.TryGetProperty("archive_id", out var archive) ? archive.GetGuid() : null,
+            json.TryGetProperty("archive_id", out var archive) && archive.ValueKind == JsonValueKind.String ? archive.GetGuid() : null,
             json.GetProperty("title").GetString() ?? "",
             json.TryGetProperty("type_id", out var typeId) && typeId.ValueKind == JsonValueKind.String ? typeId.GetGuid() : null,
             json.TryGetProperty("type_name", out var typeName) && typeName.ValueKind == JsonValueKind.String ? typeName.GetString() ?? "" : "",
