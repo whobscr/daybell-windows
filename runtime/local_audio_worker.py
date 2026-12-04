@@ -200,9 +200,10 @@ def dispatch(message):
                 import torchaudio
                 from torchaudio_compat import apply_torchaudio_compat
                 apply_torchaudio_compat(torchaudio)
-            if enable_asr:
+            if enable_asr or enable_aec:
                 if not dependency_manager.status("live")["installed"]:
-                    raise RuntimeError("Для live-транскрибации установите профиль «Live»: NumPy + sherpa-onnx.")
+                    raise RuntimeError("Для live-режима установите профиль «Live»: NumPy, sherpa-onnx и WebRTC AEC.")
+            if enable_asr:
                 if not model_status()["installed"]:
                     raise RuntimeError("Russian streaming model is not installed")
 
