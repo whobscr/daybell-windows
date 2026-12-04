@@ -357,8 +357,32 @@ public sealed class LiveRecordingQueueService
 
     private static bool Cleanup(string path)
     {
+        // Delete the WAV first. If it is still present, keep every durable hand-off
+        // marker so RestoreAsync cannot mistake a server-owned/committed recording
+        // for unfinished local work and transcribe or enqueue it a second time.
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+            if (File.Exists(path))
+                return false;
+        }
+        catch
+        {
+            return false;
+        }
+
         var success = true;
-        foreach (var candidate in new[] { path, path + ".asset-id", path + ".job-id", path + ".job-key", path + ".server", path + ".transcript-saved" })
+        // Acknowledgement markers are removed last. If their deletion fails, a later
+        // startup can safely retry cleanup; there is no WAV left to reprocess.
+        foreach (var candidate in new[]
+        {
+            path + ".asset-id",
+            path + ".job-key",
+            path + ".server",
+            path + ".job-id",
+            path + ".transcript-saved"
+        })
         {
             try { if (File.Exists(candidate)) File.Delete(candidate); }
             catch { success = false; }
