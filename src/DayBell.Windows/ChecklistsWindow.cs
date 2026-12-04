@@ -22,6 +22,7 @@ public sealed class ChecklistsWindow : UserControl
     private List<TypeRow> _types = [];
     private Row? _selected;
     private bool _archived;
+    private bool _loading;
 
     public ChecklistsWindow(Func<Task<PersonalHubClient?>> clientFactory)
     {
@@ -87,6 +88,8 @@ public sealed class ChecklistsWindow : UserControl
     private async Task LoadAsync()
     {
         if (_selected is not null) return;
+        if (_loading) return;
+        _loading = true;
         try
         {
             _status.Text = "Загрузка…";
@@ -108,6 +111,7 @@ public sealed class ChecklistsWindow : UserControl
             ShowCreateControls(!_archived);
         }
         catch (Exception ex) { _status.Text = ex.Message; }
+        finally { _loading = false; }
     }
 
     private async void ListSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -227,7 +231,7 @@ public sealed class ChecklistsWindow : UserControl
             using var client = await ClientAsync();
             var payload = (items ?? row.Items).Select((x, index) => (object)new
             {
-                id = x.Id, name = x.Name, quantity = x.Quantity, checked = x.Checked, position = index
+                ["id"] = x.Id, ["name"] = x.Name, ["quantity"] = x.Quantity, ["checked"] = x.Checked, ["position"] = index
             }).ToArray();
             var result = await client.UpdateChecklistAsync(row.Id, row.Revision, null, null, pinned, items is null ? null : payload, Guid.NewGuid());
             _selected = ParseRow(result);
