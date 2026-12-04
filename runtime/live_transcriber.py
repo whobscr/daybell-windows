@@ -35,8 +35,8 @@ class LiveTranscriber:
             )
             self._stream = self._recognizer.create_stream()
         self._sample_rate = 16000
-        self._timeline_samples = 0
-        self._utterance_start_sample = 0
+        self._timeline_seconds = 0.0
+        self._utterance_start_seconds = 0.0
         self._speaker_turn_index = SpeakerTurnIndex()
         self._diarizer = diarizer
         self._aec = None
@@ -75,13 +75,12 @@ class LiveTranscriber:
         if not raw or len(raw) % 4:
             raise ValueError("Audio frame must contain float32 samples")
         samples = self._np.frombuffer(raw, dtype=self._np.float32)
-        frame_start_sample = self._timeline_samples
-        frame_end_sample = frame_start_sample + int(samples.size)
-        self._timeline_samples = frame_end_sample
         if samples.size > sample_rate_hz * 2:
             raise ValueError("Audio frame cannot exceed two seconds")
         if not self._np.isfinite(samples).all():
             raise ValueError("Audio frame contains non-finite samples")
+        frame_end_seconds = self._timeline_seconds + (int(samples.size) / sample_rate_hz)
+        self._timeline_seconds = frame_end_seconds
 
         if self._enable_aec:
             if not far_samples_base64:
@@ -137,20 +136,19 @@ class LiveTranscriber:
                 except Exception:
                     pass
                 self._diarizer = None
-        final_start_seconds = self._utterance_start_sample / self._sample_rate
-        final_end_seconds = frame_end_sample / self._sample_rate
+        final_start_seconds = self._utterance_start_seconds
         attribution = None
         if endpoint and final_text:
             match = self._speaker_turn_index.attribute(final_start_seconds, final_end_seconds)
             if match is not None:
                 attribution = {"speaker_id": match.speaker_id, "label": match.label,
                                "overlap_ratio": match.overlap_ratio, "confidence": match.confidence}
-            self._utterance_start_sample = frame_end_sample
+            self._utterance_start_seconds = frame_end_seconds
         diagnostics = getattr(self._diarizer, "diagnostics", None) if self._diarizer is not None else None
         return {"partial_text": "" if endpoint else text, "final_text": final_text,
                 "endpoint": endpoint, "speaker_updates": speaker_updates,
                 "final_start_seconds": final_start_seconds if endpoint else None,
-                "final_end_seconds": final_end_seconds if endpoint else None,
+                "final_end_seconds": frame_end_seconds if endpoint else None,
                 "speaker_attribution": attribution,
                 "diarization_diagnostics": diagnostics,
                 "diarization_error": self._diarization_error}
