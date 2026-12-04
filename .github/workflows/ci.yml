@@ -34,19 +34,13 @@ jobs:
         run: dotnet restore src/DayBell.Windows/DayBell.Windows.csproj --runtime win-x64
       - name: Publish self-contained Windows application
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
-      - name: Verify live audio modules are packaged
+      - name: Verify all Python runtime modules are packaged
         run: |
-          if not exist artifacts\\publish\\runtime\\live_transcriber.py (
-            echo runtime\\live_transcriber.py is missing from the published application.
-            exit /b 1
-          )
-          if not exist artifacts\\publish\\runtime\\live_diarizer.py (
-            echo runtime\\live_diarizer.py is missing from the published application.
-            exit /b 1
-          )
-          if not exist artifacts\\publish\\runtime\\torchaudio_compat.py (
-            echo runtime\\torchaudio_compat.py is missing from the published application.
-            exit /b 1
+          for %%F in (local_audio_worker.py model_manager.py dependency_manager.py audio_pipeline.py live_transcriber.py live_diarizer.py torchaudio_compat.py) do (
+            if not exist "artifacts\\publish\\runtime\\%%F" (
+              echo runtime\\%%F is missing from the published application.
+              exit /b 1
+            )
           )
       - name: Install Inno Setup
         run: |
