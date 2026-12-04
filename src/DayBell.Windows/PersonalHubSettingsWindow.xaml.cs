@@ -97,6 +97,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             FinalAsrEnabledCheckBox.IsChecked = settings.FinalAsrEnabled;
             FinalDiarizationEnabledCheckBox.IsChecked = settings.FinalDiarizationEnabled;
             SpeakerEmbeddingEnabledCheckBox.IsChecked = settings.SpeakerEmbeddingEnabled;
+            SpeakerEmbeddingEnabledCheckBox.IsEnabled = settings.FinalDiarizationEnabled;
             LoadLocalAudioExecutionControls(settings);
             LocalAudioRuntimeStatusText.Text = settings.Enabled
                 ? "Локальная обработка включена. При отсутствии необходимых профилей запись будет обработана через PersonalHub."
@@ -124,6 +125,14 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             LocalAudioEnabledCheckBox.IsChecked = false;
             LocalAudioRuntimeStatusText.Text = $"Не удалось сохранить настройку: {exception.Message}";
         }
+    }
+
+    private void FinalDiarizationEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        if (SpeakerEmbeddingEnabledCheckBox is null || FinalDiarizationEnabledCheckBox is null) return;
+        SpeakerEmbeddingEnabledCheckBox.IsEnabled = FinalDiarizationEnabledCheckBox.IsChecked == true;
+        if (!SpeakerEmbeddingEnabledCheckBox.IsEnabled)
+            SpeakerEmbeddingEnabledCheckBox.IsChecked = false;
     }
 
     private void LoadLocalAudioExecutionControls(LocalAudioProcessingSettings settings)
