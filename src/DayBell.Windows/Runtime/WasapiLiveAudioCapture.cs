@@ -9,7 +9,9 @@ namespace DayBell.Windows.Runtime;
 public sealed record AudioEndpointInfo(string Id, string Name);
 
 /// <summary>One synchronized 100 ms slice from the original capture endpoints.</summary>
-public sealed record LiveAudioFrame(float[] Microphone, float[] SystemAudio, float[] Mixed);
+public sealed record LiveAudioFrame(float[] Microphone, float[] SystemAudio, float[] Mixed,
+    bool MicrophoneEnabled = true, bool SystemAudioEnabled = true,
+    long DroppedLiveFrames = 0, long CaptureStartSample = 0);
 
 /// <summary>Captures selected WASAPI endpoints and corrects independent source clock drift before mixing.</summary>
 public sealed class WasapiLiveAudioCapture : IAsyncDisposable
@@ -26,7 +28,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     // Live ASR is allowed to drop stale frames when it cannot keep up. Recording is not:
     // it has its own unbounded channel and consumer, independent of the inference queue.
     private readonly Channel<LiveAudioFrame> _frames = Channel.CreateBounded<LiveAudioFrame>(
-        new BoundedChannelOptions(30) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true });
+        new BoundedChannelOptions(30) { FullMode = BoundedChannelFullMode.Wait, SingleReader = false, SingleWriter = true });
     private readonly Channel<LiveAudioFrame> _recordingFrames = Channel.CreateUnbounded<LiveAudioFrame>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly List<float> _microphoneBuffer = [];
@@ -42,15 +44,19 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     private bool _started;
     private long _lastMicrophoneCallback;
     private long _lastSystemCallback;
+    private long _droppedLiveFrames;
+    private long _captureSamplePosition;
 
     public WasapiLiveAudioCapture(bool captureMicrophone, bool captureSystemAudio,
-        string? microphoneDeviceId = null, string? systemDeviceId = null)
+        string? microphoneDeviceId = null, string? systemDeviceId = null,
+        long initialSampleOffset = 0)
     {
         if (!captureMicrophone && !captureSystemAudio) throw new ArgumentException("Выберите микрофон и/или системный звук.");
         _captureMicrophone = captureMicrophone;
         _captureSystemAudio = captureSystemAudio;
         _microphoneDeviceId = microphoneDeviceId;
         _systemDeviceId = systemDeviceId;
+        _captureSamplePosition = Math.Max(0, initialSampleOffset);
     }
 
     public static string? GetDefaultCaptureDeviceId() => GetDefaultDeviceId(DataFlow.Capture, Role.Communications);
@@ -76,6 +82,7 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
 
     public ChannelReader<LiveAudioFrame> Frames => _frames.Reader;
     public ChannelReader<LiveAudioFrame> RecordingFrames => _recordingFrames.Reader;
+    public long DroppedLiveFrames => Interlocked.Read(ref _droppedLiveFrames);
     public event Action<Exception>? CaptureError;
 
     public async Task StartAsync()
@@ -252,9 +259,21 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 // Source samples share the mixer's corrected 16 kHz timeline. The
                 // experimental path preserves them separately; default mode still
                 // records and recognizes the legacy mono mix.
-                var frame = new LiveAudioFrame(microphoneFrame, systemFrame, mixed);
+                var captureStartSample = Interlocked.Add(ref _captureSamplePosition, FrameSamples) - FrameSamples;
+                var frame = new LiveAudioFrame(
+                    microphoneFrame, systemFrame, mixed, _captureMicrophone, _captureSystemAudio,
+                    Interlocked.Read(ref _droppedLiveFrames), captureStartSample);
                 _recordingFrames.Writer.TryWrite(frame);
-                _frames.Writer.TryWrite(frame);
+                if (!_frames.Writer.TryWrite(frame))
+                {
+                    // The live consumer is best-effort; discard the oldest queued
+                    // preview frame so latency stays bounded. WAV recording has its
+                    // own lossless queue and is never affected by this path.
+                    if (_frames.Reader.TryRead(out _))
+                        Interlocked.Increment(ref _droppedLiveFrames);
+                    if (!_frames.Writer.TryWrite(frame))
+                        Interlocked.Increment(ref _droppedLiveFrames);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }

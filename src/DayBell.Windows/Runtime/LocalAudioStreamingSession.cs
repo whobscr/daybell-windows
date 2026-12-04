@@ -3,11 +3,20 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using DayBell.Windows.Sync;
 
 namespace DayBell.Windows.Runtime;
 
 public sealed record LiveSpeakerUpdate(string SpeakerId, string Label, double StartSeconds, double EndSeconds, double? Similarity, string? Error);
-public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint, IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates);
+public sealed record LiveFinalSegment(string Text, string SpeakerLabel, double StartSeconds,
+    double EndSeconds, string? SpeakerId, double? SpeakerOverlapRatio, double? SpeakerConfidence);
+public sealed record LiveSourceTranscriptionUpdate(string SourceId, string PartialText,
+    IReadOnlyList<LiveFinalSegment> Finals);
+public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint,
+    IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates, string SpeakerLabel = "",
+    double? FinalStartSeconds = null, double? FinalEndSeconds = null,
+    string? DiarizationDiagnosticsJson = null,
+    IReadOnlyList<LiveSourceTranscriptionUpdate>? SourceUpdates = null);
 
 /// <summary>Long-lived JSON-lines connection to the DayBell Python sidecar.</summary>
 public sealed class LocalAudioStreamingSession : IAsyncDisposable
@@ -32,7 +41,9 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
 
     public static async Task<LocalAudioStreamingSession> StartAsync(
         string? pythonExecutable = null, CancellationToken cancellationToken = default,
-        bool enableAsr = true, bool enableDiarization = true, bool enableAec = false)
+        bool enableAsr = true, bool enableDiarization = true, bool enableAec = false,
+        PersonalHubSpeakerProfileCacheDto? speakerProfileCache = null,
+        double initialOffsetSeconds = 0)
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
         var executable = pythonExecutable ?? Path.Combine(root, "runtime", "python311", "python.exe");
@@ -63,8 +74,34 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         var temporary = new LocalAudioStreamingSession(process, string.Empty);
         try
         {
+            var profileCachePayload = speakerProfileCache is null ? null : new
+            {
+                schema_version = speakerProfileCache.SchemaVersion,
+                embedding_contract = new
+                {
+                    model = speakerProfileCache.EmbeddingContract.Model,
+                    model_version = speakerProfileCache.EmbeddingContract.ModelVersion,
+                    preprocessing = speakerProfileCache.EmbeddingContract.Preprocessing,
+                    sample_rate = speakerProfileCache.EmbeddingContract.SampleRate,
+                    channels = speakerProfileCache.EmbeddingContract.Channels,
+                    dimension = speakerProfileCache.EmbeddingContract.Dimension,
+                    normalization = speakerProfileCache.EmbeddingContract.Normalization
+                },
+                profiles = speakerProfileCache.Profiles.Select(profile => new
+                {
+                    id = profile.Id.ToString(),
+                    name = profile.Name,
+                    sample_count = profile.SampleCount,
+                    embedding = profile.Embedding,
+                    embedding_model = profile.EmbeddingModel,
+                    embedding_model_version = profile.EmbeddingModelVersion,
+                    embedding_preprocessing = profile.EmbeddingPreprocessing
+                }).ToArray()
+            };
             var response = await temporary.SendRequestAsync("live.start",
-                new { enable_asr = enableAsr, enable_diarization = enableDiarization, enable_aec = enableAec }, cancellationToken);
+                new { enable_asr = enableAsr, enable_diarization = enableDiarization,
+                    enable_aec = enableAec, speaker_profile_cache = profileCachePayload,
+                    initial_offset_seconds = Math.Max(0, initialOffsetSeconds) }, cancellationToken);
             var sessionId = response.GetProperty("session_id").GetString();
             if (string.IsNullOrWhiteSpace(sessionId))
                 throw new InvalidDataException("Runtime не вернул идентификатор live-сессии.");
@@ -75,10 +112,18 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
                 ? providerValue.GetString() ?? "CUDA" : "CUDA";
             var error = response.TryGetProperty("diarization_error", out var errorValue)
                 ? errorValue.GetString() : null;
+            var identityEnabled = response.TryGetProperty("speaker_identity_enabled", out var identityValue)
+                && identityValue.ValueKind == JsonValueKind.True;
+            var identityError = response.TryGetProperty("speaker_identity_error", out var identityErrorValue)
+                ? identityErrorValue.GetString() : null;
+            var profileCount = response.TryGetProperty("speaker_profiles_loaded", out var profileCountValue)
+                ? profileCountValue.GetInt32() : 0;
             temporary.DiarizationStatus = !enableDiarization
                 ? "DIART отключена в настройках"
                 : enabled
-                    ? $"DIART / CUDA: {provider}"
+                    ? identityEnabled
+                        ? $"DIART / CUDA: {provider}; ECAPA: включена; профилей PersonalHub: {profileCount}"
+                        : $"DIART / CUDA: {provider}; ECAPA identity недоступна: {identityError ?? "модель ECAPA не установлена"}"
                     : $"DIART недоступна: {error ?? "GPU или модели недоступны"}";
             return temporary;
         }
@@ -95,16 +140,30 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         int sampleRateHz = WasapiLiveAudioCapture.OutputSampleRate,
         CancellationToken cancellationToken = default)
     {
-        var samples = enableAec ? frame.Microphone : frame.Mixed;
-        if (samples.Length == 0) return new("", "", false, Array.Empty<LiveSpeakerUpdate>());
-        var encoded = Convert.ToBase64String(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
-        var farEncoded = enableAec
+        if (!frame.MicrophoneEnabled && !frame.SystemAudioEnabled)
+            return new("", "", false, Array.Empty<LiveSpeakerUpdate>(),
+                SourceUpdates: Array.Empty<LiveSourceTranscriptionUpdate>());
+        if (enableAec && (!frame.MicrophoneEnabled || !frame.SystemAudioEnabled))
+            throw new InvalidOperationException("AEC requires both synchronized live audio sources.");
+
+        var microphoneEncoded = frame.MicrophoneEnabled
+            ? Convert.ToBase64String(MemoryMarshal.AsBytes(frame.Microphone.AsSpan()).ToArray())
+            : null;
+        var systemEncoded = frame.SystemAudioEnabled
             ? Convert.ToBase64String(MemoryMarshal.AsBytes(frame.SystemAudio.AsSpan()).ToArray())
             : null;
         var result = await SendRequestAsync("live.audio",
-            new { session_id = _sessionId, sample_rate_hz = sampleRateHz,
-                samples_base64 = encoded, far_samples_base64 = farEncoded },
+            new
+            {
+                session_id = _sessionId,
+                sample_rate_hz = sampleRateHz,
+                microphone_samples_base64 = microphoneEncoded,
+                system_samples_base64 = systemEncoded,
+                far_samples_base64 = enableAec ? systemEncoded : null,
+                start_sample = frame.CaptureStartSample
+            },
             cancellationToken);
+
         var speakerUpdates = new List<LiveSpeakerUpdate>();
         if (result.TryGetProperty("speaker_updates", out var updates) && updates.ValueKind == JsonValueKind.Array)
         {
@@ -119,11 +178,51 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
                     item.TryGetProperty("error", out var error) ? error.GetString() : null));
             }
         }
+
+        var sourceUpdates = new List<LiveSourceTranscriptionUpdate>();
+        if (result.TryGetProperty("source_updates", out var sourceArray) && sourceArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var source in sourceArray.EnumerateArray())
+            {
+                var finals = new List<LiveFinalSegment>();
+                if (source.TryGetProperty("finals", out var finalArray) && finalArray.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var final in finalArray.EnumerateArray())
+                    {
+                        finals.Add(new LiveFinalSegment(
+                            final.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
+                            final.TryGetProperty("speaker_label", out var speakerLabel) ? speakerLabel.GetString() ?? "" : "",
+                            final.TryGetProperty("start_seconds", out var finalStart) ? finalStart.GetDouble() : 0,
+                            final.TryGetProperty("end_seconds", out var finalEnd) ? finalEnd.GetDouble() : 0,
+                            final.TryGetProperty("speaker_id", out var finalSpeakerId) && finalSpeakerId.ValueKind == JsonValueKind.String ? finalSpeakerId.GetString() : null,
+                            final.TryGetProperty("speaker_overlap_ratio", out var overlap) && overlap.ValueKind == JsonValueKind.Number ? overlap.GetDouble() : null,
+                            final.TryGetProperty("speaker_confidence", out var confidence) && confidence.ValueKind == JsonValueKind.Number ? confidence.GetDouble() : null));
+                    }
+                }
+                sourceUpdates.Add(new LiveSourceTranscriptionUpdate(
+                    source.TryGetProperty("source_id", out var sourceId) ? sourceId.GetString() ?? "mixed" : "mixed",
+                    source.TryGetProperty("partial_text", out var partial) ? partial.GetString() ?? "" : "",
+                    finals));
+            }
+        }
+
+        var firstFinal = sourceUpdates.SelectMany(source => source.Finals).FirstOrDefault();
+        var partialText = string.Join(Environment.NewLine, sourceUpdates
+            .Where(source => !string.IsNullOrWhiteSpace(source.PartialText))
+            .Select(source => source.SourceId + ": " + source.PartialText));
+        var finalText = string.Join(Environment.NewLine, sourceUpdates
+            .SelectMany(source => source.Finals).Select(final => final.Text));
         return new LiveTranscriptionUpdate(
-            result.TryGetProperty("partial_text", out var partial) ? partial.GetString() ?? "" : "",
-            result.TryGetProperty("final_text", out var final) ? final.GetString() ?? "" : "",
-            result.TryGetProperty("endpoint", out var endpoint) && endpoint.GetBoolean(),
-            speakerUpdates);
+            partialText,
+            finalText,
+            sourceUpdates.Any(source => source.Finals.Count > 0),
+            speakerUpdates,
+            firstFinal?.SpeakerLabel ?? "",
+            firstFinal?.StartSeconds,
+            firstFinal?.EndSeconds,
+            result.TryGetProperty("diarization_diagnostics", out var diagnostics) && diagnostics.ValueKind == JsonValueKind.Object
+                ? diagnostics.GetRawText() : null,
+            sourceUpdates);
     }
 
     /// <summary>

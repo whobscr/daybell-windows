@@ -85,8 +85,8 @@ class LiveDiarizerTests(unittest.TestCase):
         self.assertEqual(self.pipeline.calls, [])
         updates = self.diarizer.accept([0.1] * 16000, 16000)
         self.assertEqual(len(self.pipeline.calls), 1)
-        self.assertEqual(updates[0]["speaker_id"], "speaker_0")
-        self.assertEqual(updates[0]["label"], "Говорящий 1")
+        self.assertEqual(updates[0]["speaker_id"], "unknown:mixed:0:speaker_0")
+        self.assertEqual(updates[0]["label"], "Неизвестный спикер")
         self.assertEqual(updates[0]["start_seconds"], 1.0)
         self.assertEqual(updates[0]["end_seconds"], 2.0)
 
@@ -104,7 +104,7 @@ class LiveDiarizerTests(unittest.TestCase):
             if not updates:
                 time.sleep(0.01)
         self.assertEqual(len(self.pipeline.calls), 1)
-        self.assertEqual(updates[0]["label"], "Говорящий 1")
+        self.assertEqual(updates[0]["label"], "Неизвестный спикер")
 
     def test_rejects_unexpected_sample_rate(self):
         with self.assertRaises(ValueError):
@@ -112,6 +112,68 @@ class LiveDiarizerTests(unittest.TestCase):
 
     def test_finish_does_not_fabricate_short_tail_turns(self):
         self.assertEqual(self.diarizer.finish(), [])
+
+
+    def test_submit_drops_stale_frames_and_keeps_worker_alive(self):
+        class SlowPipeline(FakePipeline):
+            def __call__(self, waveforms):
+                time.sleep(0.03)
+                return super().__call__(waveforms)
+
+        pipeline = SlowPipeline()
+        diarizer = LiveDiarizer(
+            "unused", pipeline=pipeline, numpy_module=FakeNumpy, queue_size=1)
+        frame = [0.1] * 80000
+        for _ in range(20):
+            diarizer.submit(frame, 16000, "microphone")
+        diagnostics = diarizer.diagnostics
+        self.assertGreater(diagnostics["dropped_frames"], 0)
+        self.assertEqual(diagnostics["worker_error"], None)
+        diarizer.finish()
+
+
+    def test_microphone_and_system_have_independent_absolute_timelines(self):
+        microphone = self.diarizer.accept(
+            [0.1] * 80000, 16000, source_id="microphone", start_sample=0)
+        system = self.diarizer.accept(
+            [0.1] * 80000, 16000, source_id="system", start_sample=0)
+        self.assertEqual(microphone[0]["source_id"], "microphone")
+        self.assertEqual(system[0]["source_id"], "system")
+        self.assertEqual(microphone[0]["start_seconds"], system[0]["start_seconds"])
+        self.assertEqual(self.diarizer.diagnostics["processed_until_seconds"], {
+            "microphone": 5.0, "system": 5.0
+        })
+
+    def test_ecapa_identity_registry_replaces_window_local_diarization_labels(self):
+        class FakeIdentityRegistry:
+            error = None
+            def resolve(self, samples):
+                return {
+                    "speaker_id": "profile:owner-profile",
+                    "label": "Кирилл",
+                    "similarity": 0.81,
+                    "profile_id": "owner-profile",
+                    "identity_kind": "personalhub_profile",
+                }
+
+        diarizer = LiveDiarizer(
+            "unused", pipeline=FakePipeline(), numpy_module=FakeNumpy,
+            identity_registry=FakeIdentityRegistry())
+        updates = diarizer.accept([0.1] * 80000, 16000, "system", 0)
+        self.assertEqual(updates[0]["speaker_id"], "profile:owner-profile")
+        self.assertEqual(updates[0]["label"], "Кирилл")
+        self.assertEqual(updates[0]["similarity"], 0.81)
+        self.assertEqual(updates[0]["identity_kind"], "personalhub_profile")
+
+
+    def test_timestamp_gap_resets_rolling_window_instead_of_joining_missing_audio(self):
+        first = self.diarizer.accept(
+            [0.1] * 80000, 16000, source_id="microphone", start_sample=0)
+        second = self.diarizer.accept(
+            [0.1] * 80000, 16000, source_id="microphone", start_sample=160000)
+        self.assertEqual(first[0]["start_seconds"], 1.0)
+        self.assertEqual(second[0]["start_seconds"], 11.0)
+        self.assertEqual(second[0]["end_seconds"], 12.0)
 
 
 if __name__ == "__main__":

@@ -189,6 +189,7 @@ def dispatch(message):
             enable_asr = bool(params.get("enable_asr", True))
             enable_diarization = bool(params.get("enable_diarization", True))
             enable_aec = bool(params.get("enable_aec", False))
+            speaker_profile_cache = params.get("speaker_profile_cache") or None
             profiles_to_configure = ["live"] if (enable_asr or enable_aec) else []
             if enable_diarization:
                 profiles_to_configure.append("speaker")
@@ -227,7 +228,12 @@ def dispatch(message):
                     import torch
                     if not torch.cuda.is_available():
                         raise RuntimeError("PyTorch не обнаружил CUDA GPU.")
-                    diarizer = LiveDiarizer(community_model["path"], device="cuda")
+                    embedding_model = model_manager.model_status("speechbrain-spkrec-ecapa-voxceleb")
+                    embedding_path = embedding_model["path"] if embedding_model["installed"] else None
+                    diarizer = LiveDiarizer(
+                        community_model["path"], device="cuda",
+                        embedding_model_directory=embedding_path,
+                        speaker_profiles=speaker_profile_cache)
                     diarization_provider = torch.cuda.get_device_name(0)
                 except Exception as exc:
                     diarization_error = (f"{type(exc).__name__}: {exc}\n" + "".join(
@@ -237,22 +243,39 @@ def dispatch(message):
             session_id = uuid4().hex
             LIVE_SESSIONS[session_id] = LiveTranscriber(
                 str(safe_model_path(MODEL_ID)) if enable_asr else None,
-                diarizer=diarizer, enable_asr=enable_asr, enable_aec=enable_aec)
+                diarizer=diarizer, enable_asr=enable_asr, enable_aec=enable_aec,
+                initial_offset_seconds=float(params.get("initial_offset_seconds") or 0.0))
+            diarization_diagnostics = getattr(diarizer, "diagnostics", {}) if diarizer is not None else {}
             result = {"session_id": session_id, "sample_rate_hz": 16000,
                       "provider": "CPU" if enable_asr else "disabled",
                       "asr_enabled": enable_asr,
                       "diarization_enabled": diarizer is not None,
                       "diarization_provider": diarization_provider,
-                      "diarization_error": diarization_error}
+                      "diarization_error": diarization_error,
+                      "speaker_identity_enabled": diarization_diagnostics.get("speaker_identity_enabled", False),
+                      "speaker_identity_error": diarization_diagnostics.get("speaker_identity_error") or (
+                          "Модель ECAPA не установлена; известные профили и устойчивые кластеры недоступны."
+                          if diarizer is not None and not diarization_diagnostics.get("speaker_identity_enabled", False)
+                          else None),
+                      "speaker_profiles_loaded": diarization_diagnostics.get("speaker_profiles_loaded", 0)}
         elif method == "live.audio":
             session_id = str(params.get("session_id", ""))
             session = LIVE_SESSIONS.get(session_id)
             if session is None:
                 raise ValueError("Unknown live transcription session")
-            result = session.accept_base64(
-                str(params.get("samples_base64", "")),
-                int(params.get("sample_rate_hz", 0)),
-                str(params.get("far_samples_base64") or "") or None)
+            sample_rate_hz = int(params.get("sample_rate_hz", 0))
+            if "microphone_samples_base64" in params or "system_samples_base64" in params:
+                result = session.accept_sources_base64(
+                    str(params.get("microphone_samples_base64") or "") or None,
+                    str(params.get("system_samples_base64") or "") or None,
+                    sample_rate_hz,
+                    str(params.get("far_samples_base64") or "") or None,
+                    int(params["start_sample"]) if params.get("start_sample") is not None else None)
+            else:
+                result = session.accept_base64(
+                    str(params.get("samples_base64", "")),
+                    sample_rate_hz,
+                    str(params.get("far_samples_base64") or "") or None)
         elif method == "live.stop":
             session_id = str(params.get("session_id", ""))
             session = LIVE_SESSIONS.pop(session_id, None)

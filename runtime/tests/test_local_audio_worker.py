@@ -276,5 +276,31 @@ class LocalAudioWorkerTests(unittest.TestCase):
             self.assertFalse((Path(temporary) / "outside.txt").exists())
 
 
+    def test_live_audio_forwards_independent_sources_and_capture_offset(self):
+        received = []
+        session = types.SimpleNamespace(
+            accept_sources_base64=lambda mic, system, rate, far=None, start_sample=None: (
+                received.append((mic, system, rate, far, start_sample)) or
+                {"source_updates": [], "speaker_updates": []}
+            ),
+        )
+        worker.LIVE_SESSIONS["session-sources"] = session
+        response = worker.dispatch({
+            "id": "audio-sources", "protocol_version": worker.PROTOCOL_VERSION,
+            "method": "live.audio",
+            "params": {
+                "session_id": "session-sources",
+                "sample_rate_hz": 16000,
+                "microphone_samples_base64": "AAAA",
+                "system_samples_base64": "BBBB",
+                "far_samples_base64": "BBBB",
+                "start_sample": 32000,
+            },
+        })
+        self.assertNotIn("error", response)
+        self.assertEqual(received, [("AAAA", "BBBB", 16000, "BBBB", 32000)])
+        worker.LIVE_SESSIONS.pop("session-sources", None)
+
+
 if __name__ == "__main__":
     unittest.main()

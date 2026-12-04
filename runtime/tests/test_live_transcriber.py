@@ -71,12 +71,17 @@ class FakeStream:
 
 class FakeRecognizer:
     def __init__(self):
-        self.stream = FakeStream()
+        self.stream = None
+        self.streams = []
         self.endpoint = False
         self.text = "тест"
 
     def create_stream(self):
-        return self.stream
+        stream = FakeStream()
+        self.streams.append(stream)
+        if self.stream is None:
+            self.stream = stream
+        return stream
 
     def is_ready(self, stream):
         return False
@@ -168,7 +173,7 @@ class LiveTranscriberTests(unittest.TestCase):
 
     def test_diarization_failure_does_not_stop_cpu_asr(self):
         class FailingDiarizer:
-            def submit(self, samples, sample_rate_hz):
+            def submit(self, samples, sample_rate_hz, source_id="mixed", start_sample=None):
                 raise RuntimeError("CUDA inference failed")
 
             def poll(self):
@@ -184,7 +189,7 @@ class LiveTranscriberTests(unittest.TestCase):
         )
         self.assertEqual(result["partial_text"], "тест")
         self.assertIn("CUDA inference failed", result["diarization_error"])
-        self.assertIn("CUDA inference failed", result["speaker_updates"][0]["error"])
+        self.assertEqual(result["speaker_updates"], [])
 
     def test_endpoint_emits_final_text_and_resets_stream(self):
         self.recognizer.endpoint = True
@@ -237,6 +242,93 @@ class LiveTranscriberTests(unittest.TestCase):
             self.transcriber.accept_base64(
                 base64.b64encode(FakeNumpy.zeros(10).tobytes()).decode("ascii"), 16000
             )
+
+
+    def test_final_text_uses_timestamp_overlap_for_speaker_attribution(self):
+        class FakeDiarizer:
+            diagnostics = {"submitted_frames": 1, "processed_frames": 1, "queue_depth": 0}
+            def submit(self, samples, sample_rate_hz, source_id="mixed", start_sample=None):
+                self.submitted = len(samples)
+            def poll(self):
+                return [{"speaker_id": "SPEAKER_00", "label": "Говорящий 1",
+                         "start_seconds": 0.0, "end_seconds": 0.1}]
+            def finish(self):
+                return []
+
+        diarizer = FakeDiarizer()
+        transcriber = LiveTranscriber(str(self.model_directory), diarizer=diarizer)
+        self.recognizer.endpoint = True
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        result = transcriber.accept_base64(
+            base64.b64encode(samples.tobytes()).decode("ascii"), 16000
+        )
+        self.assertEqual(result["speaker_attribution"]["speaker_id"], "SPEAKER_00")
+        self.assertEqual(result["speaker_attribution"]["label"], "Говорящий 1")
+        self.assertEqual(result["final_start_seconds"], 0.0)
+        self.assertAlmostEqual(result["final_end_seconds"], 0.1)
+        self.assertEqual(result["diarization_diagnostics"]["processed_frames"], 1)
+        transcriber.finish()
+
+
+    def test_microphone_and_system_audio_use_independent_asr_streams(self):
+        microphone = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        system = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        result = self.transcriber.accept_sources(
+            microphone_samples=microphone,
+            system_samples=system,
+            sample_rate_hz=16000,
+        )
+        self.assertEqual(
+            {item["source_id"] for item in result["source_updates"]},
+            {"microphone", "system"},
+        )
+        self.assertEqual(len(self.recognizer.streams), 2)
+        self.assertEqual(self.recognizer.streams[0].frames[-1], (16000, 1600))
+        self.assertEqual(self.recognizer.streams[1].frames[-1], (16000, 1600))
+
+    def test_final_text_waits_for_late_diarization_watermark(self):
+        class DelayedDiarizer:
+            diagnostics = {"worker_alive": True, "processed_until_seconds": {}}
+            def submit(self, samples, sample_rate_hz, source_id="mixed", start_sample=None):
+                pass
+            def poll(self):
+                return []
+            def finish(self):
+                return []
+
+        diarizer = DelayedDiarizer()
+        transcriber = LiveTranscriber(str(self.model_directory), diarizer=diarizer)
+        self.recognizer.endpoint = True
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        encoded = base64.b64encode(samples.tobytes()).decode("ascii")
+        first = transcriber.accept_base64(encoded, 16000)
+        self.assertEqual(first["final_text"], "")
+        self.assertEqual(first["partial_text"], "тест")
+
+        diarizer.diagnostics = {
+            "worker_alive": True,
+            "processed_until_seconds": {"mixed": 0.1},
+        }
+        second = transcriber.accept_base64(encoded, 16000)
+        self.assertEqual(second["final_text"], "тест")
+        transcriber.finish()
+
+
+    def test_capture_sample_gap_is_inserted_into_asr_timeline(self):
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        self.transcriber.accept_sources(microphone_samples=samples, start_sample=0)
+        self.transcriber.accept_sources(microphone_samples=samples, start_sample=3200)
+        stream = self.transcriber._states["microphone"].stream
+        self.assertEqual([frame[1] for frame in stream.frames[-3:]], [1600, 1600, 1600])
+        self.assertEqual(self.transcriber._states["microphone"].timeline_samples, 4800)
+
+    def test_long_capture_gap_resets_asr_context_without_unbounded_silence(self):
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        self.transcriber.accept_sources(microphone_samples=samples, start_sample=0)
+        self.transcriber.accept_sources(microphone_samples=samples, start_sample=160000)
+        stream = self.transcriber._states["microphone"].stream
+        self.assertEqual([frame[1] for frame in stream.frames[-3:]], [1600, 4800, 1600])
+        self.assertEqual(self.transcriber._states["microphone"].timeline_samples, 161600)
 
 
 if __name__ == "__main__":
