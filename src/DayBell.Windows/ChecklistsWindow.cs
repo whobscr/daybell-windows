@@ -42,6 +42,8 @@ public sealed class ChecklistsWindow : UserControl
     }
 
     private Brush Brush(string key) => (Brush)Application.Current.MainWindow.FindResource(key);
+    private static void BindBrush(FrameworkElement element, DependencyProperty property, string key) =>
+        element.SetResourceReference(property, key);
 
     private Style TextStyle(double size = 13, bool semibold = false)
     {
@@ -74,12 +76,12 @@ public sealed class ChecklistsWindow : UserControl
         header.Children.Add(new TextBlock { Text = "Покупки, поездки и сборы. Списки хранятся в PersonalHub.", FontSize = 12, Foreground = Brush("DayBellMuted"), Margin = new Thickness(0, 4, 0, 14) });
 
         var searchRow = new WrapPanel();
-        _search.Background = Brush("DayBellField");
-        _search.Foreground = Brush("DayBellText");
-        _search.BorderBrush = Brush("DayBellFieldBorder");
-        _typeFilter.Background = Brush("DayBellField");
-        _typeFilter.Foreground = Brush("DayBellText");
-        _typeFilter.BorderBrush = Brush("DayBellFieldBorder");
+        BindBrush(_search, Control.BackgroundProperty, "DayBellField");
+        BindBrush(_search, Control.ForegroundProperty, "DayBellText");
+        BindBrush(_search, Control.BorderBrushProperty, "DayBellFieldBorder");
+        BindBrush(_typeFilter, Control.BackgroundProperty, "DayBellField");
+        BindBrush(_typeFilter, Control.ForegroundProperty, "DayBellText");
+        BindBrush(_typeFilter, Control.BorderBrushProperty, "DayBellFieldBorder");
         searchRow.Children.Add(_search);
         searchRow.Children.Add(_typeFilter);
         header.Children.Add(searchRow);
@@ -104,7 +106,7 @@ public sealed class ChecklistsWindow : UserControl
         DockPanel.SetDock(createRow, Dock.Top);
         root.Children.Add(createRow);
 
-        _status.Foreground = Brush("DayBellMuted");
+        BindBrush(_status, TextBlock.ForegroundProperty, "DayBellMuted");
         DockPanel.SetDock(_status, Dock.Top);
         root.Children.Add(_status);
         DockPanel.SetDock(header, Dock.Top);
@@ -123,31 +125,35 @@ public sealed class ChecklistsWindow : UserControl
                 Margin = new Thickness(0, 0, 0, 8),
                 Cursor = Cursors.Hand
             };
+            BindBrush(card, Border.BackgroundProperty, "DayBellCard");
+            BindBrush(card, Border.BorderBrushProperty, "DayBellLine");
             var line = new DockPanel();
             var progress = new TextBlock
             {
                 Text = row.Items.Count(x => x.Checked) + "/" + row.Items.Length,
-                Foreground = Brush("DayBellMuted"),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0)
             };
+            BindBrush(progress, TextBlock.ForegroundProperty, "DayBellMuted");
             DockPanel.SetDock(progress, Dock.Right);
             line.Children.Add(progress);
             var text = new StackPanel();
             text.Children.Add(new TextBlock
             {
                 Text = (row.Pinned && row.ArchiveId is null ? "📌 " : "") + (row.ArchiveId is not null ? "[Архив] " : "") + row.Title,
-                Foreground = Brush("DayBellText"),
                 FontWeight = FontWeights.SemiBold,
                 FontSize = 14
             });
-            text.Children.Add(new TextBlock
+            var rowTitle = (TextBlock)text.Children[0];
+            BindBrush(rowTitle, TextBlock.ForegroundProperty, "DayBellText");
+            var rowType = new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(row.TypeName) ? "Без типа" : row.TypeName,
-                Foreground = Brush("DayBellMuted"),
                 FontSize = 11,
                 Margin = new Thickness(0, 3, 0, 0)
-            });
+            };
+            BindBrush(rowType, TextBlock.ForegroundProperty, "DayBellMuted");
+            text.Children.Add(rowType);
             line.Children.Add(text);
             card.Child = line;
             card.MouseLeftButtonUp += async (_, _) => await OpenChecklistAsync(row);
@@ -178,9 +184,9 @@ public sealed class ChecklistsWindow : UserControl
 
     private void StyleTab(Button button, bool selected)
     {
-        button.Background = selected ? Brush("DayBellNavSelected") : Brush("DayBellCard");
-        button.Foreground = selected ? Brush("DayBellAccent") : Brush("DayBellText");
-        button.BorderBrush = selected ? Brush("DayBellAccent") : Brush("DayBellLine");
+        BindBrush(button, Control.BackgroundProperty, selected ? "DayBellNavSelected" : "DayBellCard");
+        BindBrush(button, Control.ForegroundProperty, selected ? "DayBellAccent" : "DayBellText");
+        BindBrush(button, Control.BorderBrushProperty, selected ? "DayBellAccent" : "DayBellLine");
         button.BorderThickness = new Thickness(1);
     }
 
@@ -238,24 +244,30 @@ public sealed class ChecklistsWindow : UserControl
         {
             Text = row.Title,
             FontSize = 23,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Brush("DayBellText")
+            FontWeight = FontWeights.SemiBold
         };
+        BindBrush(title, TextBlock.ForegroundProperty, "DayBellText");
         header.Children.Add(title);
-        header.Children.Add(new TextBlock
+        var typeLabel = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(row.TypeName) ? "Без типа" : row.TypeName,
             FontSize = 12,
-            Foreground = Brush("DayBellMuted"),
             Margin = new Thickness(0, 4, 0, 12)
-        });
+        };
+        BindBrush(typeLabel, TextBlock.ForegroundProperty, "DayBellMuted");
+        header.Children.Add(typeLabel);
 
         if (row.ArchiveId is null)
         {
             var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0), Background = Brush("DayBellField"), Foreground = Brush("DayBellText"), BorderBrush = Brush("DayBellFieldBorder") };
+            var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0),  };
+            BindBrush(titleEditor, Control.BackgroundProperty, "DayBellField");
+            BindBrush(titleEditor, Control.ForegroundProperty, "DayBellText");
+            BindBrush(titleEditor, Control.BorderBrushProperty, "DayBellFieldBorder");
             var editTypes = new[] { new TypeRow(Guid.Empty, "Без типа") }.Concat(_types).ToArray();
-            var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0), Background = Brush("DayBellField"), Foreground = Brush("DayBellText") };
+            var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0),  };
+            BindBrush(typeEditor, Control.BackgroundProperty, "DayBellField");
+            BindBrush(typeEditor, Control.ForegroundProperty, "DayBellText");
             var saveDetails = MakeButton("Сохранить название и тип", new Thickness(0));
             saveDetails.Click += async (_, _) =>
             {
@@ -283,7 +295,8 @@ public sealed class ChecklistsWindow : UserControl
             header.Children.Add(actions);
         }
 
-        var status = new TextBlock { Foreground = Brush("DayBellMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
+        BindBrush(status, TextBlock.ForegroundProperty, "DayBellMuted");
         header.Children.Add(status);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
@@ -345,7 +358,8 @@ public sealed class ChecklistsWindow : UserControl
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var drag = new TextBlock { Text = "⠿", FontSize = 19, Foreground = Brush("DayBellMuted"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.SizeAll, ToolTip = "Перетащите, чтобы изменить порядок" };
+            var drag = new TextBlock { Text = "⠿", FontSize = 19, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.SizeAll, ToolTip = "Перетащите, чтобы изменить порядок" };
+            BindBrush(drag, TextBlock.ForegroundProperty, "DayBellMuted");
             drag.MouseLeftButtonDown += (_, e) => { _dragStart = e.GetPosition(null); _draggedItemId = item.Id; };
             drag.MouseMove += (_, e) =>
             {
@@ -358,7 +372,8 @@ public sealed class ChecklistsWindow : UserControl
             Grid.SetColumn(drag, 0);
             line.Children.Add(drag);
 
-            var check = new CheckBox { IsChecked = item.Checked, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0), Foreground = item.Checked ? Brush("DayBellMuted") : Brush("DayBellText") };
+            var check = new CheckBox { IsChecked = item.Checked, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };
+            BindBrush(check, Control.ForegroundProperty, item.Checked ? "DayBellMuted" : "DayBellText");
             check.Checked += async (_, _) => await SetCheckedAsync(row, item, true);
             check.Unchecked += async (_, _) => await SetCheckedAsync(row, item, false);
             Grid.SetColumn(check, 1);
@@ -369,13 +384,14 @@ public sealed class ChecklistsWindow : UserControl
                 Text = item.Name,
                 BorderThickness = new Thickness(0),
                 Background = Brushes.Transparent,
-                Foreground = item.Checked ? Brush("DayBellMuted") : Brush("DayBellText"),
+
                 IsReadOnly = row.ArchiveId is not null,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(4, 5, 4, 5),
                 Margin = new Thickness(0, 0, 8, 0),
                 Tag = item.Id
             };
+            BindBrush(editor, Control.ForegroundProperty, item.Checked ? "DayBellMuted" : "DayBellText");
             editor.LostKeyboardFocus += async (_, _) =>
             {
                 var value = editor.Text.Trim();
@@ -402,7 +418,8 @@ public sealed class ChecklistsWindow : UserControl
 
             if (row.ArchiveId is null)
             {
-                var quantity = new TextBlock { Text = "× " + item.Quantity, Foreground = item.Checked ? Brush("DayBellMuted") : Brush("DayBellText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                var quantity = new TextBlock { Text = "× " + item.Quantity, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                BindBrush(quantity, TextBlock.ForegroundProperty, item.Checked ? "DayBellMuted" : "DayBellText");
                 Grid.SetColumn(quantity, 3);
                 line.Children.Add(quantity);
 
@@ -501,8 +518,11 @@ public sealed class ChecklistsWindow : UserControl
 
     private async Task CreateTypeAsync()
     {
-        var dialog = new Window { Title = "Новый тип чек-листа", Width = 340, Height = 150, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), ResizeMode = ResizeMode.NoResize, Background = Brush("DayBellSurface") };
+        var dialog = new Window { Title = "Новый тип чек-листа", Width = 340, Height = 150, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), ResizeMode = ResizeMode.NoResize };
+        BindBrush(dialog, Control.BackgroundProperty, "DayBellSurface");
         var input = new TextBox { Margin = new Thickness(12), Height = 28, Background = Brush("DayBellField"), Foreground = Brush("DayBellText") };
+        BindBrush(input, Control.BackgroundProperty, "DayBellField");
+        BindBrush(input, Control.ForegroundProperty, "DayBellText");
         var save = MakeButton("Создать", new Thickness(12));
         save.HorizontalAlignment = HorizontalAlignment.Right;
         var panel = new StackPanel();
