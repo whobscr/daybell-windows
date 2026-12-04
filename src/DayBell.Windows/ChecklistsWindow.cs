@@ -177,8 +177,11 @@ public sealed class ChecklistsWindow : UserControl
             };
             addRow.Children.Add(name); addRow.Children.Add(quantity); addRow.Children.Add(add);
             _content.Children.Add(addRow);
+            var suggestionPanel = new WrapPanel();
+            _content.Children.Add(suggestionPanel);
             name.TextChanged += async (_, _) =>
             {
+                suggestionPanel.Children.Clear();
                 if (name.Text.Length < 2) return;
                 try
                 {
@@ -189,7 +192,7 @@ public sealed class ChecklistsWindow : UserControl
                         var suggestedName = suggestion.GetProperty("name").GetString() ?? "";
                         var button = new Button { Content = suggestedName, Margin = new Thickness(0, 0, 5, 5), Padding = new Thickness(8, 3, 8, 3) };
                         button.Click += (_, _) => name.Text = suggestedName;
-                        _content.Children.Insert(Math.Max(2, _content.Children.IndexOf(addRow)), button);
+                        suggestionPanel.Children.Add(button);
                     }
                 }
                 catch { }
@@ -271,7 +274,7 @@ public sealed class ChecklistsWindow : UserControl
         var input = new TextBox { Margin = new Thickness(12), Height = 28 };
         var save = new Button { Content = "Создать", Margin = new Thickness(12), Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Right };
         var panel = new StackPanel(); panel.Children.Add(input); panel.Children.Add(save); dialog.Content = panel;
-        save.Click += async (_, _) => { if (string.IsNullOrWhiteSpace(input.Text)) return; try { using var client = await ClientAsync(); await client.CreateChecklistTypeAsync(input.Text.Trim()); dialog.DialogResult = true; dialog.Close(); await LoadAsync(); } catch (Exception ex) { _status.Text = ex.Message; } };
+        save.Click += async (_, _) => { if (string.IsNullOrWhiteSpace(input.Text)) return; try { using var client = await ClientAsync(); await client.CreateChecklistTypeAsync(input.Text.Trim()); dialog.DialogResult = true; await LoadAsync(); } catch (Exception ex) { _status.Text = ex.Message; } };
         dialog.ShowDialog();
     }
 
