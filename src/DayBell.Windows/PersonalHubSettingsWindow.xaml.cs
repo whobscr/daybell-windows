@@ -96,7 +96,8 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             LiveDiarizationEnabledCheckBox.IsChecked = settings.LiveDiarizationEnabled;
             FinalAsrEnabledCheckBox.IsChecked = settings.FinalAsrEnabled;
             FinalDiarizationEnabledCheckBox.IsChecked = settings.FinalDiarizationEnabled;
-            SpeakerEmbeddingEnabledCheckBox.IsChecked = settings.SpeakerEmbeddingEnabled;
+            SpeakerEmbeddingEnabledCheckBox.IsChecked =
+                settings.FinalDiarizationEnabled && settings.SpeakerEmbeddingEnabled;
             SpeakerEmbeddingEnabledCheckBox.IsEnabled = settings.FinalDiarizationEnabled;
             LoadLocalAudioExecutionControls(settings);
             LocalAudioRuntimeStatusText.Text = settings.Enabled
