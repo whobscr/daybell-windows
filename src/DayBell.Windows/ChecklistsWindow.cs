@@ -101,9 +101,9 @@ public sealed class ChecklistsWindow : UserControl
             var selectedType = (_typeFilter.SelectedItem as TypeRow)?.Id;
             _typeFilter.ItemsSource = _types;
             _typeFilter.SelectedItem = selectedType is null ? null : _types.FirstOrDefault(x => x.Id == selectedType);
-            var data = await client.GetChecklistsAsync(_archived ? "archived" : "active", _search.Text, selectedType);
+            var data = await client.GetChecklistsAsync(string.IsNullOrWhiteSpace(_search.Text) ? (_archived ? "archived" : "active") : "all", _search.Text, selectedType);
             _rows = data.Select(ParseRow).ToList();
-            _list.ItemsSource = _rows.Select(x => (x.Pinned && !_archived ? "📌 " : "") + x.Title + "   ·   " +
+            _list.ItemsSource = _rows.Select(x => (x.Pinned && x.ArchiveId is null ? "📌 " : "") + (x.ArchiveId is not null ? "[Архив] " : "") + x.Title + "   ·   " +
                 x.TypeName + "   ·   " + x.Items.Count(i => i.Checked) + "/" + x.Items.Length).ToArray();
             _list.Visibility = Visibility.Visible;
             _list.SelectionChanged -= ListSelectionChanged;
