@@ -15,7 +15,7 @@ public sealed class ChecklistsWindow : UserControl
     private readonly StackPanel _content = new();
     private readonly TextBlock _status = new() { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
     private readonly TextBox _newTitle = new() { MinWidth = 180, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly TextBox _newType = new() { MinWidth = 130, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _createChecklistButton = new() { Content = "Создать чек-лист", Padding = new Thickness(12, 5, 12, 5) };
     private readonly Button _activeTab = new() { Content = "Активные", Margin = new Thickness(0, 0, 6, 8) };
     private readonly Button _archiveTab = new() { Content = "Архив", Margin = new Thickness(0, 0, 6, 8) };
     private List<Row> _rows = [];
@@ -23,6 +23,7 @@ public sealed class ChecklistsWindow : UserControl
     private Row? _selected;
     private bool _archived;
     private bool _loading;
+    private bool _reloadRequested;
 
     public ChecklistsWindow(Func<Task<PersonalHubClient?>> clientFactory)
     {
@@ -40,7 +41,7 @@ public sealed class ChecklistsWindow : UserControl
         var searchRow = new WrapPanel();
         _search.Height = 32;
         _search.ToolTip = "Поиск одновременно по названиям чек-листов и пунктов";
-        _search.TextChanged += async (_, _) => { if (_selected is null) await LoadAsync(); };
+        _search.TextChanged += (_, _) => { if (_selected is null) _ = LoadAsync(); };
         searchRow.Children.Add(_search);
         _typeFilter.Height = 32;
         _typeFilter.SelectionChanged += async (_, _) => { if (_selected is null) await LoadAsync(); };
@@ -62,9 +63,8 @@ public sealed class ChecklistsWindow : UserControl
         _newTitle.Height = 32;
         _newTitle.ToolTip = "Название нового чек-листа";
         createRow.Children.Add(_newTitle);
-        var create = new Button { Content = "Создать чек-лист", Padding = new Thickness(12, 5, 12, 5) };
-        create.Click += async (_, _) => await CreateChecklistAsync();
-        createRow.Children.Add(create);
+        _createChecklistButton.Click += async (_, _) => await CreateChecklistAsync();
+        createRow.Children.Add(_createChecklistButton);
         DockPanel.SetDock(createRow, Dock.Top);
         root.Children.Add(createRow);
         DockPanel.SetDock(_status, Dock.Top);
@@ -88,11 +88,13 @@ public sealed class ChecklistsWindow : UserControl
     private async Task LoadAsync()
     {
         if (_selected is not null) return;
-        if (_loading) return;
+        if (_loading) { _reloadRequested = true; return; }
         _loading = true;
         try
         {
             _status.Text = "Загрузка…";
+            _content.Children.Clear();
+            _content.Children.Add(_list);
             using var client = await ClientAsync();
             var types = await client.GetChecklistTypesAsync();
             _types = types.Select(x => new TypeRow(x.GetProperty("id").GetGuid(), x.GetProperty("name").GetString() ?? "")).ToList();
@@ -111,7 +113,7 @@ public sealed class ChecklistsWindow : UserControl
             ShowCreateControls(!_archived);
         }
         catch (Exception ex) { _status.Text = ex.Message; }
-        finally { _loading = false; }
+        finally { _loading = false; if (_reloadRequested) { _reloadRequested = false; await LoadAsync(); } }
     }
 
     private async void ListSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -124,6 +126,7 @@ public sealed class ChecklistsWindow : UserControl
     private void ShowCreateControls(bool visible)
     {
         _newTitle.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        _createChecklistButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async Task ShowDetailAsync()
