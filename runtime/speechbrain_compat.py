@@ -26,7 +26,7 @@ def apply_speechbrain_compat() -> None:
         except (AttributeError, ValueError):
             caller_filename = ""
 
-        normalized_filename = caller_filename.replace("\\\\", "/")
+        normalized_filename = caller_filename.replace("\\", "/")
         if os.path.basename(normalized_filename) == "inspect.py":
             raise AttributeError()
 
