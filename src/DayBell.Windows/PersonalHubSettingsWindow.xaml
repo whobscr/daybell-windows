@@ -53,6 +53,21 @@
                 <TextBlock Text="Необязательный режим обработки на этом компьютере. По умолчанию записи отправляются в PersonalHub и обрабатываются сервером — этот путь не меняется." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="0,4,0,12" />
                 <CheckBox x:Name="LocalAudioEnabledCheckBox" Content="Предпочитать локальную обработку аудио на этом компьютере" Click="LocalAudioEnabled_Click" />
                 <TextBlock Text="При включённой настройке DayBell сначала пытается обработать запись локально. Для live нужны профиль Live и модель T-one; для финальной локальной обработки — профили ASR и Speaker. Если локальный этап недоступен до сохранения результата, DayBell автоматически отправит оригинальную запись в PersonalHub. Готовые текстовые транскрипты всегда отправляются на сервер." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,5,0,10" />
+                <Border Background="{DynamicResource DayBellSurface}" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+                  <StackPanel>
+                    <TextBlock Text="Этапы обработки" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,0,0,8" />
+                    <CheckBox x:Name="LiveAsrEnabledCheckBox" Content="Живое распознавание T-one (CPU)" Margin="0,0,0,5" />
+                    <TextBlock Text="Показывает текст во время встречи. Можно выключить и оставить только запись WAV." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,8" TextWrapping="Wrap" />
+                    <CheckBox x:Name="LiveDiarizationEnabledCheckBox" Content="Живая диаризация DIART (GPU)" Margin="0,0,0,5" />
+                    <TextBlock Text="Определяет говорящих во время встречи независимо от живого распознавания." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,8" TextWrapping="Wrap" />
+                    <CheckBox x:Name="FinalAsrEnabledCheckBox" Content="Финальная локальная транскрибация Whisper" Margin="0,0,0,5" />
+                    <TextBlock Text="Если выключена, запись после встречи отправляется в PersonalHub для серверной транскрибации, даже если live-распознавание было включено." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,8" TextWrapping="Wrap" />
+                    <CheckBox x:Name="FinalDiarizationEnabledCheckBox" Content="Финальная диаризация pyannote" Margin="0,0,0,5" />
+                    <TextBlock Text="Размечает реплики по говорящим после встречи. Работает только при включённой финальной локальной транскрибации." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,8" TextWrapping="Wrap" />
+                    <CheckBox x:Name="SpeakerEmbeddingEnabledCheckBox" Content="Извлечение голосовых эмбеддингов ECAPA" />
+                    <TextBlock Text="Подготавливает голосовые признаки для сопоставления с профилями. Требует финальную диаризацию." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,0" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
                 <WrapPanel HorizontalAlignment="Right">
                   <Button x:Name="InstallLocalAudioRuntimeButton" Content="Установить Python Runtime"
                           Click="InstallLocalAudioRuntime_Click" Margin="0,0,8,8" />
