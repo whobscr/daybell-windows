@@ -66,6 +66,11 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
                 await CreateConversationAsync();
             else
                 ConversationsList.SelectedIndex = 0;
+
+            // Refresh the server-owned conversation list whenever the host window
+            // becomes active again (for example, after deleting chats on another device).
+            if (Window.GetWindow(this) is { } hostWindow)
+                hostWindow.Activated += HostWindow_Activated;
         }
         catch (Exception exception)
         {
@@ -73,9 +78,16 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         }
     }
 
+    private async void HostWindow_Activated(object? sender, EventArgs e)
+    {
+        if (!_initialized || _client is null || _generationActive || _loadingConversations) return;
+        try { await LoadConversationsAsync(); }
+        catch (Exception exception) { ShowError(exception); }
+    }
+
     private async Task LoadConversationsAsync()
     {
-        if (_client is null) return;
+        if (_client is null || _loadingConversations) return;
         _loadingConversations = true;
         try
         {
@@ -84,6 +96,15 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             _allConversations.Clear();
             _allConversations.AddRange(rows);
             var index = selected is null ? -1 : _allConversations.FindIndex(x => x.Id == selected);
+            if (selected is not null && index < 0)
+            {
+                // The selected conversation was deleted by another client.
+                _selectedConversationId = null;
+                _messages.Clear();
+                _generationCancellation?.Cancel();
+                _generationActive = false;
+                UpdateGenerationControls();
+            }
             if (index < 0 && _allConversations.Count > 0) index = 0;
             _conversationPage = index < 0 ? 1 : index / ConversationPageSize + 1;
             RefreshConversationPage();
