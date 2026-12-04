@@ -61,16 +61,20 @@ public sealed class LiveRecordingQueueService
         {
             try
             {
-                // A valid job-id marker is written only after PersonalHub acknowledges
-                // the server transcription job. Such a WAV is no longer a local queue
-                // item: never resurrect server-owned work in this window after restart.
+                // These markers are durable hand-off acknowledgements:
+                // .job-id means PersonalHub accepted server transcription;
+                // .transcript-saved means the local result was confirmed in PersonalHub.
+                // Neither case is local work anymore. Clean leftovers, but never resurrect
+                // them in this queue (even when a previous cleanup attempt was interrupted).
                 var acceptedJobMarker = path + ".job-id";
-                if (File.Exists(acceptedJobMarker) &&
-                    Guid.TryParse(await File.ReadAllTextAsync(acceptedJobMarker), out _))
+                var committedTranscriptMarker = path + ".transcript-saved";
+                var serverAccepted = File.Exists(acceptedJobMarker) &&
+                    Guid.TryParse(await File.ReadAllTextAsync(acceptedJobMarker), out _);
+                if (serverAccepted || File.Exists(committedTranscriptMarker))
                 {
                     if (!Cleanup(path))
                         Diagnostic?.Invoke("WARN",
-                            $"PersonalHub already accepted this recording, but local cleanup is incomplete: {path}");
+                            $"Recording is already committed to PersonalHub, but local cleanup is incomplete: {path}");
                     continue;
                 }
 
@@ -161,11 +165,17 @@ public sealed class LiveRecordingQueueService
                     var cleaned = Cleanup(item.AudioPath);
                     await _dispatcher.InvokeAsync(() =>
                     {
+                        // A completed hand-off/commit ends the local queue lifecycle even
+                        // if Windows temporarily refuses to delete a leftover WAV. Keeping
+                        // a server-owned item visible here would mix server work into the
+                        // local queue. The durable marker lets RestoreAsync retry cleanup
+                        // without reprocessing or re-enqueueing the recording.
                         item.Status = cleaned
-                            ? "Готово — результат сохранён в PersonalHub"
-                            : "Результат сохранён, но локальные файлы не удалось полностью удалить";
-                        Changed?.Invoke();
-                        if (cleaned) _items.Remove(item);
+                            ? (item.UseLocal
+                                ? "Готово — транскрипт сохранён в PersonalHub"
+                                : "Передано PersonalHub — серверная задача создана")
+                            : "Передано/сохранено в PersonalHub; локальная очистка не завершена";
+                        _items.Remove(item);
                         Changed?.Invoke();
                     });
                     return;
@@ -228,6 +238,11 @@ public sealed class LiveRecordingQueueService
                     ? "Локальная обработка уже завершена; проверяем результат в PersonalHub…"
                     : "Локальная GPU-обработка завершена; результат сохранён в PersonalHub.");
                 await ConfirmTranscriptAsync(item, client, outcome.TranscriptId);
+                // Persist the hand-off before cleanup. If Windows refuses to delete the
+                // WAV, startup must recognize that its transcript is already committed
+                // and must not put this recording back into the local queue.
+                await File.WriteAllTextAsync(item.AudioPath + ".transcript-saved",
+                    outcome.TranscriptId?.ToString() ?? "confirmed");
                 // The local queue's responsibility ends when the transcript is
                 // confirmed in PersonalHub. AI analysis is a separate server lifecycle
                 // shown on the meeting page; never keep this local item alive for it.
@@ -343,7 +358,7 @@ public sealed class LiveRecordingQueueService
     private static bool Cleanup(string path)
     {
         var success = true;
-        foreach (var candidate in new[] { path, path + ".asset-id", path + ".job-id", path + ".job-key", path + ".server" })
+        foreach (var candidate in new[] { path, path + ".asset-id", path + ".job-id", path + ".job-key", path + ".server", path + ".transcript-saved" })
         {
             try { if (File.Exists(candidate)) File.Delete(candidate); }
             catch { success = false; }
