@@ -1048,6 +1048,9 @@ public sealed class LiveTranscriptionWindow : Window
 
         try
         {
+            // Record the intentional server route before network I/O. If the app exits
+            // mid-upload, recovery must resume server delivery, never start GPU work.
+            await File.WriteAllTextAsync(audioPath + ".server", "1");
             SetStatus("Отправляем запись в PersonalHub…");
             AppendDiagnostic("INFO", $"Серверный маршрут: occurrenceId={occurrenceId}; audio={Path.GetFullPath(audioPath)}; size={new FileInfo(audioPath).Length:N0} bytes.");
             var credentials = await _credentialStore.LoadAsync()
@@ -1067,7 +1070,19 @@ public sealed class LiveTranscriptionWindow : Window
                 await File.WriteAllTextAsync(assetIdPath, assetId.ToString());
             }
             SetStatus($"WAV загружен (asset {assetId}). Ставим транскрибацию в очередь PersonalHub…");
-            var enqueueResult = await client.EnqueueTranscriptionAsync(assetId, assetId);
+            // Keep the same idempotency key across a crash between server acceptance
+            // and writing the returned job id. A recovered server-route item can safely
+            // repeat the enqueue request without creating a duplicate transcription.
+            var jobKeyPath = audioPath + ".job-key";
+            Guid jobKey;
+            if (File.Exists(jobKeyPath) && Guid.TryParse(await File.ReadAllTextAsync(jobKeyPath), out var savedJobKey))
+                jobKey = savedJobKey;
+            else
+            {
+                jobKey = assetId;
+                await File.WriteAllTextAsync(jobKeyPath, jobKey.ToString());
+            }
+            var enqueueResult = await client.EnqueueTranscriptionAsync(assetId, jobKey);
             var transcriptionJobId = ReadGuidProperty(enqueueResult, "job_id")
                 ?? throw new InvalidOperationException("PersonalHub принял запрос, но не вернул job_id задачи транскрибации.");
             // Persist the acknowledgement before deleting local files. If the app
@@ -1080,11 +1095,12 @@ public sealed class LiveTranscriptionWindow : Window
             var audioDeleted = TryDeleteFile(audioPath, "PersonalHub принял запись, но не удалось удалить локальный WAV.");
             var assetIdDeleted = audioDeleted && TryDeleteFile(assetIdPath, "Не удалось удалить локальный маркер assetId после принятия записи сервером.");
             var serverMarkerDeleted = audioDeleted && TryDeleteFile(audioPath + ".server", "Не удалось удалить локальный маркер серверного маршрута.");
+            var jobKeyDeleted = audioDeleted && TryDeleteFile(audioPath + ".job-key", "Не удалось удалить ключ идемпотентности серверной задачи.");
             var jobMarkerDeleted = audioDeleted && TryDeleteFile(audioPath + ".job-id", "Не удалось удалить маркер принятой серверной задачи.");
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", $"PersonalHub подтвердил постановку задачи. assetId={assetId}.");
-            var cleanupWarning = assetIdDeleted && serverMarkerDeleted && jobMarkerDeleted && audioDeleted
+            var cleanupWarning = assetIdDeleted && serverMarkerDeleted && jobKeyDeleted && jobMarkerDeleted && audioDeleted
                 ? string.Empty
                 : $" Локальная очистка завершилась не полностью; при следующем запуске приложение повторит её без повторной постановки задачи.";
             SetStatus("Отправлено: PersonalHub принял запись и поставил транскрибацию в очередь. Фактическая обработка ещё выполняется." + cleanupWarning);
