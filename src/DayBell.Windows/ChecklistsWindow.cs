@@ -45,15 +45,6 @@ public sealed class ChecklistsWindow : UserControl
     private static void BindBrush(FrameworkElement element, DependencyProperty property, string key) =>
         element.SetResourceReference(property, key);
 
-    private Style TextStyle(double size = 13, bool semibold = false)
-    {
-        var style = new Style(typeof(TextBlock));
-        style.Setters.Add(new Setter(TextBlock.ForegroundProperty, Brush("DayBellText")));
-        style.Setters.Add(new Setter(TextBlock.FontSizeProperty, size));
-        if (semibold) style.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
-        return style;
-    }
-
     private Button MakeButton(string text, Thickness? margin = null)
     {
         var button = new Button
@@ -61,10 +52,10 @@ public sealed class ChecklistsWindow : UserControl
             Content = text,
             Padding = new Thickness(10, 5, 10, 5),
             Margin = margin ?? new Thickness(0, 0, 6, 8),
-            Foreground = Brush("DayBellText"),
-            Background = Brush("DayBellCard"),
-            BorderBrush = Brush("DayBellLine")
         };
+        BindBrush(button, Control.ForegroundProperty, "DayBellText");
+        BindBrush(button, Control.BackgroundProperty, "DayBellCard");
+        BindBrush(button, Control.BorderBrushProperty, "DayBellLine");
         return button;
     }
 
@@ -72,8 +63,12 @@ public sealed class ChecklistsWindow : UserControl
     {
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
-        header.Children.Add(new TextBlock { Text = "Чек-листы", FontSize = 23, FontWeight = FontWeights.SemiBold, Foreground = Brush("DayBellText") });
-        header.Children.Add(new TextBlock { Text = "Покупки, поездки и сборы. Списки хранятся в PersonalHub.", FontSize = 12, Foreground = Brush("DayBellMuted"), Margin = new Thickness(0, 4, 0, 14) });
+        var pageTitle = new TextBlock { Text = "Чек-листы", FontSize = 23, FontWeight = FontWeights.SemiBold };
+        BindBrush(pageTitle, TextBlock.ForegroundProperty, "DayBellText");
+        header.Children.Add(pageTitle);
+        var pageSubtitle = new TextBlock { Text = "Покупки, поездки и сборы. Списки хранятся в PersonalHub.", FontSize = 12, Margin = new Thickness(0, 4, 0, 14) };
+        BindBrush(pageSubtitle, TextBlock.ForegroundProperty, "DayBellMuted");
+        header.Children.Add(pageSubtitle);
 
         var searchRow = new WrapPanel();
         BindBrush(_search, Control.BackgroundProperty, "DayBellField");
@@ -96,12 +91,12 @@ public sealed class ChecklistsWindow : UserControl
 
         var createRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
         _newTitle.ToolTip = "Название нового чек-листа";
-        _newTitle.Background = Brush("DayBellField");
-        _newTitle.Foreground = Brush("DayBellText");
-        _newTitle.BorderBrush = Brush("DayBellFieldBorder");
+        BindBrush(_newTitle, Control.BackgroundProperty, "DayBellField");
+        BindBrush(_newTitle, Control.ForegroundProperty, "DayBellText");
+        BindBrush(_newTitle, Control.BorderBrushProperty, "DayBellFieldBorder");
         createRow.Children.Add(_newTitle);
-        _createChecklistButton.Foreground = Brush("DayBellOnAccent");
-        _createChecklistButton.Background = Brush("DayBellAccent");
+        BindBrush(_createChecklistButton, Control.ForegroundProperty, "DayBellOnAccent");
+        BindBrush(_createChecklistButton, Control.BackgroundProperty, "DayBellAccent");
         createRow.Children.Add(_createChecklistButton);
         DockPanel.SetDock(createRow, Dock.Top);
         root.Children.Add(createRow);
@@ -117,8 +112,6 @@ public sealed class ChecklistsWindow : UserControl
         {
             var card = new Border
             {
-                Background = Brush("DayBellCard"),
-                BorderBrush = Brush("DayBellLine"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(13, 10, 13, 10),
@@ -165,9 +158,11 @@ public sealed class ChecklistsWindow : UserControl
             listPanel.Children.Add(new TextBlock
             {
                 Text = _archived ? "В архиве пока нет чек-листов." : "Здесь пока нет чек-листов.",
-                Foreground = Brush("DayBellMuted"),
                 Margin = new Thickness(0, 8, 0, 0)
-            });
+            };
+            var emptyLabel = (TextBlock)listPanel.Children[^1];
+            BindBrush(emptyLabel, TextBlock.ForegroundProperty, "DayBellMuted");
+            listPanel.Children.Add(emptyLabel);
         }
 
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = listPanel };
@@ -323,7 +318,9 @@ public sealed class ChecklistsWindow : UserControl
         AddSection(itemPanel, uncheckedItems, row, status, pendingFocus);
         if (checkedItems.Count > 0)
         {
-            itemPanel.Children.Add(new Border { Height = 1, Background = Brush("DayBellLine"), Margin = new Thickness(0, 9, 0, 9) });
+            var sectionDivider = new Border { Height = 1, Margin = new Thickness(0, 9, 0, 9) };
+            BindBrush(sectionDivider, Border.BackgroundProperty, "DayBellLine");
+            itemPanel.Children.Add(sectionDivider);
             AddSection(itemPanel, checkedItems, row, status, pendingFocus);
         }
 
@@ -499,6 +496,7 @@ public sealed class ChecklistsWindow : UserControl
         catch (Exception ex)
         {
             _status.Text = ex.Message;
+            _pendingNewItem = null;
         }
     }
 
@@ -520,7 +518,7 @@ public sealed class ChecklistsWindow : UserControl
     {
         var dialog = new Window { Title = "Новый тип чек-листа", Width = 340, Height = 150, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), ResizeMode = ResizeMode.NoResize };
         BindBrush(dialog, Control.BackgroundProperty, "DayBellSurface");
-        var input = new TextBox { Margin = new Thickness(12), Height = 28, Background = Brush("DayBellField"), Foreground = Brush("DayBellText") };
+        var input = new TextBox { Margin = new Thickness(12), Height = 28 };
         BindBrush(input, Control.BackgroundProperty, "DayBellField");
         BindBrush(input, Control.ForegroundProperty, "DayBellText");
         var save = MakeButton("Создать", new Thickness(12));
