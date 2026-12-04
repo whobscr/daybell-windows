@@ -5,6 +5,8 @@ import importlib
 import os
 import sys
 
+_import_module = importlib.import_module
+
 
 def apply_speechbrain_compat() -> None:
     """Avoid recursive inspect calls in SpeechBrain's LazyModule on Windows.
@@ -15,7 +17,7 @@ def apply_speechbrain_compat() -> None:
     Inspect the caller's code filename directly instead; this also handles
     Windows backslashes without invoking inspect at all.
     """
-    importutils = importlib.import_module("speechbrain.utils.importutils")
+    importutils = _import_module("speechbrain.utils.importutils")
     lazy_module_type = importutils.LazyModule
     if getattr(lazy_module_type, "_daybell_compat_patched", False):
         return
@@ -33,9 +35,9 @@ def apply_speechbrain_compat() -> None:
         if self.lazy_module is None:
             try:
                 if self.package is None:
-                    self.lazy_module = importlib.import_module(self.target)
+                    self.lazy_module = _import_module(self.target)
                 else:
-                    self.lazy_module = importlib.import_module(
+                    self.lazy_module = _import_module(
                         f".{self.target}", self.package
                     )
             except Exception as exc:
