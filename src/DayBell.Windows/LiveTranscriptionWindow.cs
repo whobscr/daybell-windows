@@ -82,18 +82,8 @@ public sealed class LiveTranscriptionWindow : Window
     private string _lastOutputInventory = "";
     private bool _updatingAudioDevices;
     private readonly SemaphoreSlim _captureReconfigureLock = new(1, 1);
-    private readonly string _processingStatePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DayBell", "live-transcription-state.json");
-    private Guid? _trackedOccurrenceId;
-    private Guid? _trackedTranscriptionJobId;
-    private Guid? _trackedIntelligenceJobId;
-    private Guid? _trackedTranscriptId;
-    private CancellationTokenSource? _jobTrackingCancellation;
-    private Task? _jobTrackingTask;
     private bool _windowInitialized;
     private bool _meetingsLoaded;
-    private bool _processingStateRestored;
     private Guid? _requestedOccurrenceId;
     private string? _requestedMeetingDisplay;
 
@@ -245,7 +235,6 @@ public sealed class LiveTranscriptionWindow : Window
                 LoadAudioDevices();
                 _audioDeviceRefreshTimer.Tick += (_, _) => RefreshAudioDevicesIfChanged();
                 await LoadMeetingsAsync();
-                await RestoreProcessingStateAsync();
             }
             _audioDeviceRefreshTimer.Start();
         };
@@ -258,15 +247,6 @@ public sealed class LiveTranscriptionWindow : Window
             }
 
             _audioDeviceRefreshTimer.Start();
-            if (_windowInitialized && _processingStateRestored &&
-                _trackedOccurrenceId is Guid occurrenceId &&
-                _trackedTranscriptionJobId is not null &&
-                (_jobTrackingTask is null || _jobTrackingTask.IsCompleted))
-            {
-                AppendDiagnostic("INFO", "Окно снова открыто; проверяем актуальный статус серверных задач.");
-                StartProcessingJobTracking(
-                    occurrenceId, _trackedTranscriptionJobId, _trackedIntelligenceJobId, _trackedTranscriptId);
-            }
         };
         Closing += Window_Closing;
     }
@@ -309,8 +289,6 @@ public sealed class LiveTranscriptionWindow : Window
 
         _status.Text = message;
         AppendDiagnostic("INFO", message);
-        if (_processingStateRestored)
-            PersistProcessingState();
     }
 
     private void LogException(string context, Exception exception)
@@ -567,12 +545,8 @@ public sealed class LiveTranscriptionWindow : Window
             if (_meetingPicker.SelectedItem is not LiveMeetingOption meeting)
                 throw new InvalidOperationException("Выберите встречу PersonalHub, к которой будет прикреплён транскрипт.");
             _occurrenceId = meeting.Id;
-            _trackedOccurrenceId = meeting.Id;
-            _trackedTranscriptionJobId = null;
-            _trackedIntelligenceJobId = null;
-            _trackedTranscriptId = null;
-            _jobTrackingCancellation?.Cancel();
-            PersistProcessingState();
+            // Meeting selection changes only the recording target. Server-side
+            // transcription and AI progress are presented by the selected meeting.
             if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
                 throw new InvalidOperationException("Выберите хотя бы один источник аудио.");
 
@@ -1096,11 +1070,11 @@ public sealed class LiveTranscriptionWindow : Window
             var enqueueResult = await client.EnqueueTranscriptionAsync(assetId, assetId);
             var transcriptionJobId = ReadGuidProperty(enqueueResult, "job_id")
                 ?? throw new InvalidOperationException("PersonalHub принял запрос, но не вернул job_id задачи транскрибации.");
-            _trackedOccurrenceId = occurrenceId;
-            _trackedTranscriptionJobId = transcriptionJobId;
-            _trackedIntelligenceJobId = null;
-            _trackedTranscriptId = null;
-            SetStatus($"PersonalHub поставил транскрибацию в очередь (задача {transcriptionJobId}). Отслеживаем выполнение…");
+            // Persist the acknowledgement before deleting local files. If the app
+            // crashes during cleanup, RestoreAsync recognizes this marker and will
+            // clean the server-owned recording without adding it to the local queue.
+            await File.WriteAllTextAsync(audioPath + ".job-id", transcriptionJobId.ToString());
+            SetStatus("Запись передана PersonalHub; локальная очередь освобождена.");
             // Keep retry metadata until the local WAV is actually removed. If cleanup
             // fails, the next attempt must reuse the already-uploaded asset and job key.
             var audioDeleted = TryDeleteFile(audioPath, "PersonalHub принял запись, но не удалось удалить локальный WAV.");
@@ -1113,7 +1087,6 @@ public sealed class LiveTranscriptionWindow : Window
                 ? string.Empty
                 : $" Локальная очистка завершилась не полностью; проверьте файлы рядом с {audioPath}.";
             SetStatus("Отправлено: PersonalHub принял запись и поставил транскрибацию в очередь. Фактическая обработка ещё выполняется." + cleanupWarning);
-            StartProcessingJobTracking(occurrenceId, transcriptionJobId, null, null);
             await LoadNextPendingRecordingAsync("Предыдущая запись успешно передана в PersonalHub.");
         }
         catch (Exception exception)
@@ -1198,11 +1171,7 @@ public sealed class LiveTranscriptionWindow : Window
                 transcriptId = existingTranscripts.OrderByDescending(item => item.Version).FirstOrDefault()?.Id;
             }
             // The local route ends when the GPU pipeline finishes and its result is
-            // persisted in PersonalHub. Do not wait for or poll a server-side AI job here.
-            _trackedOccurrenceId = occurrenceId;
-            _trackedTranscriptionJobId = null;
-            _trackedTranscriptId = transcriptId;
-            _trackedIntelligenceJobId = null;
+            // persisted in PersonalHub. AI analysis is tracked on the meeting page.
             var audioDeleted = TryDeleteFile(audioPath, "Локальная обработка завершилась, но не удалось удалить исходный WAV.");
             _recordingPath = null;
             _retry.IsEnabled = false;
@@ -1211,7 +1180,6 @@ public sealed class LiveTranscriptionWindow : Window
             SetStatus((transcriptId is Guid id
                 ? $"Локальная обработка на этом компьютере завершена. Транскрипт сохранён в PersonalHub ({id})."
                 : "Локальная обработка уже была завершена ранее.") + cleanupWarning);
-            PersistProcessingState();
             await LoadNextPendingRecordingAsync("Локальная транскрибация завершена.");
         }
         catch (LocalAudioFallbackAllowedException exception)
@@ -1247,225 +1215,6 @@ public sealed class LiveTranscriptionWindow : Window
             Guid.TryParse(property.GetString(), out var id))
             return id;
         return null;
-    }
-
-    private sealed record PersistedProcessingState(
-        Guid? OccurrenceId,
-        Guid? TranscriptionJobId,
-        Guid? IntelligenceJobId,
-        Guid? TranscriptId,
-        string Status,
-        DateTimeOffset UpdatedAt);
-
-    private void PersistProcessingState()
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(_processingStatePath)!;
-            Directory.CreateDirectory(directory);
-            var state = new PersistedProcessingState(
-                _trackedOccurrenceId,
-                _trackedTranscriptionJobId,
-                _trackedIntelligenceJobId,
-                _trackedTranscriptId,
-                _status.Text,
-                DateTimeOffset.Now);
-            var temporaryPath = _processingStatePath + ".tmp";
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(state));
-            File.Move(temporaryPath, _processingStatePath, overwrite: true);
-        }
-        catch (Exception exception)
-        {
-            AppendDiagnostic("ERROR", $"Не удалось сохранить состояние обработки: {exception}");
-        }
-    }
-
-    private async Task RestoreProcessingStateAsync()
-    {
-        _processingStateRestored = true;
-        if (!File.Exists(_processingStatePath))
-            return;
-
-        try
-        {
-            var json = await File.ReadAllTextAsync(_processingStatePath);
-            var state = JsonSerializer.Deserialize<PersistedProcessingState>(json);
-            if (state is null)
-                return;
-
-            if (_recordingPath is null)
-            {
-                _trackedOccurrenceId = state.OccurrenceId;
-                _trackedTranscriptionJobId = state.TranscriptionJobId;
-                _trackedIntelligenceJobId = state.IntelligenceJobId;
-                _trackedTranscriptId = state.TranscriptId;
-
-                if (!string.IsNullOrWhiteSpace(state.Status))
-                {
-                    SetStatus(state.Status);
-                    AppendDiagnostic("INFO", $"Восстановлено состояние, сохранённое {state.UpdatedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}.");
-                }
-            }
-            else
-            {
-                // A pending WAV is a newer, actionable item. Do not let an older job
-                // snapshot replace its status or start tracking the wrong meeting.
-                _trackedOccurrenceId = null;
-                _trackedTranscriptionJobId = null;
-                _trackedIntelligenceJobId = null;
-                _trackedTranscriptId = null;
-                AppendDiagnostic("INFO", "Обнаружена незавершённая локальная WAV-запись; её состояние приоритетнее старого статуса.");
-            }
-
-            if (_recordingPath is null && state.OccurrenceId is Guid occurrenceId &&
-                state.TranscriptionJobId is not null)
-            {
-                AppendDiagnostic("INFO", "Восстанавливаем отслеживание серверной обработки из сохранённого состояния.");
-                StartProcessingJobTracking(
-                    occurrenceId, state.TranscriptionJobId, state.IntelligenceJobId, state.TranscriptId);
-            }
-        }
-        catch (Exception exception)
-        {
-            LogException("Не удалось восстановить сохранённое состояние обработки.", exception);
-        }
-    }
-
-    private void StartProcessingJobTracking(
-        Guid occurrenceId, Guid? transcriptionJobId, Guid? intelligenceJobId, Guid? transcriptId)
-    {
-        _jobTrackingCancellation?.Cancel();
-        _jobTrackingCancellation?.Dispose();
-        _jobTrackingCancellation = new CancellationTokenSource();
-        _trackedOccurrenceId = occurrenceId;
-        _trackedTranscriptionJobId = transcriptionJobId;
-        _trackedIntelligenceJobId = intelligenceJobId;
-        _trackedTranscriptId = transcriptId;
-        PersistProcessingState();
-        _jobTrackingTask = TrackProcessingJobsAsync(
-            occurrenceId, transcriptionJobId, intelligenceJobId, transcriptId,
-            _jobTrackingCancellation.Token);
-    }
-
-    private async Task TrackProcessingJobsAsync(
-        Guid occurrenceId, Guid? transcriptionJobId, Guid? intelligenceJobId,
-        Guid? transcriptId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var credentials = await _credentialStore.LoadAsync(cancellationToken)
-                ?? throw new InvalidOperationException("Нет подключения к PersonalHub для отслеживания обработки.");
-            using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
-
-            if (transcriptionJobId is Guid asrJobId)
-            {
-                while (true)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var job = await client.GetMediaJobAsync(asrJobId, cancellationToken);
-                    SetStatus(FormatMediaJobStatus("Серверная транскрибация", job));
-                    if (IsTerminalJobStatus(job.Status))
-                    {
-                        if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
-                        {
-                            SetStatus($"Серверная транскрибация завершилась со статусом «{job.Status}»: {job.ErrorMessage ?? job.ErrorCode ?? "подробности отсутствуют"}");
-                            return;
-                        }
-                        break;
-                    }
-                    await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
-                }
-            }
-
-            if (transcriptId is null)
-            {
-                var transcripts = await client.GetTranscriptsAsync(occurrenceId, cancellationToken);
-                var latest = transcripts.OrderByDescending(item => item.Version).FirstOrDefault();
-                transcriptId = latest?.Id;
-                _trackedTranscriptId = transcriptId;
-                PersistProcessingState();
-            }
-
-            if (transcriptId is null)
-            {
-                SetStatus("Серверная транскрибация завершилась, но PersonalHub пока не вернул сохранённый транскрипт.");
-                return;
-            }
-
-            if (intelligenceJobId is null)
-            {
-                // The transcription worker may enqueue analysis just after it commits the transcript.
-                // Give that follow-up job a short discovery window before declaring the workflow done.
-                for (var attempt = 0; attempt < 20 && intelligenceJobId is null; attempt++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var jobs = await client.GetMeetingIntelligenceJobsAsync(occurrenceId, cancellationToken);
-                    intelligenceJobId = jobs.FirstOrDefault(job => job.TranscriptId == transcriptId)?.Id
-                        ?? jobs.FirstOrDefault()?.Id;
-                    if (intelligenceJobId is null)
-                        await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
-                }
-            }
-
-            if (intelligenceJobId is null)
-            {
-                var intelligence = await client.GetMeetingIntelligenceAsync(occurrenceId, cancellationToken);
-                var hasAnalysis = intelligence.Any(item => item.TranscriptId == transcriptId);
-                SetStatus(hasAnalysis
-                    ? "Готово: транскрибация и AI-анализ сохранены в PersonalHub."
-                    : "Транскрибация завершена и сохранена. Задача AI-анализа не обнаружена; проверьте настройки AI в PersonalHub.");
-                return;
-            }
-
-            _trackedIntelligenceJobId = intelligenceJobId;
-            PersistProcessingState();
-            while (true)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var job = await client.GetMediaJobAsync(intelligenceJobId.Value, cancellationToken);
-                SetStatus(FormatMediaJobStatus("AI-анализ встречи", job));
-                if (IsTerminalJobStatus(job.Status))
-                {
-                    if (string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
-                        SetStatus("Готово: транскрибация и AI-анализ встречи завершены и сохранены в PersonalHub.");
-                    else
-                        SetStatus($"AI-анализ встречи завершился со статусом «{job.Status}»: {job.ErrorMessage ?? job.ErrorCode ?? "подробности отсутствуют"}");
-                    return;
-                }
-                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            AppendDiagnostic("INFO", "Отслеживание фоновой обработки остановлено.");
-        }
-        catch (Exception exception)
-        {
-            LogException("Не удалось получить актуальный статус фоновой обработки PersonalHub.", exception);
-            SetStatus($"Не удалось обновить статус обработки: {exception.Message}. Идентификаторы задач сохранены; повторная проверка будет выполнена при следующем открытии окна.");
-        }
-    }
-
-    private static bool IsTerminalJobStatus(string status) =>
-        string.Equals(status, "completed", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "cancelled", StringComparison.OrdinalIgnoreCase);
-
-    private static string FormatMediaJobStatus(string title, PersonalHubMediaJobDto job)
-    {
-        var stage = !string.IsNullOrWhiteSpace(job.StageMessage) ? job.StageMessage : job.Stage;
-        var detail = string.IsNullOrWhiteSpace(stage) ? string.Empty : $" — {stage}";
-        return job.Status.ToLowerInvariant() switch
-        {
-            "queued" => $"{title}: задача в очереди{detail}",
-            "running" => $"{title}: выполняется, {job.Progress}%{detail}",
-            "waiting_for_window" => $"{title}: ожидает разрешённого временного окна{detail}",
-            "waiting_for_capacity" => $"{title}: ожидает свободных ресурсов{detail}",
-            "completed" => $"{title}: завершена",
-            "failed" => $"{title}: ошибка — {job.ErrorMessage ?? job.ErrorCode ?? "причина не указана"}",
-            "cancelled" => $"{title}: отменена",
-            _ => $"{title}: {job.Status}{detail}"
-        };
     }
 
     private sealed record LiveMeetingOption(Guid Id, string Display);
