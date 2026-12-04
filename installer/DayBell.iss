@@ -1,6 +1,6 @@
 #define MyAppName "DayBell"
 #ifndef AppVersion
-  #define AppVersion "0.1.106"
+  #define AppVersion "0.1.110"
 #endif
 #define MyAppVersion AppVersion
 #define MyAppPublisher "DayBell"
@@ -60,12 +60,12 @@ begin
   // Seed the preference once. Updates must preserve the user's existing choice.
   if CurStep = ssPostInstall then
   begin
-    if not RegValueExists(HKCU, 'Software\DayBell', 'StartupEnabled') then
+    if not RegValueExists(HKCU, 'Software\\DayBell', 'StartupEnabled') then
     begin
       if WizardIsTaskSelected('autostart') then
-        RegWriteDWordValue(HKCU, 'Software\DayBell', 'StartupEnabled', 1)
+        RegWriteDWordValue(HKCU, 'Software\\DayBell', 'StartupEnabled', 1)
       else
-        RegWriteDWordValue(HKCU, 'Software\DayBell', 'StartupEnabled', 0);
+        RegWriteDWordValue(HKCU, 'Software\\DayBell', 'StartupEnabled', 0);
     end;
   end;
 end;
@@ -73,7 +73,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'DayBell');
+    RegDeleteValue(HKCU, 'Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'DayBell');
 end;
 
 [Run]
