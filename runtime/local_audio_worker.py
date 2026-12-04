@@ -1,6 +1,6 @@
 """DayBell local audio sidecar. JSON-lines protocol; stdout is reserved for responses."""
 from __future__ import annotations
-import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, urllib.request
+import hashlib, json, os, platform, shutil, subprocess, sys, tarfile, tempfile, traceback, urllib.request
 from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_manager
@@ -228,7 +228,7 @@ def dispatch(message):
                     diarizer = LiveDiarizer(community_model["path"], device="cuda")
                     diarization_provider = torch.cuda.get_device_name(0)
                 except Exception as exc:
-                    diarization_error = f"{type(exc).__name__}: {exc}"
+                    diarization_error = (f"{type(exc).__name__}: {exc}\\n" + "".join(\n                        traceback.format_exception(type(exc), exc, exc.__traceback__, limit=30)))
 
             from uuid import uuid4
             session_id = uuid4().hex
