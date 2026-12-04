@@ -151,12 +151,19 @@ public sealed class PersonalHubClient : IDisposable
             title, type_id = typeId, pinned, items, mutation_id = mutationId
         }, cancellationToken);
 
-    public Task<JsonElement> UpdateChecklistAsync(Guid id, int expectedRevision, string? title, Guid? typeId, bool? pinned, object[]? items, Guid mutationId, CancellationToken cancellationToken = default) =>
-        SendAsync<JsonElement>(HttpMethod.Patch, $"/v1/checklists/{id}", new
+    public Task<JsonElement> UpdateChecklistAsync(Guid id, int expectedRevision, string? title, Guid? typeId, bool? pinned, object[]? items, Guid mutationId, CancellationToken cancellationToken = default)
+    {
+        var payload = new Dictionary<string, object?>
         {
-            mutation_id = mutationId, expected_revision = expectedRevision,
-            title, type_id = typeId, pinned, items
-        }, cancellationToken);
+            ["mutation_id"] = mutationId,
+            ["expected_revision"] = expectedRevision
+        };
+        if (title is not null) payload["title"] = title;
+        if (typeId is not null) payload["type_id"] = typeId;
+        if (pinned is not null) payload["pinned"] = pinned;
+        if (items is not null) payload["items"] = items;
+        return SendAsync<JsonElement>(HttpMethod.Patch, $"/v1/checklists/{id}", payload, cancellationToken);
+    }
 
     public Task<JsonElement> ArchiveChecklistAsync(Guid id, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(HttpMethod.Post, $"/v1/checklists/{id}/archive?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
