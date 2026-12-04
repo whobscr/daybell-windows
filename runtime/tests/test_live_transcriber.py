@@ -141,9 +141,15 @@ class LiveTranscriberTests(unittest.TestCase):
                 self.calls.append((len(near), len(far)))
                 return FakeArray(near)
 
-        fake_aec = FakeAec()
+        fake_aec_instances = []
+
+        def create_aec(**kwargs):
+            instance = FakeAec(**kwargs)
+            fake_aec_instances.append(instance)
+            return instance
+
         with patch.dict(sys.modules, {"pywebrtc_audio": types.SimpleNamespace(
-            AudioProcessor=lambda **kwargs: fake_aec
+            AudioProcessor=create_aec
         )}):
             transcriber = LiveTranscriber(
                 str(self.model_directory), enable_aec=True)
@@ -153,11 +159,11 @@ class LiveTranscriberTests(unittest.TestCase):
                 transcriber.accept_base64(encoded, 16000)
             result = transcriber.accept_base64(encoded, 16000, encoded)
 
-        self.assertEqual(fake_aec.options["sample_rate"], 16000)
-        self.assertTrue(fake_aec.options["echo_cancellation"])
-        self.assertFalse(fake_aec.options["noise_suppression"])
-        self.assertFalse(fake_aec.options["auto_gain_control"])
-        self.assertEqual(fake_aec.calls, [(1600, 1600)])
+        self.assertEqual(fake_aec_instances[0].options["sample_rate"], 16000)
+        self.assertTrue(fake_aec_instances[0].options["echo_cancellation"])
+        self.assertFalse(fake_aec_instances[0].options["noise_suppression"])
+        self.assertFalse(fake_aec_instances[0].options["auto_gain_control"])
+        self.assertEqual(fake_aec_instances[0].calls, [(1600, 1600)])
         self.assertEqual(result["partial_text"], "тест")
 
     def test_diarization_failure_does_not_stop_cpu_asr(self):

@@ -148,8 +148,12 @@ class LocalAudioWorkerTests(unittest.TestCase):
         worker.LIVE_SESSIONS.pop(response["result"]["session_id"], None)
 
     def test_live_audio_and_stop_are_exposed_through_protocol(self):
+        received_frames = []
         session = types.SimpleNamespace(
-            accept_base64=lambda encoded, rate: {"partial_text": "тест", "final_text": "", "endpoint": False},
+            accept_base64=lambda encoded, rate, far=None: (
+                received_frames.append((encoded, rate, far)) or
+                {"partial_text": "тест", "final_text": "", "endpoint": False}
+            ),
             finish=lambda: {"final_text": "готово"},
         )
         worker.LIVE_SESSIONS["session-test"] = session
@@ -159,6 +163,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
             "params": {"session_id": "session-test", "samples_base64": "AAAA", "sample_rate_hz": 16000},
         })
         self.assertEqual(audio["result"]["partial_text"], "тест")
+        self.assertEqual(received_frames, [("AAAA", 16000, None)])
         stopped = worker.dispatch({
             "id": "stop", "protocol_version": worker.PROTOCOL_VERSION,
             "method": "live.stop", "params": {"session_id": "session-test"},
