@@ -4,6 +4,13 @@
 >
 > **Scope:** live audio capture, streaming ASR, live diarization, speaker attribution and their relationship to final recording processing. The final WAV and post-recording processing remain the reference result.
 
+## Implementation status (feature branch)
+
+- **Implemented, pending physical Windows validation:** an opt-in experimental mode captures synchronized microphone and loopback frames separately, stores them as left/right channels in a standard stereo PCM16 WAV, and runs WebRTC AEC3 before live recognition. The default mono recording mode is unchanged.
+- **Dependency:** the private Live runtime profile now pins `pywebrtc-audio==0.2.0`; install/update that profile from Local audio settings to obtain the Windows x64 WebRTC bindings.
+- **Not yet solved:** ASR-segment-to-speaker timestamp alignment, live ECAPA matching with PersonalHub profiles, robust cross-window cluster stabilization, source-specific independent ASR streams, end-to-end queue/drop observability, and AEC in final/offline processing.
+- See [experimental AEC mode](EXPERIMENTAL_AEC_MODE.md) for recording layout, playback behavior, signal flow, limitations and the test checklist.
+
 ## 1. Context and observed symptoms
 
 During a test call lasting approximately 36 minutes with one remote interlocutor, the live transcript showed several quality problems:
@@ -59,11 +66,11 @@ This can attach a whole recognized phrase to the wrong speaker when a speaker ch
 
 ### 2.3 Microphone and system audio are mixed before recognition
 
-**Code-level finding:** WASAPI capture obtains microphone and system/loopback audio, then combines them into a single mono 16 kHz stream for live processing. This loses the identity of the source before ASR and diarization see the samples.
+**Previous code-level finding:** the original implementation combined microphone and system/loopback audio into a single mono 16 kHz stream before live processing.
 
-When speakers from call playback leak acoustically into the microphone, the same remote voice may appear in both parts of the mixture. This can contribute to duplicate or unstable speaker clusters. Mixing also prevents the pipeline from using source information as an additional diarization signal.
+**Current implementation:** WASAPI now publishes synchronized source-separated frames. In the experimental mode, the original channels are also persisted as a stereo WAV (left = microphone, right = loopback). AEC cleans the microphone signal before the two sources are combined for the existing single live ASR/DIART stream. This preserves the raw sources but does not yet provide two independent source-labelled ASR streams.
 
-**Recommended solution: preserve separate synchronized tracks.**
+**Remaining recommended work: keep source identity through ASR/diarization and use it as a diarization hint.**
 
 - Keep microphone and system loopback as separate streams with a shared monotonic timeline and explicit sample positions.
 - Feed the system-audio track to ASR/diarization as the remote-call reference.
@@ -78,9 +85,9 @@ When speakers from call playback leak acoustically into the microphone, the same
 
 **Problem hypothesis:** when speakers are played through loudspeakers, their sound can enter the microphone after passing through the room and microphone. The call application may already suppress some echo for its own outgoing call signal, but this does not guarantee that the separate WASAPI microphone capture received by DayBell is echo-free.
 
-Simply subtracting loopback PCM samples from microphone PCM is not reliable: the acoustic copy is delayed, filtered by the speaker/room/microphone path, and can change with volume or device position.
+**Current implementation:** the opt-in experimental mode uses WebRTC AEC3 through the pinned `pywebrtc-audio` Python binding. It feeds synchronized microphone capture and loopback render-reference frames to AEC3. The first experiment enables AEC only; noise suppression and AGC remain off. The raw stereo recording is preserved unchanged.
 
-**Recommended solution: evaluate real Acoustic Echo Cancellation (AEC).**
+**Remaining work:** physical-device A/B validation, delay/convergence tuning, double-talk validation and deciding whether the experimental mode is safe enough to promote. AEC is not yet applied to final/offline processing.
 
 1. Use loopback as the AEC render/reference signal and microphone as the capture signal.
 2. Evaluate a mature adaptive AEC implementation such as WebRTC AEC3 rather than implementing sample-by-sample subtraction.
