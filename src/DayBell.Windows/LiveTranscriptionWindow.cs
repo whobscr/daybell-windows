@@ -1080,12 +1080,13 @@ public sealed class LiveTranscriptionWindow : Window
             var audioDeleted = TryDeleteFile(audioPath, "PersonalHub принял запись, но не удалось удалить локальный WAV.");
             var assetIdDeleted = audioDeleted && TryDeleteFile(assetIdPath, "Не удалось удалить локальный маркер assetId после принятия записи сервером.");
             var serverMarkerDeleted = audioDeleted && TryDeleteFile(audioPath + ".server", "Не удалось удалить локальный маркер серверного маршрута.");
+            var jobMarkerDeleted = audioDeleted && TryDeleteFile(audioPath + ".job-id", "Не удалось удалить маркер принятой серверной задачи.");
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", $"PersonalHub подтвердил постановку задачи. assetId={assetId}.");
-            var cleanupWarning = assetIdDeleted && serverMarkerDeleted && audioDeleted
+            var cleanupWarning = assetIdDeleted && serverMarkerDeleted && jobMarkerDeleted && audioDeleted
                 ? string.Empty
-                : $" Локальная очистка завершилась не полностью; проверьте файлы рядом с {audioPath}.";
+                : $" Локальная очистка завершилась не полностью; при следующем запуске приложение повторит её без повторной постановки задачи.";
             SetStatus("Отправлено: PersonalHub принял запись и поставил транскрибацию в очередь. Фактическая обработка ещё выполняется." + cleanupWarning);
             await LoadNextPendingRecordingAsync("Предыдущая запись успешно передана в PersonalHub.");
         }
@@ -1170,9 +1171,16 @@ public sealed class LiveTranscriptionWindow : Window
                 var existingTranscripts = await client.GetTranscriptsAsync(occurrenceId);
                 transcriptId = existingTranscripts.OrderByDescending(item => item.Version).FirstOrDefault()?.Id;
             }
+            if (transcriptId is not Guid savedTranscriptId)
+                throw new InvalidOperationException("Локальная обработка завершилась, но подтверждённый транскрипт не найден в PersonalHub.");
+            // Durable commit marker prevents a leftover WAV from being reprocessed if
+            // local deletion fails or Windows exits between transcript commit and cleanup.
+            await File.WriteAllTextAsync(audioPath + ".transcript-saved", savedTranscriptId.ToString());
             // The local route ends when the GPU pipeline finishes and its result is
             // persisted in PersonalHub. AI analysis is tracked on the meeting page.
             var audioDeleted = TryDeleteFile(audioPath, "Локальная обработка завершилась, но не удалось удалить исходный WAV.");
+            if (audioDeleted)
+                TryDeleteFile(audioPath + ".transcript-saved", "Не удалось удалить маркер сохранённого транскрипта.");
             _recordingPath = null;
             _retry.IsEnabled = false;
             AppendDiagnostic("INFO", outcome.TranscriptId is Guid submittedTranscriptId ? $"Локальная обработка завершилась успешно. transcriptId={submittedTranscriptId}." : "Идемпотентный результат уже был завершён ранее.");
