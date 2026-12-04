@@ -124,7 +124,7 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(header[20..22], 1);
         BinaryPrimitives.WriteUInt16LittleEndian(header[22..24], _channels);
         BinaryPrimitives.WriteUInt32LittleEndian(header[24..28], WasapiLiveAudioCapture.OutputSampleRate);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[28..32], WasapiLiveAudioCapture.OutputSampleRate * _channels * 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[28..32], checked((uint)WasapiLiveAudioCapture.OutputSampleRate * _channels * 2u));
         BinaryPrimitives.WriteUInt16LittleEndian(header[32..34], (ushort)(_channels * 2));
         BinaryPrimitives.WriteUInt16LittleEndian(header[34..36], 16);
         "data"u8.CopyTo(header[36..40]);
