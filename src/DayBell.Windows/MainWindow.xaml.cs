@@ -133,12 +133,15 @@ public partial class MainWindow : Window
         foreach (var (key, button) in buttons)
         {
             var active = key == selected;
-            button.Background = active
-                ? (System.Windows.Media.Brush)FindResource("DayBellNavSelected")
-                : System.Windows.Media.Brushes.Transparent;
-            button.Foreground = active
-                ? (System.Windows.Media.Brush)FindResource("DayBellAccent")
-                : (System.Windows.Media.Brush)FindResource("DayBellMuted");
+            if (active)
+                button.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellNavSelected");
+            else
+                button.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
+
+            // Use dynamic resource references rather than assigning the current brush.
+            // Theme changes replace application resources while the shell remains alive.
+            button.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty,
+                active ? "DayBellAccent" : "DayBellMuted");
         }
     }
 
