@@ -30,6 +30,10 @@ class LiveDiarizer:
         self._sliding_window_types = sliding_window_types
         if self._pipeline is None:
             import torch
+            from speechbrain_compat import apply_speechbrain_compat
+
+            # Patch SpeechBrain before Lightning/pyannote inspect module stacks.
+            apply_speechbrain_compat()
             import diart.models as diart_models
             from diart import SpeakerDiarization, SpeakerDiarizationConfig
             from pyannote.audio import Model
