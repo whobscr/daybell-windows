@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from queue import Empty, Full, Queue
 import re
+from threading import Event, Lock, Thread
 
 
 class LiveDiarizer:
@@ -55,6 +57,55 @@ class LiveDiarizer:
         self._total_samples = 0
         self._next_window_start = 0
         self._speaker_labels: dict[str, str] = {}
+        # GPU inference runs on its own daemon thread. T-one must not wait for
+        # CUDA work before it can consume the next CPU ASR frame.
+        self._input_queue = Queue(maxsize=50)
+        self._updates_lock = Lock()
+        self._pending_updates: list[dict] = []
+        self._worker_error: str | None = None
+        self._stop_event = Event()
+        self._worker = Thread(target=self._run, name="DayBell-DIART", daemon=True)
+        self._worker.start()
+
+    def submit(self, samples, sample_rate_hz: int) -> None:
+        if self._stop_event.is_set():
+            raise RuntimeError("Live DIART worker is stopping")
+        if sample_rate_hz != self.SAMPLE_RATE:
+            raise ValueError("Live DIART expects 16 kHz mono audio")
+        incoming = self._np.asarray(samples, dtype=self._np.float32).reshape(-1).copy()
+        if incoming.size == 0:
+            return
+        try:
+            self._input_queue.put_nowait((incoming, sample_rate_hz))
+        except Full as exc:
+            raise RuntimeError("Live DIART is falling behind the audio stream; its queue is full") from exc
+
+    def poll(self) -> list[dict]:
+        with self._updates_lock:
+            if self._worker_error:
+                raise RuntimeError(self._worker_error)
+            updates = self._pending_updates
+            self._pending_updates = []
+            return updates
+
+    def _run(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                samples, sample_rate_hz = self._input_queue.get(timeout=0.1)
+            except Empty:
+                continue
+            try:
+                updates = self.accept(samples, sample_rate_hz)
+                if updates:
+                    with self._updates_lock:
+                        self._pending_updates.extend(updates)
+            except Exception as exc:
+                with self._updates_lock:
+                    self._worker_error = f"{type(exc).__name__}: {exc}"
+                self._stop_event.set()
+                return
+            finally:
+                self._input_queue.task_done()
 
     def _label(self, speaker: str) -> str:
         if speaker not in self._speaker_labels:
@@ -110,5 +161,9 @@ class LiveDiarizer:
 
     def finish(self) -> list[dict]:
         # Do not fabricate speaker turns by padding a short tail. The final
-        # Community-1 pass over the complete WAV remains authoritative.
-        return []
+        # Community-1 pass over the complete WAV remains authoritative. Stop the
+        # best-effort worker without making WAV finalization wait indefinitely.
+        self._stop_event.set()
+        if self._worker.is_alive():
+            self._worker.join(timeout=1.0)
+        return self.poll() if not self._worker.is_alive() else []

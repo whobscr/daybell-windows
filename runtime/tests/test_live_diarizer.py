@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from runtime.live_diarizer import LiveDiarizer
@@ -63,6 +64,17 @@ class LiveDiarizerTests(unittest.TestCase):
         self.diarizer.accept([0.1] * 80000, 16000)
         self.diarizer.accept([0.1] * 8000, 16000)
         self.assertEqual(len(self.pipeline.calls), 2)
+
+    def test_submit_runs_pipeline_off_the_calling_thread(self):
+        self.diarizer.submit([0.1] * 80000, 16000)
+        deadline = time.monotonic() + 2.0
+        updates = []
+        while time.monotonic() < deadline and not updates:
+            updates = self.diarizer.poll()
+            if not updates:
+                time.sleep(0.01)
+        self.assertEqual(len(self.pipeline.calls), 1)
+        self.assertEqual(updates[0]["label"], "Говорящий 1")
 
     def test_rejects_unexpected_sample_rate(self):
         with self.assertRaises(ValueError):

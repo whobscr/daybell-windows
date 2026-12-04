@@ -82,9 +82,12 @@ The worker exposes `audio.inspect`, `audio.transcribe`, `gpu.status`, and
 decoded to mono 16 kHz PCM, kept aligned by their stream timestamps, and mixed into
 one waveform with a recording-wide peak limiter before inference.
 
-The live window optionally runs DIART over rolling five-second windows with a 500 ms
-step and one-second algorithmic latency, using segmentation and embedding components
-from the already-installed Community-1 snapshot. T-one remains on CPU. The final pass
+The live window optionally runs DIART on a dedicated background worker over rolling
+five-second windows with a 500 ms step and one-second algorithmic latency, using
+segmentation and embedding components from the already-installed Community-1 snapshot.
+T-one remains on CPU and does not wait for GPU diarization calls. If the bounded
+DIART input queue falls behind, live diarization is disabled without interrupting ASR
+or WAV recording. The final pass
 runs faster-whisper, then pyannote Community-1 diarization and SpeechBrain ECAPA.
 Live speaker labels are provisional; final Community-1 output remains authoritative. Heavy models are loaded sequentially;
 the Whisper model is released before diarization and the diarization pipeline is

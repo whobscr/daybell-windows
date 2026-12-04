@@ -72,10 +72,17 @@ class LiveTranscriber:
         speaker_updates = []
         if self._diarizer is not None:
             try:
-                speaker_updates = self._diarizer.accept(samples, sample_rate_hz)
+                # Submit GPU work asynchronously and only collect completed results.
+                # This keeps the CPU T-one decode loop independent of DIART latency.
+                self._diarizer.submit(samples, sample_rate_hz)
+                speaker_updates = self._diarizer.poll()
             except Exception as exc:
                 # Live diarization is best-effort: never interrupt CPU ASR or WAV capture.
                 self._diarization_error = f"{type(exc).__name__}: {exc}"
+                try:
+                    self._diarizer.finish()
+                except Exception:
+                    pass
                 self._diarizer = None
         return {"partial_text": "" if endpoint else text, "final_text": final_text,
                 "endpoint": endpoint, "speaker_updates": speaker_updates,
