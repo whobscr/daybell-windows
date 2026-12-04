@@ -229,7 +229,7 @@ public sealed class ChecklistsWindow : UserControl
         try
         {
             using var client = await ClientAsync();
-            var payload = (items ?? row.Items).Select((x, index) => (object)new
+            var payload = (items ?? row.Items).Select((x, index) => (object)new Dictionary<string, object?>
             {
                 ["id"] = x.Id, ["name"] = x.Name, ["quantity"] = x.Quantity, ["checked"] = x.Checked, ["position"] = index
             }).ToArray();
