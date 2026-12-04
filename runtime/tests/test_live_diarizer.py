@@ -12,6 +12,9 @@ class FakeArray(list):
     def reshape(self, *_shape):
         return self
 
+    def copy(self):
+        return FakeArray(self)
+
 
 class FakeNumpy:
     float32 = "float32"
