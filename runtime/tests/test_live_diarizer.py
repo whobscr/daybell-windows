@@ -53,6 +53,18 @@ class LiveDiarizerTests(unittest.TestCase):
         self.diarizer = LiveDiarizer(
             "unused", pipeline=self.pipeline, numpy_module=FakeNumpy)
 
+    def test_community1_components_are_raw_checkpoints_without_config_yaml(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for component in ("segmentation", "embedding"):
+                component_dir = root / component
+                component_dir.mkdir()
+                (component_dir / "pytorch_model.bin").write_bytes(b"checkpoint")
+                self.assertFalse((component_dir / "config.yaml").exists())
+
     def test_waits_for_full_five_second_window(self):
         self.assertEqual(self.diarizer.accept([0.1] * 64000, 16000), [])
         self.assertEqual(self.pipeline.calls, [])
