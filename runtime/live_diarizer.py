@@ -32,10 +32,14 @@ class LiveDiarizer:
             root = Path(community_model_directory).resolve()
             segmentation_path = root / "segmentation"
             embedding_path = root / "embedding"
-            if not (segmentation_path / "config.yaml").is_file():
-                raise FileNotFoundError("Community-1 segmentation component is missing")
-            if not (embedding_path / "config.yaml").is_file():
-                raise FileNotFoundError("Community-1 embedding component is missing")
+            # Community-1 stores each component as a raw pyannote checkpoint:
+            # segmentation/pytorch_model.bin and embedding/pytorch_model.bin.
+            # These component folders do not contain config.yaml files.
+            # Model.from_pretrained accepts a local directory containing pytorch_model.bin.
+            if not (segmentation_path / "pytorch_model.bin").is_file():
+                raise FileNotFoundError("Community-1 segmentation weights are missing")
+            if not (embedding_path / "pytorch_model.bin").is_file():
+                raise FileNotFoundError("Community-1 embedding weights are missing")
             if device != "cuda" or not torch.cuda.is_available():
                 raise RuntimeError("Live DIART requires an available CUDA device")
 
