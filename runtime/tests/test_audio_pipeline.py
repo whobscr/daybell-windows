@@ -246,6 +246,37 @@ class AudioPipelineTests(unittest.TestCase):
         self.assertIsNone(segments[0]["speaker_key"])
         self.assertIsNone(segments[0]["speaker_overlap_ratio"])
 
+    def test_transcribe_can_skip_final_diarization_and_embeddings(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "recording.wav"
+            source.touch()
+            fake_models = SimpleNamespace(model_status=lambda _model_id: {
+                "installed": True, "path": str(Path(temporary) / "model"),
+                "compute_type": "int8", "repository": "unused",
+            })
+            segments = [{"start": 0.1, "end": 0.8, "text": "тест"}]
+            with patch.dict(sys.modules, {"model_manager": fake_models}):
+                with patch.object(audio_pipeline, "prepare_audio", return_value=(source, 0.0)):
+                    with patch.object(audio_pipeline, "_run_whisper",
+                                      return_value=(segments, "ru", "cpu", "тест")):
+                        with patch.object(audio_pipeline, "_selected_streams", return_value=[0]):
+                            with patch.object(audio_pipeline, "_run_diarization",
+                                              side_effect=AssertionError("diarization must be skipped")):
+                                result = audio_pipeline.transcribe({
+                                    "source_path": str(source),
+                                    "model_id": "faster-whisper-small",
+                                    "final_diarization_enabled": False,
+                                    "speaker_embedding_enabled": False,
+                                    "final_asr_device": "cpu",
+                                })
+            self.assertEqual(result["text"], "тест")
+            self.assertEqual(result["segments"], segments)
+            self.assertEqual(result["speakers"], [])
+            self.assertEqual(result["turns"], [])
+            self.assertIsNone(result["diarization_model"])
+            self.assertIsNone(result["processing"]["diarization_device"])
+            self.assertIsNone(result["processing"]["speaker_embedding_device"])
+
     def test_gpu_plan_reserves_only_configured_percentage_and_prefers_cuda(self):
         status = {
             "available": True, "name": "GTX 1650", "total_vram_mb": 4096,
