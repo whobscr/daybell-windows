@@ -75,9 +75,11 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
                 ? providerValue.GetString() ?? "CUDA" : "CUDA";
             var error = response.TryGetProperty("diarization_error", out var errorValue)
                 ? errorValue.GetString() : null;
-            temporary.DiarizationStatus = enabled
-                ? $"DIART / CUDA: {provider}"
-                : $"DIART отключена: {error ?? "GPU или модели недоступны"}";
+            temporary.DiarizationStatus = !enableDiarization
+                ? "DIART отключена в настройках"
+                : enabled
+                    ? $"DIART / CUDA: {provider}"
+                    : $"DIART недоступна: {error ?? "GPU или модели недоступны"}";
             return temporary;
         }
         catch
