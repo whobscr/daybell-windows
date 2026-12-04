@@ -96,10 +96,15 @@ class AudioPipelineTests(unittest.TestCase):
         fake_utils.__path__ = []
         fake_fetching = ModuleType("speechbrain.utils.fetching")
         fake_fetching.LocalStrategy = LocalStrategy
+        fake_torchaudio = ModuleType("torchaudio")
+        fake_torchaudio_compat = ModuleType("torchaudio_compat")
+        fake_torchaudio_compat.apply_torchaudio_compat = lambda _module: None
         with tempfile.TemporaryDirectory() as temporary:
             model_path = Path(temporary) / "model"
             savedir = Path(temporary) / "cache"
             with patch.dict(sys.modules, {
+                "torchaudio": fake_torchaudio,
+                "torchaudio_compat": fake_torchaudio_compat,
                 "speechbrain": fake_speechbrain,
                 "speechbrain.inference": fake_inference,
                 "speechbrain.inference.speaker": fake_speaker,

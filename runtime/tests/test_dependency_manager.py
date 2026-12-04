@@ -1,3 +1,4 @@
+import json
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -20,8 +21,12 @@ class DependencyManagerTests(unittest.TestCase):
 
         self.assertTrue(result["imports_ok"])
         command = run.call_args.args[0]
-        self.assertEqual(command[-2], "live")
+        self.assertEqual(command[-3], "live")
+        self.assertEqual(command[-2], json.dumps(dependency_manager.PROFILES["live"]["modules"]))
+        self.assertEqual(command[-1], str(Path(dependency_manager.__file__).resolve().parent))
         self.assertIn("profile = sys.argv[2]", command[2])
+        self.assertIn("json.loads(sys.argv[3])", command[2])
+        self.assertIn("runtime_path = Path(sys.argv[4])", command[2])
         self.assertNotIn("json.loads(sys.argv[2])", command[2])
 
     def test_profiles_are_split_by_pipeline_stage(self):
