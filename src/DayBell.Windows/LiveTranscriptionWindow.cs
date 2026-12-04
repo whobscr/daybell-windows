@@ -580,6 +580,8 @@ public sealed class LiveTranscriptionWindow : Window
             _runLiveAsr = settings.LiveAsrEnabled;
             _runLiveDiarization = settings.LiveDiarizationEnabled;
             _runLivePipeline = _runLiveAsr || _runLiveDiarization;
+            if (_experimentalAec.IsChecked == true && !_runLivePipeline)
+                throw new InvalidOperationException("Для экспериментального AEC включите live ASR или live-диаризацию в настройках локального аудио.");
 
             if (_runLivePipeline)
             {
@@ -617,9 +619,9 @@ public sealed class LiveTranscriptionWindow : Window
                 await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
             // Keep source selectors enabled while recording; selection changes reopen WASAPI.
-            _microphone.IsEnabled = true;
+            _microphone.IsEnabled = _experimentalAec.IsChecked != true;
             _microphoneDevicePicker.IsEnabled = true;
-            _systemAudio.IsEnabled = true;
+            _systemAudio.IsEnabled = _experimentalAec.IsChecked != true;
             _systemDevicePicker.IsEnabled = true;
             _meetingPicker.IsEnabled = false;
             _experimentalAec.IsEnabled = false;
