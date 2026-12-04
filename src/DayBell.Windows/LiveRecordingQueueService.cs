@@ -61,6 +61,19 @@ public sealed class LiveRecordingQueueService
         {
             try
             {
+                // A valid job-id marker is written only after PersonalHub acknowledges
+                // the server transcription job. Such a WAV is no longer a local queue
+                // item: never resurrect server-owned work in this window after restart.
+                var acceptedJobMarker = path + ".job-id";
+                if (File.Exists(acceptedJobMarker) &&
+                    Guid.TryParse(await File.ReadAllTextAsync(acceptedJobMarker), out _))
+                {
+                    if (!Cleanup(path))
+                        Diagnostic?.Invoke("WARN",
+                            $"PersonalHub already accepted this recording, but local cleanup is incomplete: {path}");
+                    continue;
+                }
+
                 LiveAudioWavRecorder.RecoverInterruptedRecording(path);
                 var parts = Path.GetFileNameWithoutExtension(path).Split('-');
                 if (parts.Length < 3 || !Guid.TryParse(parts[1], out var occurrenceId)) continue;
@@ -109,6 +122,11 @@ public sealed class LiveRecordingQueueService
 
     private void AddItem(LiveRecordingQueueItem item, bool startProcessing)
     {
+        // ARCHITECTURE: this collection is exclusively the local-work queue
+        // (unfinished local processing, recovered WAVs, or pending result delivery).
+        // Once PersonalHub acknowledges a server transcription job, the recording
+        // must be cleaned up and removed; server ASR/AI jobs belong to the meeting,
+        // never to this queue. Do not add server-job tracking back here.
         if (_items.Any(x => string.Equals(x.AudioPath, item.AudioPath, StringComparison.OrdinalIgnoreCase))) return;
         _items.Add(item);
         if (!File.Exists(item.AudioPath) || new FileInfo(item.AudioPath).Length <= 44)
@@ -210,20 +228,9 @@ public sealed class LiveRecordingQueueService
                     ? "Локальная обработка уже завершена; проверяем результат в PersonalHub…"
                     : "Локальная GPU-обработка завершена; результат сохранён в PersonalHub.");
                 await ConfirmTranscriptAsync(item, client, outcome.TranscriptId);
-                var localTranscriptId = outcome.TranscriptId;
-                if (localTranscriptId is null)
-                {
-                    var savedTranscripts = await client.GetTranscriptsAsync(item.OccurrenceId);
-                    localTranscriptId = savedTranscripts.OrderByDescending(x => x.Version).FirstOrDefault()?.Id;
-                }
-                var intelligenceJobId = outcome.IntelligenceJobId;
-                if (intelligenceJobId is null && localTranscriptId is Guid transcriptId)
-                {
-                    var jobs = await client.GetMeetingIntelligenceJobsAsync(item.OccurrenceId);
-                    intelligenceJobId = jobs.FirstOrDefault(x => x.TranscriptId == transcriptId)?.Id;
-                }
-                if (intelligenceJobId is Guid aiJobId)
-                    await TrackSingleJobAsync(item, client, aiJobId, "AI-анализ встречи");
+                // The local queue's responsibility ends when the transcript is
+                // confirmed in PersonalHub. AI analysis is a separate server lifecycle
+                // shown on the meeting page; never keep this local item alive for it.
                 return;
             }
             catch (LocalAudioSubmissionPendingException exception)
@@ -296,49 +303,10 @@ public sealed class LiveRecordingQueueService
         {
             _serverUploadGate.Release();
         }
-        await TrackServerJobsAsync(item, client, serverJobId);
-    }
-
-    private async Task TrackServerJobsAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId)
-    {
-        await TrackSingleJobAsync(item, client, jobId, "Серверная транскрибация");
-
-        var transcripts = await client.GetTranscriptsAsync(item.OccurrenceId);
-        var transcriptId = transcripts.OrderByDescending(x => x.Version).FirstOrDefault()?.Id
-            ?? throw new InvalidOperationException("Задача завершилась, но транскрипт пока не появился в PersonalHub.");
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            var intelligenceJobs = await client.GetMeetingIntelligenceJobsAsync(item.OccurrenceId);
-            var intelligenceJob = intelligenceJobs.FirstOrDefault(x => x.TranscriptId == transcriptId)
-                ?? intelligenceJobs.FirstOrDefault();
-            if (intelligenceJob is null)
-            {
-                await SetStatusAsync(item, "Транскрипт сохранён; ожидаем появления задачи AI-анализа…");
-                await Task.Delay(TimeSpan.FromSeconds(3));
-                continue;
-            }
-
-            await TrackSingleJobAsync(item, client, intelligenceJob.Id, "AI-анализ встречи");
-            return;
-        }
-        await SetStatusAsync(item, "Транскрипт сохранён; задача AI-анализа пока не появилась.");
-    }
-
-
-    private async Task TrackSingleJobAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId, string title)
-    {
-        while (true)
-        {
-            var job = await client.GetMediaJobAsync(jobId);
-            await SetStatusAsync(item, FormatJob(title, job));
-            if (IsTerminal(job.Status))
-            {
-                if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
-                    throw new TerminalQueueException(job.ErrorMessage ?? job.ErrorCode ?? $"{title}: {job.Status}");
-                return;
-            }
-            await Task.Delay(TimeSpan.FromSeconds(3));
-        }
+        // PersonalHub has acknowledged the server transcription job (job-id is
+        // persisted above). The server now owns the work, so return immediately:
+        // ProcessWithRetryAsync will remove the WAV and all local markers. Do not
+        // poll server ASR or AI here; their status belongs to the meeting page.
     }
 
     private async Task ConfirmTranscriptAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid? transcriptId)
@@ -365,27 +333,6 @@ public sealed class LiveRecordingQueueService
     {
         await _dispatcher.InvokeAsync(() => { item.Status = status; Changed?.Invoke(); });
     }
-
-    private static string FormatJob(string title, PersonalHubMediaJobDto job)
-    {
-        var stage = !string.IsNullOrWhiteSpace(job.StageMessage) ? job.StageMessage : job.Stage;
-        var suffix = string.IsNullOrWhiteSpace(stage) ? "" : $" — {stage}";
-        return job.Status.ToLowerInvariant() switch
-        {
-            "queued" => $"{title}: в очереди{suffix}",
-            "running" => $"{title}: выполняется, {job.Progress}%{suffix}",
-            "waiting_for_capacity" => $"{title}: ожидает ресурсов{suffix}",
-            "waiting_for_window" => $"{title}: ожидает разрешённого времени{suffix}",
-            "completed" => $"{title}: завершена",
-            "failed" => $"{title}: ошибка — {job.ErrorMessage ?? job.ErrorCode ?? "причина не указана"}",
-            _ => $"{title}: {job.Status}{suffix}"
-        };
-    }
-
-    private static bool IsTerminal(string status) =>
-        string.Equals(status, "completed", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "cancelled", StringComparison.OrdinalIgnoreCase);
 
     private static Guid? ReadGuid(JsonElement value, string name) =>
         value.ValueKind == JsonValueKind.Object &&
