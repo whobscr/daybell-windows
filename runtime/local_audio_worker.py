@@ -193,6 +193,12 @@ def dispatch(message):
                 profiles_to_configure.append("speaker")
             if profiles_to_configure:
                 dependency_manager.configure_dll_search(tuple(profiles_to_configure))
+            if enable_diarization:
+                # The dependency-profile probe runs in another process. Apply
+                # the TorchAudio 2.11 shim here before importing torch/DIART.
+                import torchaudio
+                from torchaudio_compat import apply_torchaudio_compat
+                apply_torchaudio_compat(torchaudio)
             if enable_asr:
                 if not dependency_manager.status("live")["installed"]:
                     raise RuntimeError("Для live-транскрибации установите профиль «Live»: NumPy + sherpa-onnx.")
