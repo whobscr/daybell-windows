@@ -27,16 +27,16 @@ Close DayBell before installing an update. The installer closes applications tha
 
 ## Versioning
 
-`Directory.Build.props` is the single source of truth for the development/default version and assembly metadata. The current development version is `0.1.106`.
+`Directory.Build.props` is the single source of truth for the local development/default version and assembly metadata. Check that file for the current value; do not copy a version number from this document into a new release.
 
-A release is created by pushing a version tag in the form `vMAJOR.MINOR.PATCH`, for example:
+A release is created by pushing a stable version tag in the form `vMAJOR.MINOR.PATCH`, for example:
 
 ```powershell
-git tag v0.1.9
-git push origin v0.1.9
+git tag v0.1.119
+git push origin v0.1.119
 ```
 
-The **Versioned Windows release** workflow validates the tag, applies that version to the .NET assemblies and installer, runs build/tests, publishes a self-contained win-x64 app, builds `DayBell-Setup.exe`, and creates a GitHub Release with generated notes and the installer attached. A prerelease suffix such as `v0.2.0-rc.1` is also accepted. Assembly/FileVersion metadata uses the numeric `MAJOR.MINOR.PATCH.0` portion; InformationalVersion retains the full tag version.
+The **Versioned Windows release** workflow accepts stable numeric tags only. It validates the tag, applies that version to the .NET assemblies and installer, runs build/tests, publishes a self-contained win-x64 app, builds `DayBell-Setup.exe`, and creates a GitHub Release with generated notes and the installer attached. Prerelease suffixes such as `-rc.1` are not accepted by the current workflow. Assembly/FileVersion metadata uses the numeric `MAJOR.MINOR.PATCH.0` portion; InformationalVersion retains the tag version.
 
 Do not reuse or move an already published version tag. Publish a new tag for every release.
 
@@ -58,4 +58,9 @@ The installer script is `installer/DayBell.iss`. The output is `artifacts/DayBel
 
 ## CI
 
-Pull request CI builds and tests the solution and compiles the installer. The **Windows installer** workflow can also be run manually to produce a short-lived validation artifact. Versioned public downloads are published through GitHub Releases by pushing a version tag.
+- Pull-request CI runs on GitHub-hosted Windows and builds/tests the solution and compiles the installer.
+- Pushes to `main` run the same validation on the self-hosted Windows runner.
+- Stable version-tag releases also use the self-hosted Windows runner.
+- The manual **Windows installer** workflow runs on GitHub-hosted Windows and produces a short-lived validation artifact.
+
+The workflow files define the exact triggers and runner labels; see [DEVELOPMENT.md](DEVELOPMENT.md).
