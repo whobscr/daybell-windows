@@ -59,6 +59,11 @@ public sealed class LocalAudioProcessingSettingsTests
             var expected = LocalAudioProcessingSettings.Default with
             {
                 Enabled = true,
+                LiveAsrEnabled = true,
+                LiveDiarizationEnabled = false,
+                FinalAsrEnabled = true,
+                FinalDiarizationEnabled = false,
+                SpeakerEmbeddingEnabled = false,
                 FinalAsrModel = "faster-whisper-medium",
                 FinalAsrDevice = "cuda",
                 DiarizationDevice = "cpu",
@@ -96,6 +101,8 @@ public sealed class LocalAudioProcessingSettingsTests
             var actual = await new LocalAudioProcessingSettingsStore(path).LoadAsync();
 
             Assert.True(actual.Enabled);
+            Assert.True(actual.LiveAsrEnabled);
+            Assert.True(actual.LiveDiarizationEnabled);
             Assert.Equal("cpu", actual.LiveAsrDevice);
             Assert.Equal("auto", actual.FinalAsrDevice);
             Assert.Equal(5, actual.GpuMemoryReservePercent);
