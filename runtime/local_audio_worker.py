@@ -253,8 +253,11 @@ def dispatch(message):
                 raise RuntimeError("Для чтения аудио установите профиль «Распознавание аудио».")
             result = audio_pipeline.inspect_audio(str(params.get("source_path") or ""))
         elif method == "audio.transcribe":
-            dependency_manager.configure_dll_search(("asr", "speaker"))
-            missing = [name for name in ("asr", "speaker") if not dependency_manager.status(name)["installed"]]
+            required_profiles = ["asr"]
+            if bool(params.get("final_diarization_enabled", True)):
+                required_profiles.append("speaker")
+            dependency_manager.configure_dll_search(tuple(required_profiles))
+            missing = [name for name in required_profiles if not dependency_manager.status(name)["installed"]]
             if missing:
                 raise RuntimeError("Не установлены профили зависимостей: " + ", ".join(missing))
             result = audio_pipeline.transcribe(params)
