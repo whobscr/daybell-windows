@@ -88,7 +88,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
         self.assertNotIn("error", response)
         self.assertTrue(response["result"]["session_id"])
         self.assertIn(response["result"]["session_id"], worker.LIVE_SESSIONS)
-        profile_status.assert_called_once_with("live")
+        self.assertEqual([call.args[0] for call in profile_status.call_args_list], ["live", "speaker"])
 
     def test_live_audio_and_stop_are_exposed_through_protocol(self):
         session = types.SimpleNamespace(

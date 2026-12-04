@@ -66,6 +66,7 @@ public sealed class LiveTranscriptionWindow : Window
     private Task? _recordingTask;
     private CancellationTokenSource? _captureCancellation;
     private string _partial = "";
+    private string _activeSpeakerLabel = "";
     private LiveAudioWavRecorder? _recorder;
     private string? _recordingPath;
     private Guid? _occurrenceId;
@@ -564,6 +565,7 @@ public sealed class LiveTranscriptionWindow : Window
 
                 SetStatus("Загружаем потоковую модель…");
                 _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
+                AppendDiagnostic("INFO", _session.DiarizationStatus);
             }
             else
             {
@@ -615,7 +617,7 @@ public sealed class LiveTranscriptionWindow : Window
         {
             var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
             _session = await LocalAudioStreamingSession.StartAsync(settings.PythonExecutable);
-            AppendDiagnostic("INFO", "Локальная live-сессия повторно запущена после восстановления аудиозахвата.");
+            AppendDiagnostic("INFO", $"Локальная live-сессия повторно запущена. {_session.DiarizationStatus}");
         }
         _captureCancellation = new CancellationTokenSource();
         var microphoneDeviceId = (_microphoneDevicePicker.SelectedItem as AudioEndpointInfo)?.Id;
@@ -695,25 +697,42 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void ApplyUpdate(LiveTranscriptionUpdate update)
     {
+        if (update.SpeakerUpdates.Any(item => !string.IsNullOrWhiteSpace(item.Error)))
+            _activeSpeakerLabel = "";
+        if (update.SpeakerUpdates.Count > 0)
+        {
+            var latestSpeaker = update.SpeakerUpdates
+                .Where(item => string.IsNullOrWhiteSpace(item.Error) && !string.IsNullOrWhiteSpace(item.Label))
+                .OrderByDescending(item => item.EndSeconds)
+                .FirstOrDefault();
+            if (latestSpeaker is not null)
+                _activeSpeakerLabel = latestSpeaker.Label;
+        }
         if (!string.IsNullOrWhiteSpace(update.FinalText))
         {
-            AppendFinalText(update.FinalText);
+            AppendFinalText(update.FinalText, _activeSpeakerLabel);
             _partial = "";
         }
         else
         {
-            _partial = update.PartialText;
+            _partial = string.IsNullOrWhiteSpace(update.PartialText)
+                ? ""
+                : (string.IsNullOrWhiteSpace(_activeSpeakerLabel) ? "" : _activeSpeakerLabel + ": ")
+                    + update.PartialText;
         }
         _transcript.Text = _finalized.ToString() + _partial;
         _transcript.CaretIndex = _transcript.Text.Length;
         _transcript.ScrollToEnd();
     }
 
-    private void AppendFinalText(string text)
+    private void AppendFinalText(string text, string? speakerLabel = null)
     {
         var elapsed = DateTimeOffset.UtcNow - _sessionStartedAt;
         var timestamp = $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-        _finalized.Append('[').Append(timestamp).Append("] ").AppendLine(text);
+        _finalized.Append('[').Append(timestamp).Append("] ");
+        if (!string.IsNullOrWhiteSpace(speakerLabel))
+            _finalized.Append(speakerLabel).Append(": ");
+        _finalized.AppendLine(text);
     }
 
     private async void PauseResume_Click(object sender, RoutedEventArgs e)

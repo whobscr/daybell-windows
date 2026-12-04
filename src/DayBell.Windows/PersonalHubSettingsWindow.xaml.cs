@@ -365,7 +365,7 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             {
                 "live" => "Live-транскрибация (NumPy + sherpa-onnx)",
                 "asr" => "распознавание аудио (faster-whisper + PyAV)",
-                "speaker" => "анализ спикеров (PyTorch + pyannote + SpeechBrain)",
+                "speaker" => "анализ спикеров (PyTorch + pyannote + SpeechBrain + DIART)",
                 _ => profile
             };
             MlEnvironmentStatusText.Text = $"Устанавливаем профиль «{label}». Остальные профили не затрагиваются…";
@@ -462,6 +462,20 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             lines.Add($"{label}: {(installing ? "устанавливается…" : installed ? "готов" : "не установлен/неполон")}" +
                 (!installing && source == "legacy" ? " (старое общее окружение)" : string.Empty) +
                 (!installing && !string.IsNullOrWhiteSpace(error) ? $" — {error}" : string.Empty));
+            if (key == "speaker")
+            {
+                var diartInstalled = profile.TryGetProperty("diart_installed", out var diartInstalledValue)
+                    && diartInstalledValue.ValueKind == System.Text.Json.JsonValueKind.True;
+                var diartAvailable = profile.TryGetProperty("diart_available", out var diartAvailableValue)
+                    && diartAvailableValue.ValueKind == System.Text.Json.JsonValueKind.True;
+                var diartError = profile.TryGetProperty("diart_error", out var diartErrorValue)
+                    && diartErrorValue.ValueKind != System.Text.Json.JsonValueKind.Null
+                    ? diartErrorValue.ToString() : null;
+                lines.Add("Live DIART: " + (!installed ? "требуется профиль анализа спикеров"
+                    : diartAvailable ? "готова (CUDA при запуске live-сессии)"
+                    : diartInstalled ? $"установлена, но несовместима: {diartError ?? "ошибка импорта"}"
+                    : "не установлена — нажмите «Установить профиль анализа спикеров»"));
+            }
         }
         return string.Join(Environment.NewLine, lines);
     }

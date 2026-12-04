@@ -20,6 +20,8 @@ TORCHCODEC_VERSION = "0.17.0"
 TORCHCODEC_FFMPEG_VERSION = "8.1.3"
 NUMPY_VERSION = "2.2.6"
 SHERPA_ONNX_VERSION = "1.12.28"
+DIART_VERSION = "0.9.2"
+DIART_OPTIONAL_PACKAGES = {"diart": DIART_VERSION, "rx": "3.2.0"}
 CUDA_WHEEL_INDEX = "https://download.pytorch.org/whl/cu126"
 PYPI_INDEX = "https://pypi.org/simple"
 
@@ -137,6 +139,18 @@ for package, module in json.loads(sys.argv[3]).items():
         result["imports_ok"] = False
         result.setdefault("import_errors", {})[package] = f"{type(exc).__name__}: {exc}"
 if profile == "speaker":
+    result["diart_installed"] = False
+    result["diart_available"] = False
+    try:
+        import importlib.metadata as optional_metadata
+        optional_metadata.version("diart")
+        result["diart_installed"] = True
+        import diart
+        result["diart_available"] = True
+    except Exception as exc:
+        # DIART is an optional live-only extension. Its incompatibility must not
+        # mark the final pyannote/SpeechBrain speaker profile as broken.
+        result["diart_error"] = f"{type(exc).__name__}: {exc}"
     try:
         import torch
         result["torch_version"] = str(torch.__version__)
@@ -174,6 +188,9 @@ def _status_from_path(profile: str, path: Path, source: str) -> dict:
         "profile": profile, "label": definition["label"], "installed": bool(installed),
         "path": str(path), "source": source, "versions": versions,
         "cuda_available": probe.get("cuda_available"), "torch_version": probe.get("torch_version"),
+        "diart_installed": probe.get("diart_installed", False),
+        "diart_available": probe.get("diart_available", False),
+        "diart_error": probe.get("diart_error"),
         "error": probe.get("error") or probe.get("import_errors") or probe.get("cuda_error") or mismatches or None,
     }
 
@@ -218,11 +235,47 @@ def status_all() -> dict:
     }
 
 
+def _install_diart_optional(target: Path) -> None:
+    """Add DIART without changing the existing NumPy/PyTorch/pyannote versions."""
+    command = [
+        sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+        "--no-warn-script-location", "--no-deps", "--upgrade", "--target", str(target),
+        *(f"{package}=={version}" for package, version in DIART_OPTIONAL_PACKAGES.items()),
+    ]
+    environment = os.environ.copy()
+    environment["PIP_CACHE_DIR"] = str(runtime_root() / "pip-cache")
+    environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+    completed = subprocess.run(
+        command, capture_output=True, text=True, timeout=900, check=False,
+        env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if completed.returncode != 0:
+        details = (completed.stderr or completed.stdout)[-5000:]
+        raise RuntimeError(f"Не удалось установить DIART {DIART_VERSION}: {details}")
+
+
 def install(profile: str) -> dict:
     profile = _validate_profile(profile)
     current = status(profile)
     if current["installed"]:
-        return current
+        if profile != "speaker" or current.get("diart_installed", False):
+            return current
+        # Existing installations must receive the optional DIART extension too.
+        # Add only the two small Python packages in place; do not reinstall or
+        # resolve dependencies for the user's working CUDA/pyannote stack.
+        marker = profile_install_marker(profile)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with marker.open("x", encoding="utf-8") as marker_file:
+                json.dump({"profile": profile, "started_at": time.time(),
+                           "extension": "diart"}, marker_file)
+        except FileExistsError as exc:
+            raise RuntimeError(f"Профиль {profile} уже устанавливается.") from exc
+        try:
+            _install_diart_optional(Path(current["path"]))
+        finally:
+            marker.unlink(missing_ok=True)
+        return _status_from_path(profile, Path(current["path"]), current["source"])
     if current.get("installing"):
         raise RuntimeError(f"Профиль {profile} уже устанавливается.")
     if os.name != "nt":
@@ -255,7 +308,14 @@ def install(profile: str) -> dict:
         ]
         if profile == "speaker":
             command.extend(["--extra-index-url", CUDA_WHEEL_INDEX])
-        command.extend(f"{package}=={version}" for package, version in PROFILES[profile]["packages"].items())
+        # DIART 0.9.2 fixed NumPy 2 compatibility, but its wheel metadata still
+        # declares numpy<2. Install its pure-Python wheel without dependency
+        # resolution to reuse DayBell's existing CUDA/pyannote/NumPy stack.
+        packages = PROFILES[profile]["packages"]
+        command.extend(
+            f"{package}=={version}" for package, version in packages.items()
+            if not (profile == "speaker" and package == "diart")
+        )
         completed = subprocess.run(
             command, capture_output=True, text=True, timeout=5400, check=False,
             env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -263,6 +323,9 @@ def install(profile: str) -> dict:
         if completed.returncode != 0:
             details = (completed.stderr or completed.stdout)[-7000:]
             raise RuntimeError(f"Не удалось установить профиль {profile} (код {completed.returncode}): {details}")
+
+        if profile == "speaker":
+            _install_diart_optional(staging)
 
         probe = _probe(profile, staging)
         versions = probe.get("versions", {})

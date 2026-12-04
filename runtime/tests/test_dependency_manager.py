@@ -30,6 +30,9 @@ class DependencyManagerTests(unittest.TestCase):
         self.assertIn("faster-whisper", dependency_manager.PROFILES["asr"]["packages"])
         self.assertNotIn("torch", dependency_manager.PROFILES["asr"]["packages"])
         self.assertIn("torch", dependency_manager.PROFILES["speaker"]["packages"])
+        self.assertNotIn("diart", dependency_manager.PROFILES["speaker"]["packages"])
+        self.assertEqual(dependency_manager.DIART_OPTIONAL_PACKAGES["diart"], "0.9.2")
+        self.assertIn("rx", dependency_manager.DIART_OPTIONAL_PACKAGES)
         self.assertNotIn("sherpa-onnx", dependency_manager.PROFILES["speaker"]["packages"])
 
     def test_profile_paths_are_separate_and_daybell_owned(self):
@@ -81,6 +84,31 @@ class DependencyManagerTests(unittest.TestCase):
             self.assertTrue(result["removed"])
             self.assertFalse(live.exists())
             self.assertTrue(speaker.exists())
+
+    def test_installs_diart_extension_into_an_existing_speaker_profile(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            dependency_manager, "status",
+            return_value={"installed": True, "diart_installed": False,
+                          "path": temporary, "source": "profile"},
+        ), patch.object(dependency_manager, "_install_diart_optional") as install_diart, patch.object(
+            dependency_manager, "profile_install_marker",
+            return_value=Path(temporary) / "speaker.installing.json",
+        ), patch.object(
+            dependency_manager, "_status_from_path",
+            return_value={"installed": True, "diart_installed": True},
+        ) as refresh:
+            result = dependency_manager.install("speaker")
+        install_diart.assert_called_once_with(Path(temporary))
+        refresh.assert_called_once_with("speaker", Path(temporary), "profile")
+        self.assertTrue(result["diart_installed"])
+
+    def test_does_not_reinstall_an_already_installed_diart_extension(self):
+        with patch.object(dependency_manager, "status", return_value={
+            "installed": True, "diart_installed": True,
+        }), patch.object(dependency_manager, "_install_diart_optional") as install_diart:
+            result = dependency_manager.install("speaker")
+        install_diart.assert_not_called()
+        self.assertTrue(result["diart_installed"])
 
     def test_unknown_profile_is_rejected(self):
         with self.assertRaises(ValueError):
