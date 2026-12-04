@@ -35,6 +35,8 @@ Name: "russian"; MessagesFile: "compiler:Languages\\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
+Name: "autostart"; Description: "Start DayBell automatically when I sign in to Windows"; GroupDescription: "Startup:"; Flags: checkedonce
+Name: "autostart"; Description: "Запускать DayBell автоматически при входе в Windows"; Languages: russian; GroupDescription: "Автозагрузка:"; Flags: checkedonce
 
 [Files]
 Source: "..\\artifacts\\publish\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
