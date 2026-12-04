@@ -79,9 +79,10 @@ jobs:
       - name: Build Windows installer
         run: |
           "%RUNNER_TEMP%\\Inno Setup 6\\ISCC.exe" installer/DayBell.iss
-      - uses: actions/upload-artifact@v4
-        with:
-          name: daybell-windows-installer
-          path: artifacts/DayBell-Setup.exe
-          if-no-files-found: error
-          retention-days: 14
+      - name: Verify installer output
+        run: |
+          if not exist "artifacts\\DayBell-Setup.exe" (
+            echo The Windows installer was not generated.
+            exit /b 1
+          )
+          for %%F in ("artifacts\\DayBell-Setup.exe") do echo Installer created: %%~fF (%%~zF bytes)
