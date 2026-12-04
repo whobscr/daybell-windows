@@ -687,6 +687,7 @@ public sealed class LiveTranscriptionWindow : Window
         await capture.StartAsync();
         var session = _session;
         var recorder = _recorder ?? throw new InvalidOperationException("WAV-рекордер не создан перед запуском аудиозахвата.");
+        var useAec = _experimentalAec.IsChecked == true;
         var cancellation = _captureCancellation.Token;
         _recordingTask = Task.Run(async () =>
         {
@@ -717,7 +718,7 @@ public sealed class LiveTranscriptionWindow : Window
                 if (liveSession is null) continue;
                 try
                 {
-                    var update = await liveSession.SendAudioAsync(frame, enableAec: _experimentalAec.IsChecked == true, cancellationToken: cancellation);
+                    var update = await liveSession.SendAudioAsync(frame, enableAec: useAec, cancellationToken: cancellation);
                     await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
