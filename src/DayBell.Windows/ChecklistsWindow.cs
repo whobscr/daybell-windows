@@ -44,7 +44,7 @@ public sealed class ChecklistsWindow : UserControl
         _search.TextChanged += (_, _) => { if (_selected is null) _ = LoadAsync(); };
         searchRow.Children.Add(_search);
         _typeFilter.Height = 32;
-        _typeFilter.SelectionChanged += async (_, _) => { if (_selected is null) await LoadAsync(); };
+        _typeFilter.SelectionChanged += async (_, _) => { if (_selected is null && !_loading) await LoadAsync(); };
         searchRow.Children.Add(_typeFilter);
         var tabs = new WrapPanel();
         _activeTab.Click += async (_, _) => { _archived = false; _selected = null; await LoadAsync(); };
