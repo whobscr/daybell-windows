@@ -20,6 +20,7 @@ TORCHCODEC_VERSION = "0.17.0"
 TORCHCODEC_FFMPEG_VERSION = "8.1.3"
 NUMPY_VERSION = "2.2.6"
 SHERPA_ONNX_VERSION = "1.12.28"
+WEBRTC_AUDIO_VERSION = "0.2.0"
 DIART_VERSION = "0.9.2"
 DIART_OPTIONAL_PACKAGES = {"diart": DIART_VERSION, "rx": "3.2.0"}
 CUDA_WHEEL_INDEX = "https://download.pytorch.org/whl/cu126"
@@ -29,8 +30,8 @@ PYPI_INDEX = "https://pypi.org/simple"
 PROFILES = {
     "live": {
         "label": "Live-транскрибация",
-        "packages": {"numpy": NUMPY_VERSION, "sherpa-onnx": SHERPA_ONNX_VERSION},
-        "modules": {"numpy": "numpy", "sherpa-onnx": "sherpa_onnx"},
+        "packages": {"numpy": NUMPY_VERSION, "sherpa-onnx": SHERPA_ONNX_VERSION, "pywebrtc-audio": WEBRTC_AUDIO_VERSION},
+        "modules": {"numpy": "numpy", "sherpa-onnx": "sherpa_onnx", "pywebrtc-audio": "pywebrtc_audio"},
     },
     "asr": {
         "label": "Распознавание аудио",

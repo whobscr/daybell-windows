@@ -8,6 +8,9 @@ namespace DayBell.Windows.Runtime;
 
 public sealed record AudioEndpointInfo(string Id, string Name);
 
+/// <summary>One synchronized 100 ms slice from the original capture endpoints.</summary>
+public sealed record LiveAudioFrame(float[] Microphone, float[] SystemAudio, float[] Mixed);
+
 /// <summary>Captures selected WASAPI endpoints and corrects independent source clock drift before mixing.</summary>
 public sealed class WasapiLiveAudioCapture : IAsyncDisposable
 {
@@ -22,9 +25,9 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     private readonly ConcurrentQueue<float[]> _systemChunks = new();
     // Live ASR is allowed to drop stale frames when it cannot keep up. Recording is not:
     // it has its own unbounded channel and consumer, independent of the inference queue.
-    private readonly Channel<float[]> _frames = Channel.CreateBounded<float[]>(
+    private readonly Channel<LiveAudioFrame> _frames = Channel.CreateBounded<LiveAudioFrame>(
         new BoundedChannelOptions(30) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true });
-    private readonly Channel<float[]> _recordingFrames = Channel.CreateUnbounded<float[]>(
+    private readonly Channel<LiveAudioFrame> _recordingFrames = Channel.CreateUnbounded<LiveAudioFrame>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly List<float> _microphoneBuffer = [];
     private readonly List<float> _systemBuffer = [];
@@ -71,8 +74,8 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
             .OrderBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 
-    public ChannelReader<float[]> Frames => _frames.Reader;
-    public ChannelReader<float[]> RecordingFrames => _recordingFrames.Reader;
+    public ChannelReader<LiveAudioFrame> Frames => _frames.Reader;
+    public ChannelReader<LiveAudioFrame> RecordingFrames => _recordingFrames.Reader;
     public event Action<Exception>? CaptureError;
 
     public async Task StartAsync()
@@ -235,17 +238,21 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
                 var system = !_captureSystemAudio ? null : systemStarved && _systemBuffer.Count < FrameSamples + 16
                     ? TakePaddedFrame(_systemBuffer)
                     : TakeResampledFrame(_systemBuffer, _systemClock);
+                var microphoneFrame = mic ?? new float[FrameSamples];
+                var systemFrame = system ?? new float[FrameSamples];
                 var activeSources = (mic is not null && mic.Any(sample => sample != 0f) ? 1 : 0) +
                     (system is not null && system.Any(sample => sample != 0f) ? 1 : 0);
-                var frame = new float[FrameSamples];
+                var mixed = new float[FrameSamples];
                 for (var i = 0; i < FrameSamples; i++)
                 {
-                    var sum = (mic?[i] ?? 0f) + (system?[i] ?? 0f);
-                    frame[i] = Math.Clamp(activeSources > 1 ? sum / activeSources : sum, -1f, 1f);
+                    var sum = microphoneFrame[i] + systemFrame[i];
+                    mixed[i] = Math.Clamp(activeSources > 1 ? sum / activeSources : sum, -1f, 1f);
                 }
 
-                // Both consumers receive the same immutable frame. The recorder queue
-                // never drops; only the explicitly best-effort live-ASR queue is bounded.
+                // Source samples share the mixer's corrected 16 kHz timeline. The
+                // experimental path preserves them separately; default mode still
+                // records and recognizes the legacy mono mix.
+                var frame = new LiveAudioFrame(microphoneFrame, systemFrame, mixed);
                 _recordingFrames.Writer.TryWrite(frame);
                 _frames.Writer.TryWrite(frame);
             }

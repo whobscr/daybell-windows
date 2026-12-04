@@ -32,7 +32,7 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
 
     public static async Task<LocalAudioStreamingSession> StartAsync(
         string? pythonExecutable = null, CancellationToken cancellationToken = default,
-        bool enableAsr = true, bool enableDiarization = true)
+        bool enableAsr = true, bool enableDiarization = true, bool enableAec = false)
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell");
         var executable = pythonExecutable ?? Path.Combine(root, "runtime", "python311", "python.exe");
@@ -64,7 +64,7 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         try
         {
             var response = await temporary.SendRequestAsync("live.start",
-                new { enable_asr = enableAsr, enable_diarization = enableDiarization }, cancellationToken);
+                new { enable_asr = enableAsr, enable_diarization = enableDiarization, enable_aec = enableAec }, cancellationToken);
             var sessionId = response.GetProperty("session_id").GetString();
             if (string.IsNullOrWhiteSpace(sessionId))
                 throw new InvalidDataException("Runtime не вернул идентификатор live-сессии.");
@@ -91,14 +91,19 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
     }
 
     public async Task<LiveTranscriptionUpdate> SendAudioAsync(
-        float[] samples, int sampleRateHz = WasapiLiveAudioCapture.OutputSampleRate,
+        LiveAudioFrame frame, bool enableAec = false,
+        int sampleRateHz = WasapiLiveAudioCapture.OutputSampleRate,
         CancellationToken cancellationToken = default)
     {
+        var samples = enableAec ? frame.Microphone : frame.Mixed;
         if (samples.Length == 0) return new("", "", false, Array.Empty<LiveSpeakerUpdate>());
-        var bytes = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
-        var encoded = Convert.ToBase64String(bytes);
+        var encoded = Convert.ToBase64String(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
+        var farEncoded = enableAec
+            ? Convert.ToBase64String(MemoryMarshal.AsBytes(frame.SystemAudio.AsSpan()).ToArray())
+            : null;
         var result = await SendRequestAsync("live.audio",
-            new { session_id = _sessionId, sample_rate_hz = sampleRateHz, samples_base64 = encoded },
+            new { session_id = _sessionId, sample_rate_hz = sampleRateHz,
+                samples_base64 = encoded, far_samples_base64 = farEncoded },
             cancellationToken);
         var speakerUpdates = new List<LiveSpeakerUpdate>();
         if (result.TryGetProperty("speaker_updates", out var updates) && updates.ValueKind == JsonValueKind.Array)

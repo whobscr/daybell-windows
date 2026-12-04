@@ -4,7 +4,7 @@ using System.IO;
 namespace DayBell.Windows.Runtime;
 
 /// <summary>
-/// Writes a crash-readable mono 16 kHz PCM16 WAV. RIFF/data lengths are checkpointed
+/// Writes a crash-readable 16 kHz PCM16 WAV (mono by default, stereo for source-separated capture). RIFF/data lengths are checkpointed
 /// after every capture frame, so abrupt process termination preserves all flushed audio.
 /// </summary>
 public sealed class LiveAudioWavRecorder : IAsyncDisposable
@@ -12,15 +12,17 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
     private const int HeaderSize = 44;
     private const uint MaxRiffPayload = uint.MaxValue - 36;
     private readonly FileStream _stream;
+    private readonly ushort _channels;
     private readonly object _gate = new();
     private uint _dataBytes;
     private uint _lastCheckpointBytes;
     private bool _disposed;
 
-    public LiveAudioWavRecorder(string path)
+    public LiveAudioWavRecorder(string path, bool stereo = false)
     {
         var fullPath = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        _channels = stereo ? (ushort)2 : (ushort)1;
         _stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
             bufferSize: 64 * 1024, FileOptions.SequentialScan);
         WriteInitialHeader();
@@ -29,7 +31,26 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
 
     public long BytesWritten { get { lock (_gate) return _dataBytes; } }
 
-    public void Write(float[] samples)
+    public void Write(float[] samples) => WriteSamples(samples);
+
+    public void Write(LiveAudioFrame frame)
+    {
+        if (_channels == 1)
+        {
+            WriteSamples(frame.Mixed);
+            return;
+        }
+
+        var interleaved = new float[frame.Microphone.Length * 2];
+        for (var i = 0; i < frame.Microphone.Length; i++)
+        {
+            interleaved[i * 2] = frame.Microphone[i];
+            interleaved[i * 2 + 1] = frame.SystemAudio[i];
+        }
+        WriteSamples(interleaved);
+    }
+
+    private void WriteSamples(float[] samples)
     {
         if (samples.Length == 0) return;
         var bytes = new byte[samples.Length * sizeof(short)];
@@ -72,17 +93,20 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
             !header[12..16].SequenceEqual("fmt "u8) || !header[36..40].SequenceEqual("data"u8) ||
             BinaryPrimitives.ReadUInt32LittleEndian(header[16..20]) != 16 ||
             BinaryPrimitives.ReadUInt16LittleEndian(header[20..22]) != 1 ||
-            BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) != 1 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) is not (1 or 2) ||
             BinaryPrimitives.ReadUInt32LittleEndian(header[24..28]) != WasapiLiveAudioCapture.OutputSampleRate ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[28..32]) != WasapiLiveAudioCapture.OutputSampleRate *
+                BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) * 2 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(header[32..34]) !=
+                BinaryPrimitives.ReadUInt16LittleEndian(header[22..24]) * 2 ||
             BinaryPrimitives.ReadUInt16LittleEndian(header[34..36]) != 16)
             throw new InvalidDataException("Live recording has an unsupported or corrupt WAV header.");
 
+        var blockAlign = BinaryPrimitives.ReadUInt16LittleEndian(header[32..34]);
         var payloadLength = stream.Length - HeaderSize;
-        if ((payloadLength & 1) != 0)
-        {
-            payloadLength--;
+        payloadLength -= payloadLength % blockAlign;
+        if (stream.Length != HeaderSize + payloadLength)
             stream.SetLength(HeaderSize + payloadLength);
-        }
         if (payloadLength <= 0 || payloadLength > MaxRiffPayload)
             throw new InvalidDataException("Live recording contains no recoverable audio or exceeds the WAV size limit.");
         WriteLengthFields(stream, checked((uint)payloadLength));
@@ -98,10 +122,10 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
         "fmt "u8.CopyTo(header[12..16]);
         BinaryPrimitives.WriteUInt32LittleEndian(header[16..20], 16);
         BinaryPrimitives.WriteUInt16LittleEndian(header[20..22], 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(header[22..24], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[22..24], _channels);
         BinaryPrimitives.WriteUInt32LittleEndian(header[24..28], WasapiLiveAudioCapture.OutputSampleRate);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[28..32], WasapiLiveAudioCapture.OutputSampleRate * 2);
-        BinaryPrimitives.WriteUInt16LittleEndian(header[32..34], 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[28..32], WasapiLiveAudioCapture.OutputSampleRate * _channels * 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[32..34], (ushort)(_channels * 2));
         BinaryPrimitives.WriteUInt16LittleEndian(header[34..36], 16);
         "data"u8.CopyTo(header[36..40]);
         _stream.Position = 0;

@@ -8,7 +8,7 @@ class LiveTranscriber:
     """One incremental sherpa-onnx T-one stream. Audio input is mono float32."""
 
     def __init__(self, model_directory: str | None, num_threads: int = 2,
-                 diarizer=None, enable_asr: bool = True):
+                 diarizer=None, enable_asr: bool = True, enable_aec: bool = False):
         import numpy as np
 
         self._np = np
@@ -34,6 +34,14 @@ class LiveTranscriber:
             self._stream = self._recognizer.create_stream()
         self._sample_rate = 16000
         self._diarizer = diarizer
+        self._aec = None
+        self._enable_aec = bool(enable_aec)
+        if self._enable_aec:
+            from pywebrtc_audio import AudioProcessor
+            # Keep noise suppression and AGC off in the first experiment to isolate AEC.
+            self._aec = AudioProcessor(sample_rate=16000, num_channels=1,
+                echo_cancellation=True, noise_suppression=False,
+                auto_gain_control=False, stream_delay_ms=0)
         self._diarization_error = None
         if self._stream is not None:
             self._stream.accept_waveform(
@@ -48,7 +56,7 @@ class LiveTranscriber:
         value = result if isinstance(result, str) else getattr(result, "text", "")
         return (value or "").strip()
 
-    def accept_base64(self, samples_base64: str, sample_rate_hz: int) -> dict:
+    def accept_base64(self, samples_base64: str, sample_rate_hz: int, far_samples_base64: str | None = None) -> dict:
         if self._closed:
             raise RuntimeError("Live transcription session is closed")
         if not isinstance(sample_rate_hz, int) or sample_rate_hz < 8000 or sample_rate_hz > 48000:
@@ -66,6 +74,28 @@ class LiveTranscriber:
             raise ValueError("Audio frame cannot exceed two seconds")
         if not self._np.isfinite(samples).all():
             raise ValueError("Audio frame contains non-finite samples")
+
+        if self._enable_aec:
+            if not far_samples_base64:
+                raise ValueError("AEC mode requires a synchronized system-audio reference")
+            try:
+                far_raw = base64.b64decode(far_samples_base64, validate=True)
+            except Exception as exc:
+                raise ValueError("AEC reference is not valid base64") from exc
+            if len(far_raw) != len(raw):
+                raise ValueError("AEC microphone and reference frames must have identical sample counts")
+            far = self._np.frombuffer(far_raw, dtype=self._np.float32)
+            if not self._np.isfinite(far).all():
+                raise ValueError("AEC reference contains non-finite samples")
+            clean_mic = self._aec.process(samples, far)
+            mic_active = float(self._np.sqrt(self._np.mean(clean_mic * clean_mic))) > 1e-5
+            far_active = float(self._np.sqrt(self._np.mean(far * far))) > 1e-5
+            if mic_active and far_active:
+                samples = (clean_mic + far) * 0.5
+            elif mic_active:
+                samples = clean_mic
+            else:
+                samples = far
 
         text = ""
         endpoint = False

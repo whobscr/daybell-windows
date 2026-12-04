@@ -188,7 +188,8 @@ def dispatch(message):
         elif method == "live.start":
             enable_asr = bool(params.get("enable_asr", True))
             enable_diarization = bool(params.get("enable_diarization", True))
-            profiles_to_configure = ["live"] if enable_asr else []
+            enable_aec = bool(params.get("enable_aec", False))
+            profiles_to_configure = ["live"] if (enable_asr or enable_aec) else []
             if enable_diarization:
                 profiles_to_configure.append("speaker")
             if profiles_to_configure:
@@ -199,9 +200,10 @@ def dispatch(message):
                 import torchaudio
                 from torchaudio_compat import apply_torchaudio_compat
                 apply_torchaudio_compat(torchaudio)
-            if enable_asr:
+            if enable_asr or enable_aec:
                 if not dependency_manager.status("live")["installed"]:
-                    raise RuntimeError("Для live-транскрибации установите профиль «Live»: NumPy + sherpa-onnx.")
+                    raise RuntimeError("Для live-режима установите профиль «Live»: NumPy, sherpa-onnx и WebRTC AEC.")
+            if enable_asr:
                 if not model_status()["installed"]:
                     raise RuntimeError("Russian streaming model is not installed")
 
@@ -235,7 +237,7 @@ def dispatch(message):
             session_id = uuid4().hex
             LIVE_SESSIONS[session_id] = LiveTranscriber(
                 str(safe_model_path(MODEL_ID)) if enable_asr else None,
-                diarizer=diarizer, enable_asr=enable_asr)
+                diarizer=diarizer, enable_asr=enable_asr, enable_aec=enable_aec)
             result = {"session_id": session_id, "sample_rate_hz": 16000,
                       "provider": "CPU" if enable_asr else "disabled",
                       "asr_enabled": enable_asr,
@@ -249,7 +251,8 @@ def dispatch(message):
                 raise ValueError("Unknown live transcription session")
             result = session.accept_base64(
                 str(params.get("samples_base64", "")),
-                int(params.get("sample_rate_hz", 0)))
+                int(params.get("sample_rate_hz", 0)),
+                str(params.get("far_samples_base64") or "") or None)
         elif method == "live.stop":
             session_id = str(params.get("session_id", ""))
             session = LIVE_SESSIONS.pop(session_id, None)

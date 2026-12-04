@@ -20,6 +20,14 @@ class FakeArray(list):
     def tobytes(self):
         return struct.pack(f"{len(self)}f", *self)
 
+    def __mul__(self, other):
+        if isinstance(other, (int, float)):
+            return FakeArray(value * other for value in self)
+        return FakeArray(a * b for a, b in zip(self, other))
+
+    def __add__(self, other):
+        return FakeArray(a + b for a, b in zip(self, other))
+
 
 class FakeNumpy:
     float32 = "float32"
@@ -39,6 +47,14 @@ class FakeNumpy:
     @staticmethod
     def isfinite(values):
         return types.SimpleNamespace(all=lambda: all(math.isfinite(value) for value in values))
+
+    @staticmethod
+    def mean(values):
+        return sum(values) / max(1, len(values))
+
+    @staticmethod
+    def sqrt(value):
+        return math.sqrt(value)
 
 
 class FakeStream:
@@ -113,6 +129,36 @@ class LiveTranscriberTests(unittest.TestCase):
         self.assertEqual(result["speaker_updates"], [])
         self.assertIsNone(result["diarization_error"])
         self.assertEqual(self.recognizer.stream.frames[-1], (16000, 1600))
+
+
+    def test_aec_requires_reference_and_processes_aligned_far_audio(self):
+        class FakeAec:
+            def __init__(self, **kwargs):
+                self.options = kwargs
+                self.calls = []
+
+            def process(self, near, far):
+                self.calls.append((len(near), len(far)))
+                return FakeArray(near)
+
+        fake_aec = FakeAec()
+        with patch.dict(sys.modules, {"pywebrtc_audio": types.SimpleNamespace(
+            AudioProcessor=lambda **kwargs: fake_aec
+        )}):
+            transcriber = LiveTranscriber(
+                str(self.model_directory), enable_aec=True)
+            samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+            encoded = base64.b64encode(samples.tobytes()).decode("ascii")
+            with self.assertRaisesRegex(ValueError, "requires a synchronized"):
+                transcriber.accept_base64(encoded, 16000)
+            result = transcriber.accept_base64(encoded, 16000, encoded)
+
+        self.assertEqual(fake_aec.options["sample_rate"], 16000)
+        self.assertTrue(fake_aec.options["echo_cancellation"])
+        self.assertFalse(fake_aec.options["noise_suppression"])
+        self.assertFalse(fake_aec.options["auto_gain_control"])
+        self.assertEqual(fake_aec.calls, [(1600, 1600)])
+        self.assertEqual(result["partial_text"], "тест")
 
     def test_diarization_failure_does_not_stop_cpu_asr(self):
         class FailingDiarizer:
