@@ -673,8 +673,7 @@ public sealed class LiveTranscriptionWindow : Window
             _microphone.IsChecked == true,
             _systemAudio.IsChecked == true,
             microphoneDeviceId,
-            systemDeviceId,
-            preserveSeparateSources: _experimentalAec.IsChecked == true);
+            systemDeviceId);
         _capture = capture;
         capture.CaptureError += exception => Dispatcher.InvokeAsync(async () =>
         {
