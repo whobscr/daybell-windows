@@ -4,7 +4,7 @@ using System.IO;
 namespace DayBell.Windows.Runtime;
 
 /// <summary>
-/// Writes a crash-readable mono 16 kHz PCM16 WAV. RIFF/data lengths are checkpointed
+/// Writes a crash-readable 16 kHz PCM16 WAV (mono by default, stereo for source-separated capture). RIFF/data lengths are checkpointed
 /// after every capture frame, so abrupt process termination preserves all flushed audio.
 /// </summary>
 public sealed class LiveAudioWavRecorder : IAsyncDisposable
