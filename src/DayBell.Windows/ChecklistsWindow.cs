@@ -304,7 +304,9 @@ public sealed class ChecklistsWindow : UserControl
             add.HorizontalAlignment = HorizontalAlignment.Left;
             add.Click += (_, _) =>
             {
-                var next = ordered.Append(new Item(Guid.NewGuid(), "", 1, false, ordered.Count)).ToArray();
+                var newItem = new Item(Guid.NewGuid(), "", 1, false, ordered.Count);
+                _pendingFocusItemId = newItem.Id;
+                var next = ordered.Append(newItem).ToArray();
                 _selected = row with { Items = next };
                 _ = ShowDetailAsync();
             };
