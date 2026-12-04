@@ -83,12 +83,12 @@ class LocalAudioWorkerTests(unittest.TestCase):
             transcriber.return_value = object()
             response = worker.dispatch({
                 "id": "test", "protocol_version": worker.PROTOCOL_VERSION,
-                "method": "live.start",
+                "method": "live.start", "params": {"enable_asr": True, "enable_diarization": False},
             })
         self.assertNotIn("error", response)
         self.assertTrue(response["result"]["session_id"])
         self.assertIn(response["result"]["session_id"], worker.LIVE_SESSIONS)
-        self.assertEqual([call.args[0] for call in profile_status.call_args_list], ["live", "speaker"])
+        self.assertEqual([call.args[0] for call in profile_status.call_args_list], ["live"])
 
     def test_live_start_applies_torchaudio_compat_before_loading_diart(self):
         events = []
@@ -106,6 +106,7 @@ class LocalAudioWorkerTests(unittest.TestCase):
         with patch.object(worker.dependency_manager, "configure_dll_search"), \
              patch.object(worker.dependency_manager, "status", return_value={"installed": True, "diart_available": True}), \
              patch.object(worker, "model_status", return_value={"installed": True, "path": "model"}), \
+             patch.object(worker.model_manager, "model_status", return_value={"installed": True, "path": "model"}), \
              patch.object(worker, "safe_model_path", return_value=Path("model")), \
              patch.object(worker, "LiveDiarizer", side_effect=create_diarizer), \
              patch.object(worker, "LiveTranscriber", return_value=object()), \
