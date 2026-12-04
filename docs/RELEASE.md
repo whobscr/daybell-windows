@@ -32,8 +32,8 @@ Close DayBell before installing an update. The installer closes applications tha
 A release is created by pushing a stable version tag in the form `vMAJOR.MINOR.PATCH`, for example:
 
 ```powershell
-git tag v0.1.119
-git push origin v0.1.119
+git tag v1.2.3
+git push origin v1.2.3
 ```
 
 The **Versioned Windows release** workflow accepts stable numeric tags only. It validates the tag, applies that version to the .NET assemblies and installer, runs build/tests, publishes a self-contained win-x64 app, builds `DayBell-Setup.exe`, and creates a GitHub Release with generated notes and the installer attached. Prerelease suffixes such as `-rc.1` are not accepted by the current workflow. Assembly/FileVersion metadata uses the numeric `MAJOR.MINOR.PATCH.0` portion; InformationalVersion retains the tag version.
