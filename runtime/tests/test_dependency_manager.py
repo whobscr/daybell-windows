@@ -31,11 +31,13 @@ class DependencyManagerTests(unittest.TestCase):
 
     def test_profiles_are_split_by_pipeline_stage(self):
         self.assertEqual(set(dependency_manager.PROFILES), {"live", "asr", "speaker"})
-        self.assertEqual(set(dependency_manager.PROFILES["live"]["packages"]), {"numpy", "sherpa-onnx"})
+        self.assertEqual(set(dependency_manager.PROFILES["live"]["packages"]), {"numpy", "sherpa-onnx", "pywebrtc-audio"})
         self.assertIn("faster-whisper", dependency_manager.PROFILES["asr"]["packages"])
         self.assertNotIn("torch", dependency_manager.PROFILES["asr"]["packages"])
         self.assertIn("torch", dependency_manager.PROFILES["speaker"]["packages"])
         self.assertNotIn("diart", dependency_manager.PROFILES["speaker"]["packages"])
+        self.assertEqual(dependency_manager.PROFILES["live"]["packages"]["pywebrtc-audio"], "0.2.0")
+        self.assertEqual(dependency_manager.PROFILES["live"]["modules"]["pywebrtc-audio"], "pywebrtc_audio")
         self.assertEqual(dependency_manager.DIART_OPTIONAL_PACKAGES["diart"], "0.9.2")
         self.assertIn("rx", dependency_manager.DIART_OPTIONAL_PACKAGES)
         self.assertNotIn("sherpa-onnx", dependency_manager.PROFILES["speaker"]["packages"])
