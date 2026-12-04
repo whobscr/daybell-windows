@@ -1,0 +1,69 @@
+# Run CI after changes are merged into main, using the personal Windows runner.
+# Pull request validation stays on GitHub-hosted runners in ci.yml.
+name: CI
+on:
+  push:
+    branches: [main]
+jobs:
+  build-and-test:
+    runs-on: [self-hosted, Windows, X64]
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test local audio worker
+        run: python -m unittest discover -s runtime/tests -v
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}\\dotnet
+      - name: Restore
+        run: dotnet restore DayBell.sln
+      - name: Build
+        run: dotnet build DayBell.sln --configuration Release --no-restore
+      - name: Test
+        run: dotnet test DayBell.sln --configuration Release --no-build
+      - name: Restore self-contained Windows publish
+        run: dotnet restore src/DayBell.Windows/DayBell.Windows.csproj --runtime win-x64
+      - name: Publish self-contained Windows application
+        run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
+      - name: Verify all Python runtime modules are packaged
+        run: |
+          for %%F in (local_audio_worker.py model_manager.py dependency_manager.py audio_pipeline.py live_transcriber.py live_diarizer.py torchaudio_compat.py speechbrain_compat.py) do (
+            if not exist "artifacts\\publish\\runtime\\%%F" (
+              echo runtime\\%%F is missing from the published application.
+              exit /b 1
+            )
+          )
+      - name: Install Inno Setup
+        run: |
+          set "INNO_INSTALLER=%RUNNER_TEMP%\\innosetup-installer.exe"
+          set "INNO_DIR=%RUNNER_TEMP%\\Inno Setup 6"
+          curl.exe -fL "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe" -o "%INNO_INSTALLER%"
+          if errorlevel 1 exit /b 1
+          if not exist "%INNO_INSTALLER%" exit /b 1
+          "%INNO_INSTALLER%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER /DIR="%INNO_DIR%"
+          set "INNO_EXIT=%ERRORLEVEL%"
+          if not "%INNO_EXIT%"=="0" (
+            echo Inno Setup installer returned errorlevel %INNO_EXIT%.
+            exit /b %INNO_EXIT%
+          )
+          if not exist "%INNO_DIR%\\ISCC.exe" (
+            echo ISCC.exe was not found at "%INNO_DIR%\\ISCC.exe".
+            dir "%INNO_DIR%"
+            exit /b 1
+          )
+      - name: Build Windows installer
+        run: |
+          "%RUNNER_TEMP%\\Inno Setup 6\\ISCC.exe" installer/DayBell.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daybell-windows-installer
+          path: artifacts/DayBell-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
