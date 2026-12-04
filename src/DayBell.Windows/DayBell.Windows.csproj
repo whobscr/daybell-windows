@@ -17,6 +17,7 @@
     <Content Include="..\..\runtime\torchaudio_compat.py" Link="runtime\torchaudio_compat.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtime\live_transcriber.py" Link="runtime\live_transcriber.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\runtime\live_diarizer.py" Link="runtime\live_diarizer.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\runtime\speechbrain_compat.py" Link="runtime\speechbrain_compat.py" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\DayBell.Core\DayBell.Core.csproj" />
     <ProjectReference Include="..\DayBell.Windows.Tray\DayBell.Windows.Tray.csproj" />
     <PackageReference Include="MaterialDesignThemes" Version="5.2.1" />

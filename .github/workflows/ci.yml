@@ -36,7 +36,7 @@ jobs:
         run: dotnet publish src/DayBell.Windows/DayBell.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish -p:PublishProfile=WinX64SelfContained
       - name: Verify all Python runtime modules are packaged
         run: |
-          for %%F in (local_audio_worker.py model_manager.py dependency_manager.py audio_pipeline.py live_transcriber.py live_diarizer.py torchaudio_compat.py) do (
+          for %%F in (local_audio_worker.py model_manager.py dependency_manager.py audio_pipeline.py live_transcriber.py live_diarizer.py torchaudio_compat.py speechbrain_compat.py) do (
             if not exist "artifacts\\publish\\runtime\\%%F" (
               echo runtime\\%%F is missing from the published application.
               exit /b 1
