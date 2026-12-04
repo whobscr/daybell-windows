@@ -12,19 +12,27 @@ jobs:
         shell: cmd
     steps:
       - uses: actions/checkout@v4
-      # Configure the PowerShell policy in the runner service account's HKCU.
-      # Use cmd because PowerShell itself is blocked before a policy-changing
-      # PowerShell script can start. This does not change the machine-wide policy.
-      - name: Allow PowerShell scripts for the runner service account
+      # Use the embeddable distribution: setup-python's Windows installer
+      # modifies HKLM registry keys, which the least-privileged runner service
+      # account (NETWORK SERVICE) cannot access.
+      - name: Set up portable Python 3.11
         shell: cmd
         run: |
-          reg add "HKCU\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell" /v ExecutionPolicy /t REG_SZ /d Bypass /f
+          set "PYTHON_DIR=%RUNNER_TEMP%\python-3.11.9"
+          set "PYTHON_ARCHIVE=%RUNNER_TEMP%\python-3.11.9-embed-amd64.zip"
+          curl.exe -fL "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip" -o "%PYTHON_ARCHIVE%"
           if errorlevel 1 exit /b 1
-          reg query "HKCU\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell" /v ExecutionPolicy
+          if not exist "%PYTHON_ARCHIVE%" exit /b 1
+          if not exist "%PYTHON_DIR%" mkdir "%PYTHON_DIR%"
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '%PYTHON_ARCHIVE%' -DestinationPath '%PYTHON_DIR%' -Force"
           if errorlevel 1 exit /b 1
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+          > "%PYTHON_DIR%\python311._pth" (
+            echo python311.zip
+            echo .
+            echo %GITHUB_WORKSPACE%
+          )
+          echo %PYTHON_DIR%>>"%GITHUB_PATH%"
+          "%PYTHON_DIR%\python.exe" --version
       - name: Test local audio worker
         run: python -m unittest discover -s runtime/tests -v
       - uses: actions/setup-dotnet@v4
