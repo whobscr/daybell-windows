@@ -147,7 +147,7 @@ public sealed class ChecklistsWindow : UserControl
             var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             var typeEditor = new ComboBox { ItemsSource = _types, DisplayMemberPath = "Name", SelectedItem = _types.FirstOrDefault(x => x.Id == row.TypeId), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             var saveDetails = new Button { Content = "Сохранить название и тип" };
-            saveDetails.Click += async (_, _) => await UpdateAsync(row, title: titleEditor.Text.Trim(), typeId: (typeEditor.SelectedItem as TypeRow)?.Id);
+            saveDetails.Click += async (_, _) => await UpdateAsync(row, title: titleEditor.Text.Trim(), typeId: (typeEditor.SelectedItem as TypeRow)?.Id, clearType: typeEditor.SelectedItem is null);
             editRow.Children.Add(titleEditor); editRow.Children.Add(typeEditor); editRow.Children.Add(saveDetails);
             _content.Children.Add(editRow);
             var actions = new WrapPanel();
@@ -234,7 +234,7 @@ public sealed class ChecklistsWindow : UserControl
     private async Task SetCheckedAsync(Row row, Item item, bool value) =>
         await UpdateAsync(row, items: row.Items.Select(x => x.Id == item.Id ? x with { Checked = value } : x).ToArray());
 
-    private async Task UpdateAsync(Row row, Item[]? items = null, bool? pinned = null, string? title = null, Guid? typeId = null)
+    private async Task UpdateAsync(Row row, Item[]? items = null, bool? pinned = null, string? title = null, Guid? typeId = null, bool clearType = false)
     {
         try
         {
@@ -243,7 +243,7 @@ public sealed class ChecklistsWindow : UserControl
             {
                 ["id"] = x.Id, ["name"] = x.Name, ["quantity"] = x.Quantity, ["checked"] = x.Checked, ["position"] = index
             }).ToArray();
-            var result = await client.UpdateChecklistAsync(row.Id, row.Revision, title, typeId, pinned, items is null ? null : payload, Guid.NewGuid());
+            var result = await client.UpdateChecklistAsync(row.Id, row.Revision, title, typeId, pinned, items is null ? null : payload, Guid.NewGuid(), clearType);
             _selected = ParseRow(result);
             await ShowDetailAsync();
             _status.Text = "";
