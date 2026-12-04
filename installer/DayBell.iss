@@ -68,6 +68,14 @@ begin
         RegWriteDWordValue(HKCU, 'Software\DayBell', 'StartupEnabled', 0);
     end;
   end;
+  if CurStep = ssPostInstall then
+    ;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RegDeleteValue(HKCU, 'Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'DayBell');
 end;
 
 [Run]
