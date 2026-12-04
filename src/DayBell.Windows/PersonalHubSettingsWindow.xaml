@@ -62,12 +62,13 @@
                     <TextBlock Text="Определяет говорящих во время встречи независимо от живого распознавания." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,8" TextWrapping="Wrap" />
                     <CheckBox x:Name="FinalAsrEnabledCheckBox" Content="Финальная локальная транскрибация Whisper" Margin="0,0,0,5" />
                     <TextBlock Text="Если выключена, запись после встречи отправляется в PersonalHub для серверной транскрибации, даже если live-распознавание было включено." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,8" TextWrapping="Wrap" />
-                    <CheckBox x:Name="FinalDiarizationEnabledCheckBox" Content="Финальная диаризация pyannote" Margin="0,0,0,5" />
+                    <CheckBox x:Name="FinalDiarizationEnabledCheckBox" Content="Финальная диаризация pyannote" Margin="0,0,0,5" Checked="FinalDiarizationEnabled_Changed" Unchecked="FinalDiarizationEnabled_Changed" />
                     <TextBlock Text="Размечает реплики по говорящим после встречи. Работает только при включённой финальной локальной транскрибации." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,8" TextWrapping="Wrap" />
                     <CheckBox x:Name="SpeakerEmbeddingEnabledCheckBox" Content="Извлечение голосовых эмбеддингов ECAPA" />
                     <TextBlock Text="Подготавливает голосовые признаки для сопоставления с профилями. Требует финальную диаризацию." FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="22,0,0,0" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
+                <Button Content="Сохранить этапы обработки" HorizontalAlignment="Right" Click="SaveLocalAudioExecutionSettings_Click" Margin="0,0,0,10" />
                 <WrapPanel HorizontalAlignment="Right">
                   <Button x:Name="InstallLocalAudioRuntimeButton" Content="Установить Python Runtime"
                           Click="InstallLocalAudioRuntime_Click" Margin="0,0,8,8" />
