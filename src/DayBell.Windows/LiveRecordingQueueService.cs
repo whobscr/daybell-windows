@@ -395,5 +395,4 @@ public sealed class LiveRecordingQueueService
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
-    private sealed class TerminalQueueException(string message) : Exception(message);
 }
