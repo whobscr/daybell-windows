@@ -1,10 +1,8 @@
-# CI uses GitHub-hosted Windows runners; never route builds to the personal self-hosted PC.
-# Validate pull requests and main merges. Release packaging remains in release.yml.
+# Validate pull requests on GitHub-hosted Windows runners.
+# Main-branch builds run on the personal Windows runner in ci-main.yml.
 name: CI
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
 jobs:
   build-and-test:
