@@ -44,7 +44,7 @@ SQLite schema v6 stores a per-meeting, per-calendar projection mapping: stable p
 
 The Windows client now has a Google Calendar v3 implementation of the provider-neutral projection boundary. Desktop OAuth uses a Google OAuth client of type Desktop and a loopback redirect. OAuth tokens are encrypted per Windows user with DPAPI CurrentUser; the client-secrets JSON is supplied by the user and must never be committed. Provider updates and deletes use the ETag read from the last event representation as an If-Match precondition. A precondition failure is surfaced as a concurrency conflict and must not be retried as an unconditional write. Stable event IDs are encoded with Google's permitted base32hex alphabet.
 
-The provider adapter and authorization primitive do not by themselves enable automatic projection: a user-facing connection flow, calendar selection, and orchestration from the server-first sync lifecycle are tracked separately in the roadmap.
+The Windows client implements the user-facing Google OAuth connection flow, writable calendar selection, opt-in server-first projection and scheduled synchronization. See [the Google Calendar feature contract](features/google-calendar.md) for the current behavior and safety rules.
 
 ## Google Calendar account connection
 
