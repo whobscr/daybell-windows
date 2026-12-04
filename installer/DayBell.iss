@@ -68,8 +68,6 @@ begin
         RegWriteDWordValue(HKCU, 'Software\DayBell', 'StartupEnabled', 0);
     end;
   end;
-  if CurStep = ssPostInstall then
-    ;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
