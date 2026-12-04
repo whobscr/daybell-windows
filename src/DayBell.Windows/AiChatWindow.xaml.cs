@@ -151,30 +151,65 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
         await SelectConversationAsync(selected);
     }
 
+    private readonly SemaphoreSlim _conversationSelectionGate = new(1, 1);
+
     private async Task SelectConversationAsync(PersonalHubConversationDto conversation)
     {
-        _generationCancellation?.Cancel();
-        _generationCancellation?.Dispose();
-        _generationCancellation = null;
-        _generationActive = false;
-        UpdateGenerationControls();
-        _selectedConversationId = conversation.Id;
-        ConversationTitle.Text = conversation.Title;
-        _messages.Clear();
-        StatusText.Text = "Загрузка истории…";
+        await _conversationSelectionGate.WaitAsync();
         try
         {
-            if (_client is null) return;
-            var rows = await _client.GetAiMessagesAsync(conversation.Id);
-            foreach (var row in rows) _messages.Add(ToBubble(row));
-            ScrollToEnd();
-            StatusText.Text = "";
-            var active = rows.LastOrDefault(x => x.Role == "assistant" &&
-                x.Status is "queued" or "prefill" or "running" or "streaming" && x.JobId is not null);
-            if (active?.JobId is Guid jobId)
-                StartGeneration(jobId, active.Id);
+            if (_selectedConversationId is Guid previousId && previousId != conversation.Id)
+                await DeletePreviousConversationIfEmptyAsync(previousId);
+
+            _generationCancellation?.Cancel();
+            _generationCancellation?.Dispose();
+            _generationCancellation = null;
+            _generationActive = false;
+            UpdateGenerationControls();
+            _selectedConversationId = conversation.Id;
+            RefreshConversationPage();
+            ConversationTitle.Text = conversation.Title;
+            _messages.Clear();
+            StatusText.Text = "Загрузка истории…";
+            try
+            {
+                if (_client is null) return;
+                var rows = await _client.GetAiMessagesAsync(conversation.Id);
+                foreach (var row in rows) _messages.Add(ToBubble(row));
+                ScrollToEnd();
+                StatusText.Text = "";
+                var active = rows.LastOrDefault(x => x.Role == "assistant" &&
+                    x.Status is "queued" or "prefill" or "running" or "streaming" && x.JobId is not null);
+                if (active?.JobId is Guid jobId)
+                    StartGeneration(jobId, active.Id);
+            }
+            catch (Exception exception) { ShowError(exception); }
         }
-        catch (Exception exception) { ShowError(exception); }
+        finally
+        {
+            _conversationSelectionGate.Release();
+        }
+    }
+
+    private async Task DeletePreviousConversationIfEmptyAsync(Guid conversationId)
+    {
+        if (_client is null) return;
+
+        try
+        {
+            // The server performs the same empty-history check atomically before deleting.
+            // Never remove a conversation locally unless the server confirms deletion.
+            var messages = await _client.GetAiMessagesAsync(conversationId);
+            if (messages.Length != 0) return;
+
+            await _client.DeleteAiConversationAsync(conversationId);
+            _allConversations.RemoveAll(item => item.Id == conversationId);
+        }
+        catch (Exception exception)
+        {
+            // A failed cleanup must not prevent switching chats or risk deleting saved history.
+            Debug.WriteLine($"Could not clean up empty AI conversation {conversationId}: {exception.Message}");
+        }
     }
 
     private async void NewConversation_Click(object sender, RoutedEventArgs e) =>
