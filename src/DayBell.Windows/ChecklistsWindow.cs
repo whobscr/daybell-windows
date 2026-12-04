@@ -29,6 +29,7 @@ public sealed class ChecklistsWindow : UserControl
     private Guid? _draggedItemId;
     private readonly SemaphoreSlim _updateLock = new(1, 1);
     private bool _committingItem;
+    private bool _editingChecklistDetails;
 
     public ChecklistsWindow(Func<Task<PersonalHubClient?>> clientFactory)
     {
@@ -58,6 +59,20 @@ public sealed class ChecklistsWindow : UserControl
         BindBrush(button, Control.ForegroundProperty, "DayBellText");
         BindBrush(button, Control.BackgroundProperty, "DayBellCard");
         BindBrush(button, Control.BorderBrushProperty, "DayBellLine");
+        return button;
+    }
+
+    private Button MakeIconButton(string glyph, string tooltip)
+    {
+        var button = MakeButton(glyph, new Thickness(0, 0, 4, 0));
+        button.Width = 32;
+        button.MinWidth = 32;
+        button.MaxWidth = 32;
+        button.Height = 30;
+        button.Padding = new Thickness(0);
+        button.ToolTip = tooltip;
+        button.HorizontalContentAlignment = HorizontalAlignment.Center;
+        button.VerticalContentAlignment = VerticalAlignment.Center;
         return button;
     }
 
@@ -231,7 +246,11 @@ public sealed class ChecklistsWindow : UserControl
         var row = _selected;
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
-        var back = MakeButton("‹ Назад к чек-листам", new Thickness(0, 0, 0, 14));
+        var back = MakeButton("←", new Thickness(0, 0, 0, 10));
+        back.Width = 36;
+        back.Height = 32;
+        back.Padding = new Thickness(0);
+        back.ToolTip = "Назад к чек-листам";
         back.HorizontalAlignment = HorizontalAlignment.Left;
         back.IsCancel = false;
         back.IsDefault = false;
@@ -243,26 +262,54 @@ public sealed class ChecklistsWindow : UserControl
         };
         header.Children.Add(back);
 
+        var titleLine = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 2) };
+        var titleActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        if (row.ArchiveId is null)
+        {
+            var pin = MakeIconButton(row.Pinned ? "📌" : "📍", row.Pinned ? "Открепить чек-лист" : "Закрепить чек-лист");
+            pin.Click += async (_, _) => await UpdateAsync(row, pinned: !row.Pinned);
+            titleActions.Children.Add(pin);
+            var archive = MakeIconButton("▣", "Переместить в архив");
+            archive.Click += async (_, _) =>
+            {
+                try { using var client = await ClientAsync(); await client.ArchiveChecklistAsync(row.Id, row.Revision, Guid.NewGuid()); _selected = null; await LoadAsync(); }
+                catch (Exception ex) { _status.Text = "Не удалось переместить чек-лист в архив."; }
+            };
+            titleActions.Children.Add(archive);
+            var edit = MakeIconButton("✎", "Изменить название и тип");
+            edit.Click += (_, _) =>
+            {
+                _editingChecklistDetails = !_editingChecklistDetails;
+                editRow.Visibility = _editingChecklistDetails ? Visibility.Visible : Visibility.Collapsed;
+            };
+            titleActions.Children.Add(edit);
+        }
+        DockPanel.SetDock(titleActions, Dock.Right);
+        titleLine.Children.Add(titleActions);
         var title = new TextBlock
         {
             Text = row.Title,
             FontSize = 23,
-            FontWeight = FontWeights.SemiBold
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
         };
         BindBrush(title, TextBlock.ForegroundProperty, "DayBellText");
-        header.Children.Add(title);
+        titleLine.Children.Add(title);
+        header.Children.Add(titleLine);
+
         var typeLabel = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(row.TypeName) ? "Без типа" : row.TypeName,
             FontSize = 12,
-            Margin = new Thickness(0, 4, 0, 12)
+            Margin = new Thickness(0, 4, 0, 8)
         };
         BindBrush(typeLabel, TextBlock.ForegroundProperty, "DayBellMuted");
         header.Children.Add(typeLabel);
 
         if (row.ArchiveId is null)
         {
-            var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10), Visibility = _editingChecklistDetails ? Visibility.Visible : Visibility.Collapsed };
             var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             BindBrush(titleEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(titleEditor, Control.ForegroundProperty, "DayBellText");
@@ -271,31 +318,19 @@ public sealed class ChecklistsWindow : UserControl
             var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             BindBrush(typeEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(typeEditor, Control.ForegroundProperty, "DayBellText");
-            var saveDetails = MakeButton("Сохранить название и тип", new Thickness(0));
+            var saveDetails = MakeIconButton("✓", "Сохранить название и тип");
             saveDetails.Click += async (_, _) =>
             {
                 var selectedType = typeEditor.SelectedItem as TypeRow;
                 await UpdateAsync(row, title: titleEditor.Text.Trim(),
                     typeId: selectedType is null || selectedType.Id == Guid.Empty ? null : selectedType.Id,
                     clearType: selectedType?.Id == Guid.Empty);
+                _editingChecklistDetails = false;
             };
             editRow.Children.Add(titleEditor);
             editRow.Children.Add(typeEditor);
             editRow.Children.Add(saveDetails);
             header.Children.Add(editRow);
-
-            var actions = new WrapPanel();
-            var pin = MakeButton(row.Pinned ? "Открепить" : "Закрепить");
-            pin.Click += async (_, _) => await UpdateAsync(row, pinned: !row.Pinned);
-            actions.Children.Add(pin);
-            var archive = MakeButton("В архив");
-            archive.Click += async (_, _) =>
-            {
-                try { using var client = await ClientAsync(); await client.ArchiveChecklistAsync(row.Id, row.Revision, Guid.NewGuid()); _selected = null; await LoadAsync(); }
-                catch (Exception ex) { _status.Text = ex.Message; }
-            };
-            actions.Children.Add(archive);
-            header.Children.Add(actions);
         }
 
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
@@ -307,20 +342,6 @@ public sealed class ChecklistsWindow : UserControl
 
         var itemPanel = new StackPanel();
         var ordered = row.Items.OrderBy(x => x.Position).ToList();
-        if (row.ArchiveId is null)
-        {
-            var add = MakeButton("＋ Добавить пункт", new Thickness(0, 0, 0, 10));
-            add.HorizontalAlignment = HorizontalAlignment.Left;
-            add.Click += (_, _) =>
-            {
-                var newItem = new Item(Guid.NewGuid(), "", 1, false, ordered.Count);
-                _pendingFocusItemId = newItem.Id;
-                var next = ordered.Append(newItem).ToArray();
-                _selected = row with { Items = next };
-                _ = ShowDetailAsync();
-            };
-            itemPanel.Children.Add(add);
-        }
 
         var pendingFocus = _pendingFocusItemId;
         _pendingFocusItemId = null;
