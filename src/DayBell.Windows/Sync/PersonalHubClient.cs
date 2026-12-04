@@ -130,6 +130,46 @@ public sealed class PersonalHubClient : IDisposable
     public Task<PersonalHubMeetingDto[]> GetMeetingsAsync(CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubMeetingDto[]>("/v1/daybell/meetings?include_deleted=true", cancellationToken);
 
+
+    public Task<JsonElement[]> GetChecklistTypesAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<JsonElement[]>("/v1/checklists/types", cancellationToken);
+
+    public Task<JsonElement[]> GetChecklistsAsync(string status, string? query = null, Guid? typeId = null, CancellationToken cancellationToken = default)
+    {
+        var path = "/v1/checklists/?status=" + Uri.EscapeDataString(status);
+        if (!string.IsNullOrWhiteSpace(query)) path += "&q=" + Uri.EscapeDataString(query);
+        if (typeId is not null) path += "&type_id=" + typeId.Value;
+        return GetAsync<JsonElement[]>(path, cancellationToken);
+    }
+
+    public Task<JsonElement[]> GetChecklistSuggestionsAsync(string query, CancellationToken cancellationToken = default) =>
+        GetAsync<JsonElement[]>("/v1/checklists/items/suggestions?q=" + Uri.EscapeDataString(query), cancellationToken);
+
+    public Task<JsonElement> CreateChecklistAsync(string title, Guid? typeId, bool pinned, object[] items, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, "/v1/checklists/", new
+        {
+            title, type_id = typeId, pinned, items, mutation_id = mutationId
+        }, cancellationToken);
+
+    public Task<JsonElement> UpdateChecklistAsync(Guid id, int expectedRevision, string? title, Guid? typeId, bool? pinned, object[]? items, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Patch, $"/v1/checklists/{id}", new
+        {
+            mutation_id = mutationId, expected_revision = expectedRevision,
+            title, type_id = typeId, pinned, items
+        }, cancellationToken);
+
+    public Task<JsonElement> ArchiveChecklistAsync(Guid id, int expectedRevision, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, $"/v1/checklists/{id}/archive?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+
+    public Task<JsonElement> CopyArchivedChecklistAsync(Guid archiveId, string? title, Guid mutationId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, $"/v1/checklists/archive/{archiveId}/copy", new
+        {
+            mutation_id = mutationId, title
+        }, cancellationToken);
+
+    public Task<JsonElement> CreateChecklistTypeAsync(string name, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(HttpMethod.Post, "/v1/checklists/types", new { name }, cancellationToken);
+
     public Task<PersonalHubNoteDto[]> GetNotesAsync(Guid? occurrenceId = null, CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubNoteDto[]>(occurrenceId is null
             ? "/v1/notes/"
