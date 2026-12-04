@@ -418,22 +418,43 @@ public sealed class ChecklistsWindow : UserControl
 
             if (row.ArchiveId is null)
             {
-                var quantity = new TextBlock { Text = "× " + item.Quantity, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-                BindBrush(quantity, TextBlock.ForegroundProperty, item.Checked ? "DayBellMuted" : "DayBellText");
+                var quantity = new TextBlock
+                {
+                    Text = "× " + item.Quantity,
+                    FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                // Muted is intentionally used for the quantity: its dark palette is
+                // a light neutral, avoiding the nearly-black quantity text seen in dark mode.
+                BindBrush(quantity, TextBlock.ForegroundProperty, "DayBellMuted");
                 Grid.SetColumn(quantity, 3);
                 line.Children.Add(quantity);
 
-                var controls = new StackPanel { Orientation = Orientation.Horizontal };
-                var minus = MakeButton("−", new Thickness(0, 0, 3, 0));
-                var plus = MakeButton("+", new Thickness(0, 0, 3, 0));
-                minus.Padding = new Thickness(8, 1, 8, 1);
-                plus.Padding = new Thickness(8, 1, 8, 1);
+                var controls = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+                var minus = MakeButton("−", new Thickness(0, 0, 4, 0));
+                var plus = MakeButton("+", new Thickness(0, 0, 4, 0));
+                foreach (var button in new[] { minus, plus })
+                {
+                    button.Width = 32;
+                    button.MinWidth = 32;
+                    button.MaxWidth = 32;
+                    button.Height = 30;
+                    button.Padding = new Thickness(0);
+                    button.HorizontalAlignment = HorizontalAlignment.Right;
+                    button.HorizontalContentAlignment = HorizontalAlignment.Center;
+                }
                 minus.Click += async (_, _) => await UpdateAsync(row, items: CurrentItems(row).Select(x => x.Id == item.Id ? x with { Quantity = Math.Max(1, x.Quantity - 1) } : x).ToArray());
                 plus.Click += async (_, _) => await UpdateAsync(row, items: CurrentItems(row).Select(x => x.Id == item.Id ? x with { Quantity = x.Quantity + 1 } : x).ToArray());
                 controls.Children.Add(minus);
                 controls.Children.Add(plus);
                 var remove = MakeButton("×", new Thickness(0));
-                remove.Padding = new Thickness(8, 1, 8, 1);
+                remove.Width = 32;
+                remove.MinWidth = 32;
+                remove.MaxWidth = 32;
+                remove.Height = 30;
+                remove.Padding = new Thickness(0);
                 remove.Click += async (_, _) => await UpdateAsync(row, items: CurrentItems(row).Where(x => x.Id != item.Id).Select((x, i) => x with { Position = i }).ToArray());
                 controls.Children.Add(remove);
                 Grid.SetColumn(controls, 4);
