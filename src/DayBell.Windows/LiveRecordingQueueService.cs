@@ -61,6 +61,23 @@ public sealed class LiveRecordingQueueService
         {
             try
             {
+                // These markers are durable hand-off acknowledgements:
+                // .job-id means PersonalHub accepted server transcription;
+                // .transcript-saved means the local result was confirmed in PersonalHub.
+                // Neither case is local work anymore. Clean leftovers, but never resurrect
+                // them in this queue (even when a previous cleanup attempt was interrupted).
+                var acceptedJobMarker = path + ".job-id";
+                var committedTranscriptMarker = path + ".transcript-saved";
+                var serverAccepted = File.Exists(acceptedJobMarker) &&
+                    Guid.TryParse(await File.ReadAllTextAsync(acceptedJobMarker), out _);
+                if (serverAccepted || File.Exists(committedTranscriptMarker))
+                {
+                    if (!Cleanup(path))
+                        Diagnostic?.Invoke("WARN",
+                            $"Recording is already committed to PersonalHub, but local cleanup is incomplete: {path}");
+                    continue;
+                }
+
                 LiveAudioWavRecorder.RecoverInterruptedRecording(path);
                 var parts = Path.GetFileNameWithoutExtension(path).Split('-');
                 if (parts.Length < 3 || !Guid.TryParse(parts[1], out var occurrenceId)) continue;
@@ -77,6 +94,12 @@ public sealed class LiveRecordingQueueService
 
     public void Enqueue(Guid occurrenceId, string audioPath, bool useLocal)
     {
+        // Persist an intentionally selected server route before starting background
+        // work. If Windows exits before upload/enqueue completes, RestoreAsync must
+        // resume server delivery instead of silently switching the recording to GPU.
+        if (!useLocal)
+            File.WriteAllText(audioPath + ".server", "1");
+
         var item = new LiveRecordingQueueItem(occurrenceId, audioPath, useLocal);
         AddItem(item, startProcessing: true);
     }
@@ -109,6 +132,11 @@ public sealed class LiveRecordingQueueService
 
     private void AddItem(LiveRecordingQueueItem item, bool startProcessing)
     {
+        // ARCHITECTURE: this collection is exclusively the local-work queue
+        // (unfinished local processing, recovered WAVs, or pending result delivery).
+        // Once PersonalHub acknowledges a server transcription job, the recording
+        // must be cleaned up and removed; server ASR/AI jobs belong to the meeting,
+        // never to this queue. Do not add server-job tracking back here.
         if (_items.Any(x => string.Equals(x.AudioPath, item.AudioPath, StringComparison.OrdinalIgnoreCase))) return;
         _items.Add(item);
         if (!File.Exists(item.AudioPath) || new FileInfo(item.AudioPath).Length <= 44)
@@ -143,22 +171,17 @@ public sealed class LiveRecordingQueueService
                     var cleaned = Cleanup(item.AudioPath);
                     await _dispatcher.InvokeAsync(() =>
                     {
+                        // A completed hand-off/commit ends the local queue lifecycle even
+                        // if Windows temporarily refuses to delete a leftover WAV. Keeping
+                        // a server-owned item visible here would mix server work into the
+                        // local queue. The durable marker lets RestoreAsync retry cleanup
+                        // without reprocessing or re-enqueueing the recording.
                         item.Status = cleaned
-                            ? "Готово — результат сохранён в PersonalHub"
-                            : "Результат сохранён, но локальные файлы не удалось полностью удалить";
-                        Changed?.Invoke();
-                        if (cleaned) _items.Remove(item);
-                        Changed?.Invoke();
-                    });
-                    return;
-                }
-                catch (TerminalQueueException exception)
-                {
-                    ReportDiagnostic("ERROR", $"Очередь транскрибации завершилась ошибкой. occurrenceId={item.OccurrenceId}; audio={item.AudioPath}", exception);
-                    await _dispatcher.InvokeAsync(() =>
-                    {
-                        item.Error = exception.Message;
-                        item.Status = "Ошибка обработки — требуется ручной повтор";
+                            ? (item.UseLocal
+                                ? "Готово — транскрипт сохранён в PersonalHub"
+                                : "Передано PersonalHub — серверная задача создана")
+                            : "Передано/сохранено в PersonalHub; локальная очистка не завершена";
+                        _items.Remove(item);
                         Changed?.Invoke();
                     });
                     return;
@@ -210,20 +233,14 @@ public sealed class LiveRecordingQueueService
                     ? "Локальная обработка уже завершена; проверяем результат в PersonalHub…"
                     : "Локальная GPU-обработка завершена; результат сохранён в PersonalHub.");
                 await ConfirmTranscriptAsync(item, client, outcome.TranscriptId);
-                var localTranscriptId = outcome.TranscriptId;
-                if (localTranscriptId is null)
-                {
-                    var savedTranscripts = await client.GetTranscriptsAsync(item.OccurrenceId);
-                    localTranscriptId = savedTranscripts.OrderByDescending(x => x.Version).FirstOrDefault()?.Id;
-                }
-                var intelligenceJobId = outcome.IntelligenceJobId;
-                if (intelligenceJobId is null && localTranscriptId is Guid transcriptId)
-                {
-                    var jobs = await client.GetMeetingIntelligenceJobsAsync(item.OccurrenceId);
-                    intelligenceJobId = jobs.FirstOrDefault(x => x.TranscriptId == transcriptId)?.Id;
-                }
-                if (intelligenceJobId is Guid aiJobId)
-                    await TrackSingleJobAsync(item, client, aiJobId, "AI-анализ встречи");
+                // Persist the hand-off before cleanup. If Windows refuses to delete the
+                // WAV, startup must recognize that its transcript is already committed
+                // and must not put this recording back into the local queue.
+                await File.WriteAllTextAsync(item.AudioPath + ".transcript-saved",
+                    outcome.TranscriptId?.ToString() ?? "confirmed");
+                // The local queue's responsibility ends when the transcript is
+                // confirmed in PersonalHub. AI analysis is a separate server lifecycle
+                // shown on the meeting page; never keep this local item alive for it.
                 return;
             }
             catch (LocalAudioSubmissionPendingException exception)
@@ -296,49 +313,10 @@ public sealed class LiveRecordingQueueService
         {
             _serverUploadGate.Release();
         }
-        await TrackServerJobsAsync(item, client, serverJobId);
-    }
-
-    private async Task TrackServerJobsAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId)
-    {
-        await TrackSingleJobAsync(item, client, jobId, "Серверная транскрибация");
-
-        var transcripts = await client.GetTranscriptsAsync(item.OccurrenceId);
-        var transcriptId = transcripts.OrderByDescending(x => x.Version).FirstOrDefault()?.Id
-            ?? throw new InvalidOperationException("Задача завершилась, но транскрипт пока не появился в PersonalHub.");
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            var intelligenceJobs = await client.GetMeetingIntelligenceJobsAsync(item.OccurrenceId);
-            var intelligenceJob = intelligenceJobs.FirstOrDefault(x => x.TranscriptId == transcriptId)
-                ?? intelligenceJobs.FirstOrDefault();
-            if (intelligenceJob is null)
-            {
-                await SetStatusAsync(item, "Транскрипт сохранён; ожидаем появления задачи AI-анализа…");
-                await Task.Delay(TimeSpan.FromSeconds(3));
-                continue;
-            }
-
-            await TrackSingleJobAsync(item, client, intelligenceJob.Id, "AI-анализ встречи");
-            return;
-        }
-        await SetStatusAsync(item, "Транскрипт сохранён; задача AI-анализа пока не появилась.");
-    }
-
-
-    private async Task TrackSingleJobAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid jobId, string title)
-    {
-        while (true)
-        {
-            var job = await client.GetMediaJobAsync(jobId);
-            await SetStatusAsync(item, FormatJob(title, job));
-            if (IsTerminal(job.Status))
-            {
-                if (!string.Equals(job.Status, "completed", StringComparison.OrdinalIgnoreCase))
-                    throw new TerminalQueueException(job.ErrorMessage ?? job.ErrorCode ?? $"{title}: {job.Status}");
-                return;
-            }
-            await Task.Delay(TimeSpan.FromSeconds(3));
-        }
+        // PersonalHub has acknowledged the server transcription job (job-id is
+        // persisted above). The server now owns the work, so return immediately:
+        // ProcessWithRetryAsync will remove the WAV and all local markers. Do not
+        // poll server ASR or AI here; their status belongs to the meeting page.
     }
 
     private async Task ConfirmTranscriptAsync(LiveRecordingQueueItem item, PersonalHubClient client, Guid? transcriptId)
@@ -366,27 +344,6 @@ public sealed class LiveRecordingQueueService
         await _dispatcher.InvokeAsync(() => { item.Status = status; Changed?.Invoke(); });
     }
 
-    private static string FormatJob(string title, PersonalHubMediaJobDto job)
-    {
-        var stage = !string.IsNullOrWhiteSpace(job.StageMessage) ? job.StageMessage : job.Stage;
-        var suffix = string.IsNullOrWhiteSpace(stage) ? "" : $" — {stage}";
-        return job.Status.ToLowerInvariant() switch
-        {
-            "queued" => $"{title}: в очереди{suffix}",
-            "running" => $"{title}: выполняется, {job.Progress}%{suffix}",
-            "waiting_for_capacity" => $"{title}: ожидает ресурсов{suffix}",
-            "waiting_for_window" => $"{title}: ожидает разрешённого времени{suffix}",
-            "completed" => $"{title}: завершена",
-            "failed" => $"{title}: ошибка — {job.ErrorMessage ?? job.ErrorCode ?? "причина не указана"}",
-            _ => $"{title}: {job.Status}{suffix}"
-        };
-    }
-
-    private static bool IsTerminal(string status) =>
-        string.Equals(status, "completed", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, "cancelled", StringComparison.OrdinalIgnoreCase);
-
     private static Guid? ReadGuid(JsonElement value, string name) =>
         value.ValueKind == JsonValueKind.Object &&
         value.TryGetProperty(name, out var property) &&
@@ -395,8 +352,32 @@ public sealed class LiveRecordingQueueService
 
     private static bool Cleanup(string path)
     {
+        // Delete the WAV first. If it is still present, keep every durable hand-off
+        // marker so RestoreAsync cannot mistake a server-owned/committed recording
+        // for unfinished local work and transcribe or enqueue it a second time.
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+            if (File.Exists(path))
+                return false;
+        }
+        catch
+        {
+            return false;
+        }
+
         var success = true;
-        foreach (var candidate in new[] { path, path + ".asset-id", path + ".job-id", path + ".job-key", path + ".server" })
+        // Acknowledgement markers are removed last. If their deletion fails, a later
+        // startup can safely retry cleanup; there is no WAV left to reprocess.
+        foreach (var candidate in new[]
+        {
+            path + ".asset-id",
+            path + ".job-key",
+            path + ".server",
+            path + ".job-id",
+            path + ".transcript-saved"
+        })
         {
             try { if (File.Exists(candidate)) File.Delete(candidate); }
             catch { success = false; }
@@ -409,5 +390,4 @@ public sealed class LiveRecordingQueueService
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
-    private sealed class TerminalQueueException(string message) : Exception(message);
 }
