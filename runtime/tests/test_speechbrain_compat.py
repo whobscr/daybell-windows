@@ -16,7 +16,7 @@ class SpeechBrainCompatTests(unittest.TestCase):
     def setUp(self):
         self.importutils = types.SimpleNamespace(LazyModule=FakeLazyModule)
         self.importer = patch(
-            "runtime.speechbrain_compat.importlib.import_module",
+            "runtime.speechbrain_compat._import_module",
             return_value=self.importutils,
         )
         self.importer.start()
@@ -42,7 +42,7 @@ class SpeechBrainCompatTests(unittest.TestCase):
         expected = types.ModuleType("json")
         with (
             patch("runtime.speechbrain_compat.sys._getframe", return_value=frame),
-            patch("runtime.speechbrain_compat.importlib.import_module",
+            patch("runtime.speechbrain_compat._import_module",
                   side_effect=[self.importutils, expected]),
         ):
             # Re-apply against the fake importutils module, then load the target.
