@@ -312,6 +312,10 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requ
 
 def _load_speaker_encoder(model_path: Path, savedir: Path, device: str):
     """Load ECAPA without symlinks: Windows commonly denies symlink creation."""
+    import torchaudio
+    from torchaudio_compat import apply_torchaudio_compat
+    apply_torchaudio_compat(torchaudio)
+
     from speechbrain.inference.speaker import EncoderClassifier
     from speechbrain.utils.fetching import LocalStrategy
 
