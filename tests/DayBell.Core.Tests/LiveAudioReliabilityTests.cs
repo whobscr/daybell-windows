@@ -19,6 +19,35 @@ public sealed class LiveAudioReliabilityTests
             AudioClockDriftCorrector.MaximumCorrection);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WavRecorder_DurationUsesPerChannelSampleCount(bool stereo)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"daybell-live-duration-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "recording.wav");
+        try
+        {
+            await using var recorder = new LiveAudioWavRecorder(path, stereo);
+            if (stereo)
+            {
+                var samples = new float[1_600];
+                recorder.Write(new LiveAudioFrame(samples, samples, samples));
+            }
+            else
+            {
+                recorder.Write(new float[1_600]);
+            }
+
+            Assert.Equal(0.1, recorder.DurationSeconds, precision: 6);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task WavRecorder_WritesRecoverableMono16KhzPcm()
     {

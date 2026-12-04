@@ -30,6 +30,7 @@ public sealed class LiveAudioWavRecorder : IAsyncDisposable
     }
 
     public long BytesWritten { get { lock (_gate) return _dataBytes; } }
+    public double DurationSeconds => BytesWritten / (2d * _channels * WasapiLiveAudioCapture.OutputSampleRate);
 
     public void Write(float[] samples) => WriteSamples(samples);
 

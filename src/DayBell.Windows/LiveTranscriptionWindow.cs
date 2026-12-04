@@ -26,11 +26,11 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly WpfCheckBox _experimentalAec = new()
     {
-        Content = "Экспериментально: раздельные каналы + WebRTC AEC",
+        Content = "Экспериментально: WebRTC AEC",
         IsChecked = false,
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new WpfThickness(0, 8, 0, 0),
-        ToolTip = "Записывает микрофон и loopback в отдельные каналы стерео WAV и подавляет акустическое эхо перед live-распознаванием."
+        ToolTip = "Подавляет акустическое эхо в микрофонном канале по синхронному loopback-reference. Live-распознавание микрофона и системного звука выполняется раздельно."
     };
     private readonly WpfComboBox _systemDevicePicker = new() { MinWidth = 280, Margin = new WpfThickness(12, 0, 0, 0), DisplayMemberPath = "Name" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 8) };
@@ -67,14 +67,21 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly Border _queuePanel = new() { Width = 340, Padding = new WpfThickness(12), Margin = new WpfThickness(12, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel _queueRows = new();
     private readonly LiveRecordingQueueService _recordingQueue;
-    private readonly StringBuilder _finalized = new();
+    private sealed record FinalizedTranscriptLine(double StartSeconds, long Sequence,
+        string SourceId, string SpeakerLabel, string Text);
+    private readonly List<FinalizedTranscriptLine> _finalized = [];
+    private long _finalizedSequence;
     private LocalAudioStreamingSession? _session;
     private WasapiLiveAudioCapture? _capture;
     private Task? _captureTask;
     private Task? _recordingTask;
     private CancellationTokenSource? _captureCancellation;
     private string _partial = "";
-    private string _activeSpeakerLabel = "";
+    private readonly Dictionary<string, string> _partialsBySource = new(StringComparer.Ordinal);
+    private PersonalHubSpeakerProfileCacheDto? _speakerProfileCache;
+    private string? _lastSpeakerIdentityError;
+    private int _lastReportedDiarizationQueueRejections;
+    private long _lastReportedCaptureQueueDrops;
     private LiveAudioWavRecorder? _recorder;
     private string? _recordingPath;
     private Guid? _occurrenceId;
@@ -585,6 +592,9 @@ public sealed class LiveTranscriptionWindow : Window
 
             if (_runLivePipeline)
             {
+                _speakerProfileCache = _runLiveDiarization
+                    ? await LoadSpeakerProfileCacheAsync()
+                    : null;
                 var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
                 if (_runLiveAsr)
                 {
@@ -601,7 +611,8 @@ public sealed class LiveTranscriptionWindow : Window
                     settings.PythonExecutable,
                     enableAsr: _runLiveAsr,
                     enableDiarization: _runLiveDiarization,
-                    enableAec: _experimentalAec.IsChecked == true);
+                    enableAec: _experimentalAec.IsChecked == true,
+                    speakerProfileCache: _speakerProfileCache);
                 AppendDiagnostic("INFO", $"Live ASR: {(_runLiveAsr ? "включён (CPU)" : "выключен")}; DIART: {_session.DiarizationStatus}");
             }
             else
@@ -611,6 +622,11 @@ public sealed class LiveTranscriptionWindow : Window
                     : "Live-этапы отключены. Записываем WAV для отправки в PersonalHub.");
             }
             _sessionStartedAt = DateTimeOffset.UtcNow;
+            _partialsBySource.Clear();
+            _partial = "";
+            _lastReportedDiarizationQueueRejections = 0;
+            _lastReportedCaptureQueueDrops = 0;
+            _lastSpeakerIdentityError = null;
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             Directory.CreateDirectory(recordingDirectory);
             _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
@@ -663,7 +679,9 @@ public sealed class LiveTranscriptionWindow : Window
                 settings.PythonExecutable,
                 enableAsr: _runLiveAsr,
                 enableDiarization: _runLiveDiarization,
-                enableAec: _experimentalAec.IsChecked == true);
+                enableAec: _experimentalAec.IsChecked == true,
+                speakerProfileCache: _speakerProfileCache,
+                initialOffsetSeconds: _recorder?.DurationSeconds ?? 0);
             AppendDiagnostic("INFO", $"Локальная live-сессия повторно запущена. {_session.DiarizationStatus}");
         }
         _captureCancellation = new CancellationTokenSource();
@@ -673,7 +691,8 @@ public sealed class LiveTranscriptionWindow : Window
             _microphone.IsChecked == true,
             _systemAudio.IsChecked == true,
             microphoneDeviceId,
-            systemDeviceId);
+            systemDeviceId,
+            initialSampleOffset: checked((long)Math.Round((_recorder?.DurationSeconds ?? 0) * WasapiLiveAudioCapture.OutputSampleRate)));
         _capture = capture;
         capture.CaptureError += exception => Dispatcher.InvokeAsync(async () =>
         {
@@ -715,6 +734,13 @@ public sealed class LiveTranscriptionWindow : Window
             var liveSession = session;
             await foreach (var frame in capture.Frames.ReadAllAsync(cancellation))
             {
+                if (frame.DroppedLiveFrames > _lastReportedCaptureQueueDrops)
+                {
+                    var dropped = frame.DroppedLiveFrames;
+                    _lastReportedCaptureQueueDrops = dropped;
+                    await Dispatcher.InvokeAsync(() => AppendDiagnostic(
+                        "WARN", $"Live capture: отброшено устаревших кадров preview-очереди: {dropped}. WAV записывается независимо."));
+                }
                 if (liveSession is null) continue;
                 try
                 {
@@ -745,42 +771,103 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void ApplyUpdate(LiveTranscriptionUpdate update)
     {
-        if (update.SpeakerUpdates.Any(item => !string.IsNullOrWhiteSpace(item.Error)))
-            _activeSpeakerLabel = "";
-        if (update.SpeakerUpdates.Count > 0)
+        if (!string.IsNullOrWhiteSpace(update.DiarizationDiagnosticsJson))
         {
-            var latestSpeaker = update.SpeakerUpdates
-                .Where(item => string.IsNullOrWhiteSpace(item.Error) && !string.IsNullOrWhiteSpace(item.Label))
-                .OrderByDescending(item => item.EndSeconds)
-                .FirstOrDefault();
-            if (latestSpeaker is not null)
-                _activeSpeakerLabel = latestSpeaker.Label;
+            try
+            {
+                using var diagnostics = JsonDocument.Parse(update.DiarizationDiagnosticsJson);
+                if (diagnostics.RootElement.TryGetProperty("queue_rejections", out var rejected) &&
+                    rejected.TryGetInt32(out var rejectionCount) &&
+                    rejectionCount > _lastReportedDiarizationQueueRejections)
+                {
+                    AppendDiagnostic("WARN", $"DIART: отброшено устаревших кадров из-за отставания очереди: {rejectionCount}.");
+                    _lastReportedDiarizationQueueRejections = rejectionCount;
+                }
+                if (diagnostics.RootElement.TryGetProperty("speaker_identity_error", out var identityError) &&
+                    identityError.ValueKind == JsonValueKind.String)
+                {
+                    var error = identityError.GetString();
+                    if (!string.IsNullOrWhiteSpace(error) &&
+                        !string.Equals(error, _lastSpeakerIdentityError, StringComparison.Ordinal))
+                    {
+                        AppendDiagnostic("WARN", $"ECAPA: сопоставление говорящих недоступно: {error}");
+                        _lastSpeakerIdentityError = error;
+                    }
+                }
+            }
+            catch (JsonException exception)
+            {
+                AppendDiagnostic("WARN", $"Не удалось прочитать диагностику DIART: {exception.Message}", persist: false);
+            }
         }
-        if (!string.IsNullOrWhiteSpace(update.FinalText))
+
+        if (update.SourceUpdates is { Count: > 0 })
         {
-            AppendFinalText(update.FinalText, _activeSpeakerLabel);
-            _partial = "";
+            foreach (var source in update.SourceUpdates)
+            {
+                if (string.IsNullOrWhiteSpace(source.PartialText))
+                    _partialsBySource.Remove(source.SourceId);
+                else
+                    _partialsBySource[source.SourceId] = source.PartialText;
+
+                foreach (var final in source.Finals)
+                    AppendFinalText(final.Text, final.SpeakerLabel, source.SourceId, final.StartSeconds);
+            }
+
+            _partial = string.Join(Environment.NewLine, _partialsBySource
+                .OrderBy(item => item.Key, StringComparer.Ordinal)
+                .Select(item => $"{GetSourceDisplayName(item.Key)}: {item.Value}"));
         }
         else
         {
-            _partial = string.IsNullOrWhiteSpace(update.PartialText)
-                ? ""
-                : (string.IsNullOrWhiteSpace(_activeSpeakerLabel) ? "" : _activeSpeakerLabel + ": ")
-                    + update.PartialText;
+            _partialsBySource.Clear();
+            if (!string.IsNullOrWhiteSpace(update.FinalText))
+            {
+                AppendFinalText(update.FinalText, update.SpeakerLabel, "mixed", update.FinalStartSeconds);
+                _partial = "";
+            }
+            else
+            {
+                _partial = update.PartialText;
+            }
         }
-        _transcript.Text = _finalized.ToString() + _partial;
+
+        _transcript.Text = BuildFinalizedTranscript() + _partial;
         _transcript.CaretIndex = _transcript.Text.Length;
         _transcript.ScrollToEnd();
     }
 
-    private void AppendFinalText(string text, string? speakerLabel = null)
+    private static string GetSourceDisplayName(string sourceId) => sourceId switch
     {
-        var elapsed = DateTimeOffset.UtcNow - _sessionStartedAt;
-        var timestamp = $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-        _finalized.Append('[').Append(timestamp).Append("] ");
-        if (!string.IsNullOrWhiteSpace(speakerLabel))
-            _finalized.Append(speakerLabel).Append(": ");
-        _finalized.AppendLine(text);
+        "microphone" => "Микрофон",
+        "system" => "Системный звук",
+        _ => "Общий поток"
+    };
+
+    private void AppendFinalText(string text, string? speakerLabel = null,
+        string sourceId = "mixed", double? startSeconds = null)
+    {
+        var elapsedSeconds = startSeconds is >= 0
+            ? startSeconds.Value
+            : Math.Max(0, (DateTimeOffset.UtcNow - _sessionStartedAt).TotalSeconds);
+        _finalized.Add(new FinalizedTranscriptLine(
+            elapsedSeconds, _finalizedSequence++, sourceId, speakerLabel ?? "", text));
+    }
+
+    private string BuildFinalizedTranscript()
+    {
+        return string.Concat(_finalized
+            .OrderBy(line => line.StartSeconds)
+            .ThenBy(line => line.Sequence)
+            .Select(line =>
+            {
+                var elapsed = TimeSpan.FromSeconds(line.StartSeconds);
+                var timestamp = $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+                var speaker = string.IsNullOrWhiteSpace(line.SpeakerLabel)
+                    ? ""
+                    : line.SpeakerLabel + ": ";
+                return $"[{timestamp}] [{GetSourceDisplayName(line.SourceId)}] {speaker}{line.Text}{Environment.NewLine}";
+            }));
     }
 
     private async void PauseResume_Click(object sender, RoutedEventArgs e)
@@ -853,6 +940,11 @@ public sealed class LiveTranscriptionWindow : Window
             {
                 LogException("Не удалось корректно завершить WASAPI аудиозахват.", exception);
                 throw;
+            }
+            if (capture.DroppedLiveFrames > _lastReportedCaptureQueueDrops)
+            {
+                _lastReportedCaptureQueueDrops = capture.DroppedLiveFrames;
+                AppendDiagnostic("WARN", $"Live capture: всего отброшено preview-кадров: {_lastReportedCaptureQueueDrops}. WAV записывался независимо.");
             }
         }
         Exception? recordingFailure = null;
@@ -1046,6 +1138,26 @@ public sealed class LiveTranscriptionWindow : Window
             row.Children.Add(actions);
             row.Children.Add(new Separator { Margin = new WpfThickness(0, 8, 0, 0) });
             _queueRows.Children.Add(row);
+        }
+    }
+
+    private async Task<PersonalHubSpeakerProfileCacheDto?> LoadSpeakerProfileCacheAsync()
+    {
+        try
+        {
+            var credentials = await _credentialStore.LoadAsync()
+                ?? throw new InvalidOperationException("PersonalHub credentials are not configured.");
+            using var client = new PersonalHubClient(credentials, credentialStore: _credentialStore);
+            var cache = await client.GetSpeakerProfileCacheAsync();
+            AppendDiagnostic("INFO", $"PersonalHub ECAPA cache: {cache.Profiles.Length} активных профилей.");
+            return cache;
+        }
+        catch (Exception exception)
+        {
+            // Profile cache is an optional live enhancement. The recording and
+            // source-separated ASR/DIART path must still work without media:read.
+            LogException("Не удалось получить ECAPA profile cache PersonalHub; live-сопоставление известных профилей отключено.", exception);
+            return null;
         }
     }
 

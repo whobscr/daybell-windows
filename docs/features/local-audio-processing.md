@@ -69,9 +69,10 @@ The client must not invent a global identity from a recording-local diarization 
 
 ### Local profile cache and matching
 
-- PersonalHub is authoritative for owner-scoped speaker profiles and currently performs canonical profile matching.
-- The Windows client computes recording-local diarization and ECAPA embeddings; it does not currently download a profile cache or perform local canonical profile matching.
-- Do not claim local profile matching is implemented until an authorized synchronization contract, local matcher, policy-version handling and tests exist.
+- PersonalHub is authoritative for owner-scoped speaker profiles and performs canonical matching when final local results are submitted.
+- The live preview additionally retrieves the owner's compatible profile cache once per session through GET /v1/media/speaker-profiles/cache (media:read), validates the embedding contract, and performs local ECAPA matching for live labels.
+- Live matching uses the same speechbrain/spkrec-ecapa-voxceleb / personalhub-ecapa-v1 contract and the canonical 0.55 cosine threshold / 0.08 best-vs-second margin. It runs on CPU and does not enroll profiles or upload embeddings.
+- If the cache, model or compatible metadata is unavailable, live speaker identity remains unknown; the preview does not guess from raw DIART labels.
 - Manual corrections must be represented explicitly and must not silently enroll or rewrite a global profile.
 
 ### New profiles created by Windows
@@ -99,7 +100,7 @@ For a successful local run, submit only structured results and speaker-profile d
 - newly confirmed profile embeddings and their metadata;
 - ASR, diarization and embedding model identifiers/versions, preprocessing configuration, and processing provenance.
 
-The exact endpoint and schema must be agreed with PersonalHub before implementation. The API must support idempotent retries and must not create duplicate transcripts, speaker profiles, samples, or meeting-intelligence jobs. A successful result submission should persist transcript/profile changes and enqueue the existing asynchronous AI analysis without making the client wait for Qwen inference.
+The implemented endpoints are GET /v1/media/speaker-profiles/cache and POST /v1/media/meetings/{occurrence_id}/local-results. The result API supports owner authorization, schema/model compatibility validation and idempotent retries; it does not accept audio. PersonalHub persists the transcript/profile changes and enqueues the existing asynchronous AI analysis without making the client wait for Qwen inference.
 
 ## 7. GPU and model resource management
 
@@ -149,7 +150,7 @@ Each stage has an independent device preference (`auto`, `cpu`, or `cuda`, where
 
 ## 9. Live capture and user interface boundary
 
-The repository contains live WASAPI capture primitives and bounded ASR/recording queues. This does not mean a complete tray-launched live transcription workspace is available to the user. The separate WPF live transcription window and its full lifecycle are outside the currently verified workflow. Treat this as a documented scope boundary, not an active implementation checklist.
+The WPF live transcription window captures synchronized WASAPI microphone and loopback frames. The Python sidecar runs independent T-one streams and source-specific DIART timelines, aligns finalized utterances to timestamped speaker turns using a processed-time watermark, and performs optional ECAPA profile matching from the session-scoped PersonalHub cache. Live preview is best-effort; the independent WAV queue remains the source of truth. The preview queue is bounded and reports dropped frames without stopping WAV recording.
 
 
 ## 10. Durability, privacy and acceptance criteria
@@ -167,7 +168,7 @@ The repository contains live WASAPI capture primitives and bounded ASR/recording
 
 ## 11. Implementation status
 
-Implemented in code: persisted opt-in preference (disabled by default), isolated Python sidecar, JSON-lines protocol v1, private Python bootstrap, allowlisted model downloader, isolated pinned ML dependency manager, local media inspection and synchronized multi-track mixing, final faster-whisper ASR, pyannote Community-1 diarization, SpeechBrain ECAPA embeddings, GPU diagnostics/planning, and protected/idempotent PersonalHub result submission. PersonalHub performs authoritative speaker-profile matching; local profile matching is not implemented. Batched Whisper now processes long recordings as timestamp-offset chunks, and PyAV container offsets use the correct time base. Live WASAPI capture uses a separate non-dropping recording queue and a best-effort bounded ASR queue; source mixing is paced from available samples rather than a fixed 100 ms timer. Interrupted WAVs are repaired during startup recovery. Physical Windows validation is still required for actual WASAPI device behavior, PyAV/FFmpeg decoding, CTranslate2 CUDA DLL compatibility, pyannote/SpeechBrain execution, GTX 1650 4 GB memory pressure, long recordings, Russian word error rate and diarization quality. Live capture recovery and production-grade GPU resource budgeting still need end-to-end hardware validation.
+Implemented in code: persisted opt-in preference (disabled by default), isolated Python sidecar, JSON-lines protocol v1, private Python bootstrap, allowlisted model downloader, isolated pinned ML dependency manager, local media inspection and synchronized multi-track mixing, final faster-whisper ASR, pyannote Community-1 diarization, SpeechBrain ECAPA embeddings, GPU diagnostics/planning, and protected/idempotent PersonalHub result submission. PersonalHub remains authoritative for canonical profiles; the live preview downloads the compatible profile cache once per session and applies conservative local ECAPA matching. Live WASAPI capture feeds independent T-one streams for microphone and loopback, with source-specific DIART windows, absolute capture sample offsets, timestamp-watermark finalization, ECAPA cluster reconciliation, bounded preview/DIART queues and observable drops. AEC3 remains opt-in and affects only the live microphone path; raw WAV recording remains independent. Batched Whisper processes long recordings as timestamp-offset chunks, and PyAV container offsets use the correct time base. Interrupted WAVs are repaired during startup recovery. Physical Windows validation is still required for WASAPI device behavior, AEC delay/convergence, PyAV/FFmpeg decoding, CTranslate2 CUDA DLL compatibility, pyannote/SpeechBrain execution, GTX 1650 4 GB memory pressure, long recordings, Russian WER and diarization/profile accuracy.
 
 ## Scope and verification boundary
 
