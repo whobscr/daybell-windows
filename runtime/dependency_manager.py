@@ -264,6 +264,7 @@ def install(profile: str) -> dict:
         # Add only the two small Python packages in place; do not reinstall or
         # resolve dependencies for the user's working CUDA/pyannote stack.
         marker = profile_install_marker(profile)
+        marker.parent.mkdir(parents=True, exist_ok=True)
         try:
             with marker.open("x", encoding="utf-8") as marker_file:
                 json.dump({"profile": profile, "started_at": time.time(),
