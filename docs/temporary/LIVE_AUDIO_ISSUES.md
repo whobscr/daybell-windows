@@ -203,3 +203,18 @@ Track at least: ASR word error rate, diarization error rate, speaker-attribution
 - [Current repository status](../CURRENT_STATUS.md)
 - [Local audio processing architecture and contracts](../features/local-audio-processing.md)
 - [PersonalHub Windows audio contract](https://github.com/whobscr/personal-hub/blob/main/docs/audio/WINDOWS_CLIENT_CONTRACT.md)
+
+
+## 7. Implemented timeline and queue-observability foundation
+
+The live runtime now maintains a sample-count-based session timeline for accepted 16 kHz frames. DIART turns are indexed by their timestamp intervals; overlapping outputs from adjacent DIART windows are coalesced. Final T-one utterances are attributed only when one speaker has sufficient temporal coverage and a clear lead over competing speakers. Ambiguous or insufficiently covered utterances remain unattributed. The Windows UI no longer labels final text with the most recently received DIART event; partial text is also shown without a potentially stale speaker label.
+
+The live DIART worker exposes submitted/processed frame counts, queue depth, rejected frames, worker liveness and worker error in each live response. Its queue remains bounded; a full queue is reported as a rejection and is not silently treated as successfully processed audio.
+
+**Important limitations of this first implementation tranche:**
+
+- DIART is asynchronous. This version attributes against turns available when the ASR endpoint is emitted; it does not yet revise an already displayed utterance when a late DIART window completes. The next tranche must add bounded late-result reconciliation.
+- Source-separated mic/loopback capture and stereo WAV are implemented, but live ASR still consumes the current combined/AEC-processed stream. Independent source-labelled ASR streams are not yet implemented.
+- Live ECAPA matching against the PersonalHub profile-cache endpoint is not yet implemented. The server contract exists; the Windows client must add authorized cache retrieval, compatible embedding extraction, conservative matching and result submission.
+- DIART cluster identity is still recording-local. Cross-window cluster reconciliation beyond overlapping-turn coalescing remains to be implemented and validated.
+- These changes are algorithmically unit-testable, but AEC/diarization quality and long-session drift still require physical Windows testing.
