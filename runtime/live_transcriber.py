@@ -34,6 +34,14 @@ class LiveTranscriber:
             self._stream = self._recognizer.create_stream()
         self._sample_rate = 16000
         self._diarizer = diarizer
+        self._aec = None
+        self._enable_aec = bool(enable_aec)
+        if self._enable_aec:
+            from pywebrtc_audio import AudioProcessor
+            # Keep noise suppression and AGC off in the first experiment to isolate AEC.
+            self._aec = AudioProcessor(sample_rate=16000, num_channels=1,
+                echo_cancellation=True, noise_suppression=False,
+                auto_gain_control=False, stream_delay_ms=0)
         self._diarization_error = None
         if self._stream is not None:
             self._stream.accept_waveform(
