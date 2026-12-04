@@ -1,6 +1,6 @@
 #define MyAppName "DayBell"
 #ifndef AppVersion
-  #define AppVersion "0.1.117"
+  #define AppVersion "0.1.118"
 #endif
 #define MyAppVersion AppVersion
 #define MyAppPublisher "DayBell"
