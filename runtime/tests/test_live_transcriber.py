@@ -158,6 +158,18 @@ class LiveTranscriberTests(unittest.TestCase):
         result = self.transcriber.finish()
         self.assertEqual(result["final_text"], "финальный текст")
 
+    def test_can_run_without_live_asr(self):
+        transcriber = LiveTranscriber(None, enable_asr=False)
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        result = transcriber.accept_base64(
+            base64.b64encode(samples.tobytes()).decode("ascii"), 16000
+        )
+        self.assertEqual(result["partial_text"], "")
+        self.assertEqual(result["final_text"], "")
+        self.assertFalse(result["endpoint"])
+        self.assertEqual(result["speaker_updates"], [])
+        self.assertEqual(transcriber.finish()["final_text"], "")
+
     def test_rejects_non_finite_samples(self):
         samples = FakeNumpy.array([float("nan")], dtype=FakeNumpy.float32)
         with self.assertRaises(ValueError):
