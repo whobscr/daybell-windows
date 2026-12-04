@@ -19,7 +19,6 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     private const int TargetBufferSamples = OutputSampleRate / 5;
     private readonly bool _captureMicrophone;
     private readonly bool _captureSystemAudio;
-    private readonly bool _preserveSeparateSources;
     private readonly string? _microphoneDeviceId;
     private readonly string? _systemDeviceId;
     private readonly ConcurrentQueue<float[]> _microphoneChunks = new();
@@ -45,12 +44,11 @@ public sealed class WasapiLiveAudioCapture : IAsyncDisposable
     private long _lastSystemCallback;
 
     public WasapiLiveAudioCapture(bool captureMicrophone, bool captureSystemAudio,
-        string? microphoneDeviceId = null, string? systemDeviceId = null, bool preserveSeparateSources = false)
+        string? microphoneDeviceId = null, string? systemDeviceId = null)
     {
         if (!captureMicrophone && !captureSystemAudio) throw new ArgumentException("Выберите микрофон и/или системный звук.");
         _captureMicrophone = captureMicrophone;
         _captureSystemAudio = captureSystemAudio;
-        _preserveSeparateSources = preserveSeparateSources;
         _microphoneDeviceId = microphoneDeviceId;
         _systemDeviceId = systemDeviceId;
     }
