@@ -147,15 +147,10 @@ Each stage has an independent device preference (`auto`, `cpu`, or `cuda`, where
 **Current limitation:** this is the persisted configuration surface, not a claim that every stage is already configurable at runtime. The currently registered sidecar model is T-one and it reports CPU execution. Final ASR, diarization and embedding selections, CUDA routing, VRAM budgeting, batching and concurrency become effective only when their stage adapters consume these settings. Keep the default server-side PersonalHub processing path unchanged until that pipeline is connected and validated.
 
 
-## 9. Live transcription window and tray lifecycle
+## 9. Live capture and user interface boundary
 
-Add a separate WPF transcription window opened by its own item in the existing system-tray menu. It must use the existing single application instance and lifecycle coordinator; it must not start a second DayBell process.
+The repository contains live WASAPI capture primitives and bounded ASR/recording queues. This does not mean a complete tray-launched live transcription workspace is available to the user. The separate WPF live transcription window and its full lifecycle are outside the currently verified workflow. Treat this as a documented scope boundary, not an active implementation checklist.
 
-The window should provide live provisional/finalized transcript segments with timestamps, speaker labels that can be updated as diarization catches up, auto-scroll with a user-controlled pause, capture source selection/status (microphone, system audio, or both), start/pause/resume/stop controls, ASR/diarization status and approximate latency, manual speaker naming/correction, and clear local-engine/GPU status.
-
-Opening the window alone must not silently start recording. Capture starts only after an explicit user action. Persist session state/checkpoints so the UI can recover after a client restart without pretending capture continued while the app was closed.
-
-Live diarization may lag behind live ASR. Speaker labels are provisional until reconciled by the final diarization pass. Never promise instantaneous or certain speaker identity.
 
 ## 10. Durability, privacy and acceptance criteria
 
@@ -174,6 +169,6 @@ Live diarization may lag behind live ASR. Speaker labels are provisional until r
 
 Implemented in code: persisted opt-in preference (disabled by default), isolated Python sidecar, JSON-lines protocol v1, private Python bootstrap, allowlisted model downloader, isolated pinned ML dependency manager, local media inspection and synchronized multi-track mixing, final faster-whisper ASR, pyannote Community-1 diarization, SpeechBrain ECAPA embeddings, GPU diagnostics/planning, and protected/idempotent PersonalHub result submission. PersonalHub performs authoritative speaker-profile matching; local profile matching is not implemented. Batched Whisper now processes long recordings as timestamp-offset chunks, and PyAV container offsets use the correct time base. Live WASAPI capture uses a separate non-dropping recording queue and a best-effort bounded ASR queue; source mixing is paced from available samples rather than a fixed 100 ms timer. Interrupted WAVs are repaired during startup recovery. Physical Windows validation is still required for actual WASAPI device behavior, PyAV/FFmpeg decoding, CTranslate2 CUDA DLL compatibility, pyannote/SpeechBrain execution, GTX 1650 4 GB memory pressure, long recordings, Russian word error rate and diarization quality. Live capture recovery and production-grade GPU resource budgeting still need end-to-end hardware validation.
 
-## Scope boundary
+## Scope and verification boundary
 
 The optional local processing path is implemented as a client capability, but hardware-dependent behavior remains subject to physical validation. This document is a behavior and operations contract, not an implementation plan. Do not treat unvalidated hardware scenarios as queued development work.
