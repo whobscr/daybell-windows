@@ -94,6 +94,12 @@ public sealed class LiveRecordingQueueService
 
     public void Enqueue(Guid occurrenceId, string audioPath, bool useLocal)
     {
+        // Persist an intentionally selected server route before starting background
+        // work. If Windows exits before upload/enqueue completes, RestoreAsync must
+        // resume server delivery instead of silently switching the recording to GPU.
+        if (!useLocal)
+            File.WriteAllText(audioPath + ".server", "1");
+
         var item = new LiveRecordingQueueItem(occurrenceId, audioPath, useLocal);
         AddItem(item, startProcessing: true);
     }
