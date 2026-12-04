@@ -167,7 +167,8 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
             _generationActive = false;
             UpdateGenerationControls();
             _selectedConversationId = conversation.Id;
-        ConversationTitle.Text = conversation.Title;
+            RefreshConversationPage();
+            ConversationTitle.Text = conversation.Title;
         _messages.Clear();
         StatusText.Text = "Загрузка истории…";
         try
@@ -203,7 +204,6 @@ public partial class AiChatWindow : System.Windows.Controls.UserControl
 
             await _client.DeleteAiConversationAsync(conversationId);
             _allConversations.RemoveAll(item => item.Id == conversationId);
-            RefreshConversationPage();
         }
         catch (Exception exception)
         {
