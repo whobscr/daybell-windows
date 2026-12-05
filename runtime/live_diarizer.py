@@ -34,14 +34,20 @@ class LiveDiarizer:
                  pipeline=None, numpy_module=None, sliding_window_types=None,
                  embedding_model_directory: str | None = None,
                  speaker_profiles: dict | None = None, queue_size: int = 50,
-                 identity_registry=None):
+                 identity_registry=None, pipeline_factory=None):
         if numpy_module is None:
             import numpy as np
             numpy_module = np
         self._np = numpy_module
         self._pipeline = pipeline
+        self._pipeline_factory = pipeline_factory
+        self._pipelines: dict[str, object] = {}
         self._sliding_window_types = sliding_window_types
-        if self._pipeline is None:
+        if self._pipeline_factory is None and self._pipeline is not None:
+            # Tests and custom integrations may inject a ready pipeline. Production
+            # creates a distinct stateful DIART pipeline for each capture source.
+            self._pipeline_factory = lambda _source_id: self._pipeline
+        if self._pipeline_factory is None:
             import torch
             from speechbrain_compat import apply_speechbrain_compat
 
@@ -76,7 +82,9 @@ class LiveDiarizer:
                 duration=self.WINDOW_SECONDS, step=self.STEP_SECONDS,
                 latency=self.LATENCY_SECONDS, max_speakers=8,
                 device=torch.device("cuda"), sample_rate=self.SAMPLE_RATE)
-            self._pipeline = SpeakerDiarization(config)
+            # SpeakerDiarization owns mutable online-clustering and aggregation
+            # state. Share lazy model wrappers, never the stateful pipeline itself.
+            self._pipeline_factory = lambda _source_id: SpeakerDiarization(config)
             self._sliding_window_types = (SlidingWindow, SlidingWindowFeature)
 
         self._window_samples = int(self.WINDOW_SECONDS * self.SAMPLE_RATE)
@@ -100,12 +108,16 @@ class LiveDiarizer:
         # identity is always source-scoped.
         self._speaker_tracks: dict[str, list[dict]] = {}
         self._speaker_labels: dict[str, str] = {}
+        # SpeakerDiarization uses online clustering: its output speaker labels
+        # are stable for the lifetime of that source's pipeline, not window-local.
+        self._diart_speaker_ids: dict[tuple[str, str], str] = {}
         self._identity_aliases: dict[tuple[str, str], str] = {}
         self._next_display_speaker = 1
         self._speaker_turns_emitted = 0
         self._speaker_clusters_created = 0
         self._speaker_identity_matches = 0
         self._speaker_temporal_matches = 0
+        self._speaker_diart_matches = 0
         self._speaker_identity_unresolved = 0
         if self._identity_registry is None and embedding_model_directory:
             from live_speaker_identity import LiveSpeakerIdentityRegistry
@@ -177,6 +189,7 @@ class LiveDiarizer:
             "speaker_clusters_created": self._speaker_clusters_created,
             "speaker_identity_matches": self._speaker_identity_matches,
             "speaker_temporal_matches": self._speaker_temporal_matches,
+            "speaker_diart_matches": self._speaker_diart_matches,
             "speaker_identity_unresolved": self._speaker_identity_unresolved,
         }
 
@@ -209,6 +222,15 @@ class LiveDiarizer:
                 return
             finally:
                 self._input_queue.task_done()
+
+    def _pipeline_for(self, source_id: str):
+        pipeline = self._pipelines.get(source_id)
+        if pipeline is None:
+            if self._pipeline_factory is None:
+                raise RuntimeError("Live DIART pipeline factory is not configured")
+            pipeline = self._pipeline_factory(source_id)
+            self._pipelines[source_id] = pipeline
+        return pipeline
 
     def _state(self, source_id: str) -> _StreamState:
         state = self._streams.get(source_id)
@@ -342,15 +364,19 @@ class LiveDiarizer:
 
             temporal_track = self._find_temporal_speaker_track(
                 source_id, spans, used_speaker_ids)
+            diart_key = (source_id, local_speaker)
+            diart_speaker_id = self._diart_speaker_ids.get(diart_key)
             if identity is not None:
                 self._speaker_identity_matches += 1
                 identity_key = str(identity["speaker_id"])
                 alias_key = (source_id, identity_key)
                 speaker_id = self._identity_aliases.get(alias_key)
                 if speaker_id is None and temporal_track is not None:
-                    # A short initial turn may get a temporal ID before enough
-                    # clean speech is available for ECAPA. Preserve it afterwards.
+                    # Preserve a provisional ID when ECAPA becomes available later.
                     speaker_id = temporal_track["speaker_id"]
+                    self._identity_aliases[alias_key] = speaker_id
+                if speaker_id is None and diart_speaker_id is not None:
+                    speaker_id = diart_speaker_id
                     self._identity_aliases[alias_key] = speaker_id
                 if speaker_id is None:
                     if identity.get("identity_kind") == "personalhub_profile":
@@ -375,10 +401,20 @@ class LiveDiarizer:
                 self._speaker_temporal_matches += 1
                 speaker_id = temporal_track["speaker_id"]
                 label = temporal_track["label"]
+            elif diart_speaker_id is not None:
+                # The online cluster label is stable across sequential windows
+                # within this source's dedicated SpeakerDiarization instance.
+                self._speaker_diart_matches += 1
+                speaker_id = diart_speaker_id
+                label = self._speaker_labels.get(speaker_id)
+                if not label:
+                    label = f"Говорящий {self._next_display_speaker}"
+                    self._next_display_speaker += 1
             else:
                 self._speaker_identity_unresolved += 1
                 speaker_id, label = self._new_live_speaker(source_id)
 
+            self._diart_speaker_ids[diart_key] = speaker_id
             used_speaker_ids.add(speaker_id)
             self._record_speaker_track(source_id, speaker_id, label, spans)
             for start, end in spans:
@@ -439,7 +475,7 @@ class LiveDiarizer:
                     duration=sample_period, step=sample_period)
                 wave = SlidingWindowFeature(chunk.reshape(-1, 1), window)
 
-            for annotation, _waveform in self._pipeline([wave]):
+            for annotation, _waveform in self._pipeline_for(source_id)([wave]):
                 updates.extend(self._resolve_window_speakers(
                     source_id, window_start_sample, chunk, annotation))
 
