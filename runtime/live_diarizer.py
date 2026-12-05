@@ -112,7 +112,6 @@ class LiveDiarizer:
         self._speaker_identity_matches = 0
         self._speaker_temporal_matches = 0
         self._speaker_diart_matches = 0
-        self._active_identity_speaker: str | None = None
         self._speaker_identity_unresolved = 0
         if self._identity_registry is None and embedding_model_directory:
             from live_speaker_identity import LiveSpeakerIdentityRegistry
@@ -244,15 +243,15 @@ class LiveDiarizer:
         self._speaker_clusters_created += 1
         return speaker_id, label
 
-    def _profile_label_for_new_cluster(self, source_id: str, start_seconds: float,
-                                       chunk, spans: list[tuple[float, float]],
+    def _profile_label_for_new_cluster(self, source_id: str, diart_cluster: str,
+                                       start_seconds: float, chunk, spans: list[tuple[float, float]],
                                        spans_by_speaker: dict[str, list[tuple[float, float]]]) -> dict | None:
         """Optionally resolve a newly observed DIART cluster to a PersonalHub profile."""
         if self._identity_registry is None:
             return None
         clean_spans = list(spans)
         for other_speaker, other_spans in spans_by_speaker.items():
-            if other_speaker == self._active_identity_speaker:
+            if other_speaker == diart_cluster:
                 continue
             for other_start, other_end in other_spans:
                 remaining = []
@@ -303,14 +302,13 @@ class LiveDiarizer:
             if speaker_id is None:
                 speaker_id, label = self._new_live_speaker(source_id)
                 self._diart_speaker_ids[diart_key] = speaker_id
-                self._speaker_identity_unresolved += 1
-                self._active_identity_speaker = diart_cluster
                 identity = self._profile_label_for_new_cluster(
-                    source_id, start_seconds, chunk, spans, spans_by_speaker)
-                self._active_identity_speaker = None
+                    source_id, diart_cluster, start_seconds, chunk, spans, spans_by_speaker)
                 if identity is not None:
                     label = str(identity.get("label") or "Известный говорящий")
                     self._speaker_identity_matches += 1
+                else:
+                    self._speaker_identity_unresolved += 1
                 self._speaker_labels[speaker_id] = label
             else:
                 self._speaker_diart_matches += 1
