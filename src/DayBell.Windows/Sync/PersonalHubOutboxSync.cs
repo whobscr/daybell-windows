@@ -8,7 +8,7 @@ using DayBell.Core.Recurrence;
 
 namespace DayBell.Windows.Sync;
 
-public sealed record OutboxSyncResult(int Committed, int Conflicts, int Retried, bool StoppedByNetworkFailure);
+public sealed record OutboxSyncResult(int Committed, int Conflicts, int Retried, bool StoppedByNetworkFailure, int Failed = 0);
 
 /// <summary>Dispatches durable local mutations to PersonalHub in per-aggregate FIFO order.</summary>
 public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient client)
@@ -21,6 +21,7 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
         var conflicts = 0;
         var retried = 0;
         var stoppedByNetworkFailure = false;
+        var failed = 0;
 
         // Re-read after each commit: the next mutation for this aggregate can now
         // safely use the revision returned by the server.
@@ -70,24 +71,25 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 if (next.AggregateType == "meeting")
                 {
                     var meeting = Deserialize<Meeting>(next.PayloadJson);
+                    var updatedAt = ReadMutationUpdatedAt(next);
                     if (deleted)
                     {
                         if (revision is null)
                         {
                             // A create that was locally deleted before first sync is still
                             // sent first (FIFO); this branch is only a defensive guard.
-                            await store.MarkMutationConflictAsync(next.MutationId, "Cannot delete a meeting that has never been committed by PersonalHub.", cancellationToken);
-                            conflicts++;
+                            await store.MarkMutationCommittedAsync(next.MutationId, cancellationToken);
+                            committed++;
                             continue;
                         }
-                        var result = await client.DeleteMeetingAsync(next.AggregateId, next.MutationId, revision.Value, cancellationToken);
+                        var result = await client.DeleteMeetingAsync(next.AggregateId, next.MutationId, revision.Value, updatedAt, cancellationToken);
                         serverRevision = ReadRevision(result);
                     }
                     else
                     {
                         var response = revision is null
-                            ? await client.CreateMeetingAsync(meeting, next.MutationId, cancellationToken)
-                            : await client.UpdateMeetingAsync(meeting, next.MutationId, revision.Value, cancellationToken);
+                            ? await client.CreateMeetingAsync(meeting, next.MutationId, updatedAt, cancellationToken)
+                            : await client.UpdateMeetingAsync(meeting, next.MutationId, revision.Value, updatedAt, cancellationToken);
                         serverRevision = response.Revision;
                         await store.CompleteMutationAsync(next.MutationId, serverRevision, cancellationToken: cancellationToken);
                         var snapshot = new PersonalHubSnapshot([response], []).ToDomainSnapshot();
@@ -99,22 +101,23 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 else if (next.AggregateType == "series")
                 {
                     var series = Deserialize<WeeklyRecurrence>(next.PayloadJson);
+                    var updatedAt = ReadMutationUpdatedAt(next);
                     if (deleted)
                     {
                         if (revision is null)
                         {
-                            await store.MarkMutationConflictAsync(next.MutationId, "Cannot delete a recurrence series that has never been committed by PersonalHub.", cancellationToken);
-                            conflicts++;
+                            await store.MarkMutationCommittedAsync(next.MutationId, cancellationToken);
+                            committed++;
                             continue;
                         }
-                        var result = await client.DeleteSeriesAsync(next.AggregateId, next.MutationId, revision.Value, cancellationToken);
+                        var result = await client.DeleteSeriesAsync(next.AggregateId, next.MutationId, revision.Value, updatedAt, cancellationToken);
                         serverRevision = ReadRevision(result);
                     }
                     else
                     {
                         var response = revision is null
-                            ? await client.CreateSeriesAsync(series, next.MutationId, cancellationToken)
-                            : await client.UpdateSeriesAsync(series, next.MutationId, revision.Value, cancellationToken);
+                            ? await client.CreateSeriesAsync(series, next.MutationId, updatedAt, cancellationToken)
+                            : await client.UpdateSeriesAsync(series, next.MutationId, revision.Value, updatedAt, cancellationToken);
                         serverRevision = response.Revision;
                         await store.CompleteMutationAsync(next.MutationId, serverRevision, cancellationToken: cancellationToken);
                         var snapshot = new PersonalHubSnapshot([], [response]).ToDomainSnapshot();
@@ -125,25 +128,67 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 }
                 else
                 {
-                    await store.MarkMutationConflictAsync(next.MutationId, $"Unsupported aggregate type: {next.AggregateType}", cancellationToken);
-                    conflicts++;
+                    await store.MarkMutationFailedAsync(next.MutationId, $"Unsupported aggregate type: {next.AggregateType}", cancellationToken);
+                    failed++;
                     continue;
                 }
 
                 await store.CompleteMutationAsync(next.MutationId, serverRevision, deleted: true, cancellationToken);
                 committed++;
             }
-            catch (HttpRequestException exception) when ((int?)exception.StatusCode == 409)
+            catch (HttpRequestException exception) when ((int?)exception.StatusCode is 409 or 404 or 410)
             {
-                await store.MarkMutationConflictAsync(next.MutationId, exception.Message, cancellationToken);
-                conflicts++;
+                try
+                {
+                    var latestSnapshot = await client.GetSnapshotAsync(cancellationToken);
+                    await store.MarkMutationConflictAsync(next.MutationId, exception.Message, cancellationToken);
+                    var latestLocal = (await store.GetConflictedMutationsAsync(cancellationToken))
+                        .FirstOrDefault(item => item.AggregateType == next.AggregateType && item.AggregateId == next.AggregateId);
+                    if (latestLocal is null)
+                        throw new InvalidOperationException("The conflicted local mutation could not be found.");
+
+                    var serverRecordExists = next.AggregateType == "meeting"
+                        ? latestSnapshot.Meetings.Any(item => item.Id == next.AggregateId)
+                        : latestSnapshot.RecurrenceSeries.Any(item => item.Id == next.AggregateId);
+                    var serverUpdatedAt = next.AggregateType == "meeting"
+                        ? latestSnapshot.Meetings.FirstOrDefault(item => item.Id == next.AggregateId)?.UpdatedAt
+                        : latestSnapshot.RecurrenceSeries.FirstOrDefault(item => item.Id == next.AggregateId)?.UpdatedAt;
+                    var serverHasDeletedParent = false;
+                    if (next.AggregateType == "meeting")
+                    {
+                        using var localPayload = JsonDocument.Parse(latestLocal.PayloadJson);
+                        if ((localPayload.RootElement.TryGetProperty("recurrenceSeriesId", out var parentId) ||
+                             localPayload.RootElement.TryGetProperty("RecurrenceSeriesId", out parentId)) &&
+                            parentId.ValueKind == JsonValueKind.String)
+                        {
+                            serverHasDeletedParent = latestSnapshot.RecurrenceSeries.All(item =>
+                                item.Id.ToString() != parentId.GetString() || item.DeletedAt is not null);
+                        }
+                    }
+
+                    var localIsNewer = !serverRecordExists ||
+                        (serverUpdatedAt is { } timestamp && latestLocal.CreatedAt > timestamp);
+                    if (localIsNewer && !serverHasDeletedParent)
+                        await store.ResolveConflictKeepLocalAsync(next.MutationId, latestSnapshot.ToDomainSnapshot(), cancellationToken);
+                    else
+                        await store.ResolveConflictKeepServerAsync(next.MutationId, latestSnapshot.ToDomainSnapshot(), cancellationToken);
+                    conflicts++;
+                }
+                catch (HttpRequestException snapshotError)
+                {
+                    await store.RecordMutationFailureAsync(next.MutationId, snapshotError.Message, cancellationToken);
+                    retried++;
+                    stoppedByNetworkFailure = true;
+                    break;
+                }
             }
             catch (HttpRequestException exception) when (exception.StatusCode is not null &&
-                (int)exception.StatusCode is 400 or 404 or 410 or 422)
+                (int)exception.StatusCode is 400 or 422)
             {
-                // Invalid payload or a missing/deleted parent requires explicit repair.
-                await store.MarkMutationConflictAsync(next.MutationId, exception.Message, cancellationToken);
-                conflicts++;
+                // Validation errors are not concurrent edits. Keep the failed mutation for diagnostics,
+                // but do not block later user edits or expose a manual conflict-resolution workflow.
+                await store.MarkMutationFailedAsync(next.MutationId, exception.Message, cancellationToken);
+                failed++;
             }
             catch (HttpRequestException exception) when (exception.StatusCode is not null)
             {
@@ -170,7 +215,23 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
             }
         }
 
-        return new OutboxSyncResult(committed, conflicts, retried, stoppedByNetworkFailure);
+        return new OutboxSyncResult(committed, conflicts, retried, stoppedByNetworkFailure, failed);
+    }
+
+    private static DateTimeOffset? ReadMutationUpdatedAt(OutboxMutation mutation)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(mutation.PayloadJson);
+            if (document.RootElement.TryGetProperty("updated_at", out var value) &&
+                value.ValueKind == JsonValueKind.String &&
+                DateTimeOffset.TryParse(value.GetString(), out var parsed))
+                return parsed;
+        }
+        catch (JsonException) { }
+
+        // Old attempted mutations must be retried byte-for-byte to preserve their idempotency receipt.
+        return mutation.AttemptCount == 0 ? mutation.CreatedAt : null;
     }
 
     private static T Deserialize<T>(string json) =>

@@ -39,7 +39,6 @@ public partial class MainWindow : Window
     private NotesWindow? _notesPage;
     private ChecklistsWindow? _checklistsPage;
     private AiChatWindow? _aiChatPage;
-    private ConflictResolutionWindow? _conflictsPage;
     private PersonalHubSettingsWindow? _settingsPage;
     private CalendarWindow? _calendarPage;
 
@@ -127,7 +126,6 @@ public partial class MainWindow : Window
             ("checklists", ChecklistsNavButton),
             ("ai", AiChatNavButton),
             ("calendar", CalendarNavButton),
-            ("conflicts", ConflictsNavButton),
             ("settings", SettingsNavButton)
         };
         foreach (var (key, button) in buttons)
@@ -455,9 +453,9 @@ public partial class MainWindow : Window
             using var client = new PersonalHubClient(credentials, credentialStore: credentialStore);
             DiagnosticLog.Write("Sync", "Starting PersonalHub outbox synchronization.");
             var result = await new PersonalHubOutboxSync(_store, client).SyncAsync();
-            DiagnosticLog.Write("Sync", $"Outbox sync finished; committed={result.Committed}; conflicts={result.Conflicts}; networkFailure={result.StoppedByNetworkFailure}.");
+            DiagnosticLog.Write("Sync", $"Outbox sync finished; committed={result.Committed}; autoResolved={result.Conflicts}; failed={result.Failed}; networkFailure={result.StoppedByNetworkFailure}.");
             if (result.Conflicts > 0)
-                System.Diagnostics.Debug.WriteLine($"PersonalHub sync paused on {result.Conflicts} conflict(s).");
+                System.Diagnostics.Debug.WriteLine($"PersonalHub automatically reconciled {result.Conflicts} stale mutation(s).");
             if (result.StoppedByNetworkFailure)
                 System.Diagnostics.Debug.WriteLine("PersonalHub is unavailable; pending mutations remain in the local outbox.");
             if (result.StoppedByNetworkFailure)
@@ -657,17 +655,6 @@ public partial class MainWindow : Window
             await ReconcileScheduleAsync();
         }
         finally { _isFiring = false; }
-    }
-
-    private void ConflictResolution_Click(object sender, RoutedEventArgs e)
-    {
-        _conflictsPage ??= new ConflictResolutionWindow(_store, async () =>
-        {
-            await _viewModel.LoadAsync();
-            await ReconcileScheduleAsync();
-            await SyncOutboxAsync();
-        }, () => SetNavigationView("alarms"));
-        NavigateToPage(_conflictsPage, "conflicts");
     }
 
     private void PersonalHubSettings_Click(object sender, RoutedEventArgs e)

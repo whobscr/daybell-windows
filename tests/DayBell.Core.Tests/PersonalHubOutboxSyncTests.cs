@@ -187,7 +187,7 @@ public sealed class PersonalHubOutboxSyncTests
     }
 
     [Fact]
-    public async Task Revision_conflict_blocks_later_mutations_for_the_same_aggregate()
+    public async Task Later_local_edit_is_rebased_automatically_after_revision_conflict()
     {
         var path = NewPath();
         try
@@ -197,20 +197,112 @@ public sealed class PersonalHubOutboxSyncTests
             var meeting = new Meeting { Id = Guid.NewGuid(), MeetingAt = DateTimeOffset.UtcNow.AddHours(1), Title = "Conflict" };
             await store.SaveMeetingAsync(meeting);
             await store.SaveMeetingAsync(meeting with { Title = "Later edit" });
+            var latestLocal = (await store.GetPendingMutationsAsync()).Last();
+            var serverUpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+            var requests = new List<(HttpMethod Method, string Path, string? Body)>();
 
-            var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict)
+            string MeetingJson(string title, int revision, DateTimeOffset updatedAt) => JsonSerializer.Serialize(new
             {
-                Content = new StringContent("{\"detail\":{\"code\":\"revision_conflict\",\"current_revision\":3}}", Encoding.UTF8, "application/json")
-            }));
+                id = meeting.Id, starts_at = meeting.MeetingAt, title, source = "", description = "",
+                lead_minutes = 5, cancelled = false, completed = false, snooze_until = (DateTimeOffset?)null,
+                snooze_count = 0, recurrence_series_id = (Guid?)null, occurrence_date = (DateOnly?)null,
+                recurrence_exception = false, revision, deleted_at = (DateTimeOffset?)null,
+                updated_at = updatedAt, meeting_type_id = (Guid?)null, retain_media = false
+            });
+
+            var handler = new StubHandler(async (request, cancellationToken) =>
+            {
+                var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+                requests.Add((request.Method, request.RequestUri!.AbsolutePath, body));
+                if (request.Method == HttpMethod.Get)
+                {
+                    var json = request.RequestUri.AbsolutePath.EndsWith("/meetings", StringComparison.Ordinal)
+                        ? $"[{MeetingJson("Server version", 3, serverUpdatedAt)}]"
+                        : "[]";
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(json, Encoding.UTF8, "application/json")
+                    };
+                }
+                if (request.Method == HttpMethod.Post)
+                    return new HttpResponseMessage(HttpStatusCode.Conflict)
+                    {
+                        Content = new StringContent("{\"detail\":{\"code\":\"revision_conflict\",\"current_revision\":3}}", Encoding.UTF8, "application/json")
+                    };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(MeetingJson("Later edit", 4, latestLocal.CreatedAt), Encoding.UTF8, "application/json")
+                };
+            });
             using var client = new PersonalHubClient(new PersonalHubCredentials("http://localhost:8000", "test-token"), handler);
 
             var result = await new PersonalHubOutboxSync(store, client).SyncAsync();
 
             Assert.Equal(1, result.Conflicts);
-            Assert.True(await store.HasConflictedMutationAsync("meeting", meeting.Id));
-            var remaining = Assert.Single(await store.GetPendingMutationsAsync());
-            Assert.Equal("pending", remaining.Status);
-            Assert.Equal("Later edit", JsonDocument.Parse(remaining.PayloadJson).RootElement.GetProperty("Title").GetString());
+            Assert.Equal(1, result.Committed);
+            Assert.False(await store.HasConflictedMutationAsync("meeting", meeting.Id));
+            Assert.Empty(await store.GetPendingMutationsAsync());
+            Assert.Equal("Later edit", (await store.GetMeetingAsync(meeting.Id))!.Title);
+            var patch = Assert.Single(requests, request => request.Method == HttpMethod.Patch);
+            using var patchBody = JsonDocument.Parse(patch.Body!);
+            Assert.Equal(latestLocal.CreatedAt.ToUniversalTime(), patchBody.RootElement.GetProperty("updated_at").GetDateTimeOffset());
+            Assert.Equal(3, patchBody.RootElement.GetProperty("expected_revision").GetInt32());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
+            if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
+        }
+    }
+
+    [Fact]
+    public async Task Newer_server_edit_supersedes_older_local_mutation_automatically()
+    {
+        var path = NewPath();
+        try
+        {
+            await using var store = new SqliteDayBellStore(path);
+            await store.InitializeAsync();
+            var meeting = new Meeting { Id = Guid.NewGuid(), MeetingAt = DateTimeOffset.UtcNow.AddHours(1), Title = "Old local edit" };
+            await store.SaveMeetingAsync(meeting);
+            var serverUpdatedAt = DateTimeOffset.UtcNow.AddMinutes(1);
+            var handler = new StubHandler((request, _) =>
+            {
+                if (request.Method == HttpMethod.Post)
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict)
+                    {
+                        Content = new StringContent("{\"detail\":{\"code\":\"revision_conflict\",\"current_revision\":3}}", Encoding.UTF8, "application/json")
+                    });
+                var json = request.RequestUri!.AbsolutePath.EndsWith("/meetings", StringComparison.Ordinal)
+                    ? JsonSerializer.Serialize(new[]
+                    {
+                        new
+                        {
+                            id = meeting.Id, starts_at = meeting.MeetingAt, title = "Newer server edit",
+                            source = "", description = "", lead_minutes = 5, cancelled = false, completed = false,
+                            snooze_until = (DateTimeOffset?)null, snooze_count = 0, recurrence_series_id = (Guid?)null,
+                            occurrence_date = (DateOnly?)null, recurrence_exception = false, revision = 3,
+                            deleted_at = (DateTimeOffset?)null, updated_at = serverUpdatedAt,
+                            meeting_type_id = (Guid?)null, retain_media = false
+                        }
+                    })
+                    : "[]";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                });
+            });
+            using var client = new PersonalHubClient(new PersonalHubCredentials("http://localhost:8000", "test-token"), handler);
+
+            var result = await new PersonalHubOutboxSync(store, client).SyncAsync();
+
+            Assert.Equal(1, result.Conflicts);
+            Assert.Equal(0, result.Committed);
+            Assert.False(await store.HasConflictedMutationAsync("meeting", meeting.Id));
+            Assert.Empty(await store.GetPendingMutationsAsync());
+            Assert.Equal("Newer server edit", (await store.GetMeetingAsync(meeting.Id))!.Title);
         }
         finally
         {

@@ -75,7 +75,6 @@
               <TextBlock x:Name="RealtimeStatusDescription" Text="Изменения с телефона пока не поступают." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource DayBellMuted}" Margin="16,6,0,0" />
             </StackPanel>
           </Border>
-          <Button x:Name="ConflictsNavButton" Style="{StaticResource NavButton}" Click="ConflictResolution_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="AlertCircleOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Конфликты синхронизации" TextWrapping="Wrap" /></StackPanel></Button>
           <Button x:Name="SettingsNavButton" Style="{StaticResource NavButton}" Click="PersonalHubSettings_Click"><StackPanel Orientation="Horizontal"><materialDesign:PackIcon Kind="CogOutline" Width="18" Height="18" Margin="0,0,10,0" /><TextBlock Text="Настройки" /></StackPanel></Button>
           <TextBlock Text="DAYBELL FOR WINDOWS" FontSize="9" Foreground="{DynamicResource DayBellMuted}" Margin="8,16,0,0" />
         </StackPanel>

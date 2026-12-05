@@ -51,53 +51,79 @@ public sealed class PersonalHubClient : IDisposable
         return new PersonalHubSnapshot(meetings, series);
     }
 
-    public Task<PersonalHubMeetingDto> CreateMeetingAsync(Meeting meeting, Guid mutationId, CancellationToken cancellationToken = default) =>
-        SendAsync<PersonalHubMeetingDto>(HttpMethod.Post, "/v1/daybell/meetings", new
+    public Task<PersonalHubMeetingDto> CreateMeetingAsync(Meeting meeting, Guid mutationId, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
+    {
+        var body = new Dictionary<string, object?>
         {
-            id = meeting.Id, starts_at = meeting.MeetingAt, title = meeting.Title, source = meeting.Source,
-            description = meeting.Description, lead_minutes = meeting.LeadMinutes,
-            recurrence_series_id = meeting.RecurrenceSeriesId, occurrence_date = meeting.OccurrenceDate,
-            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId,
-            retain_media = meeting.RetainMedia, mutation_id = mutationId
-        }, cancellationToken);
+            ["id"] = meeting.Id, ["starts_at"] = meeting.MeetingAt, ["title"] = meeting.Title,
+            ["source"] = meeting.Source, ["description"] = meeting.Description,
+            ["lead_minutes"] = meeting.LeadMinutes, ["cancelled"] = meeting.Cancelled,
+            ["completed"] = meeting.Completed, ["snooze_until"] = meeting.SnoozeUntil,
+            ["snooze_count"] = meeting.SnoozeCount, ["recurrence_series_id"] = meeting.RecurrenceSeriesId,
+            ["occurrence_date"] = meeting.OccurrenceDate, ["recurrence_exception"] = meeting.IsRecurrenceException,
+            ["meeting_type_id"] = meeting.MeetingTypeId, ["retain_media"] = meeting.RetainMedia,
+            ["mutation_id"] = mutationId
+        };
+        if (updatedAt is not null) body["updated_at"] = updatedAt.Value;
+        return SendAsync<PersonalHubMeetingDto>(HttpMethod.Post, "/v1/daybell/meetings", body, cancellationToken);
+    }
 
-    public Task<PersonalHubMeetingDto> UpdateMeetingAsync(Meeting meeting, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
-        SendAsync<PersonalHubMeetingDto>(HttpMethod.Patch, $"/v1/daybell/meetings/{meeting.Id}", new
+    public Task<PersonalHubMeetingDto> UpdateMeetingAsync(Meeting meeting, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
+    {
+        var body = new Dictionary<string, object?>
         {
-            mutation_id = mutationId, expected_revision = expectedRevision, starts_at = meeting.MeetingAt,
-            title = meeting.Title, source = meeting.Source, description = meeting.Description,
-            lead_minutes = meeting.LeadMinutes, cancelled = meeting.Cancelled, completed = meeting.Completed,
-            snooze_until = meeting.SnoozeUntil, snooze_count = meeting.SnoozeCount,
-            recurrence_exception = meeting.IsRecurrenceException, meeting_type_id = meeting.MeetingTypeId,
-            retain_media = meeting.RetainMedia
-        }, cancellationToken);
+            ["mutation_id"] = mutationId, ["expected_revision"] = expectedRevision, ["starts_at"] = meeting.MeetingAt,
+            ["title"] = meeting.Title, ["source"] = meeting.Source, ["description"] = meeting.Description,
+            ["lead_minutes"] = meeting.LeadMinutes, ["cancelled"] = meeting.Cancelled, ["completed"] = meeting.Completed,
+            ["snooze_until"] = meeting.SnoozeUntil, ["snooze_count"] = meeting.SnoozeCount,
+            ["recurrence_exception"] = meeting.IsRecurrenceException, ["meeting_type_id"] = meeting.MeetingTypeId,
+            ["retain_media"] = meeting.RetainMedia
+        };
+        if (updatedAt is not null) body["updated_at"] = updatedAt.Value;
+        return SendAsync<PersonalHubMeetingDto>(HttpMethod.Patch, $"/v1/daybell/meetings/{meeting.Id}", body, cancellationToken);
+    }
 
-    public Task<JsonElement> DeleteMeetingAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
-        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/meetings/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+    public Task<JsonElement> DeleteMeetingAsync(Guid id, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
+    {
+        var timestamp = updatedAt is null ? string.Empty : $"&updated_at={Uri.EscapeDataString(updatedAt.Value.ToUniversalTime().ToString("O"))}";
+        return SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/meetings/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}{timestamp}", null, cancellationToken);
+    }
 
-    public Task<PersonalHubSeriesDto> CreateSeriesAsync(WeeklyRecurrence series, Guid mutationId, CancellationToken cancellationToken = default) =>
-        SendAsync<PersonalHubSeriesDto>(HttpMethod.Post, "/v1/daybell/series", new
+    public Task<PersonalHubSeriesDto> CreateSeriesAsync(WeeklyRecurrence series, Guid mutationId, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
+    {
+        var body = new Dictionary<string, object?>
         {
-            mutation_id = mutationId, id = series.Id, title = series.Title, source = series.Source,
-            description = series.Description, lead_minutes = series.LeadMinutes,
-            days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
-            weekday_times = ToWeekdayTimes(series), meeting_type_id = series.MeetingTypeId,
-            time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate
-        }, cancellationToken);
+            ["mutation_id"] = mutationId, ["id"] = series.Id, ["title"] = series.Title, ["source"] = series.Source,
+            ["description"] = series.Description, ["lead_minutes"] = series.LeadMinutes,
+            ["days_of_week_mask"] = series.DaysOfWeekMask, ["local_time_minutes"] = series.LocalTimeMinutes,
+            ["weekday_times"] = ToWeekdayTimes(series), ["meeting_type_id"] = series.MeetingTypeId,
+            ["time_zone_id"] = series.TimeZoneId, ["start_date"] = series.StartDate, ["end_date"] = series.EndDate,
+            ["active"] = series.IsActive
+        };
+        if (updatedAt is not null) body["updated_at"] = updatedAt.Value;
+        return SendAsync<PersonalHubSeriesDto>(HttpMethod.Post, "/v1/daybell/series", body, cancellationToken);
+    }
 
-    public Task<PersonalHubSeriesDto> UpdateSeriesAsync(WeeklyRecurrence series, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
-        SendAsync<PersonalHubSeriesDto>(HttpMethod.Patch, $"/v1/daybell/series/{series.Id}", new
+    public Task<PersonalHubSeriesDto> UpdateSeriesAsync(WeeklyRecurrence series, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
+    {
+        var body = new Dictionary<string, object?>
         {
-            mutation_id = mutationId, expected_revision = expectedRevision, title = series.Title,
-            source = series.Source, description = series.Description, lead_minutes = series.LeadMinutes,
-            days_of_week_mask = series.DaysOfWeekMask, local_time_minutes = series.LocalTimeMinutes,
-            weekday_times = ToWeekdayTimes(series), meeting_type_id = series.MeetingTypeId,
-            time_zone_id = series.TimeZoneId, start_date = series.StartDate, end_date = series.EndDate,
-            active = series.IsActive
-        }, cancellationToken);
+            ["mutation_id"] = mutationId, ["expected_revision"] = expectedRevision, ["title"] = series.Title,
+            ["source"] = series.Source, ["description"] = series.Description, ["lead_minutes"] = series.LeadMinutes,
+            ["days_of_week_mask"] = series.DaysOfWeekMask, ["local_time_minutes"] = series.LocalTimeMinutes,
+            ["weekday_times"] = ToWeekdayTimes(series), ["meeting_type_id"] = series.MeetingTypeId,
+            ["time_zone_id"] = series.TimeZoneId, ["start_date"] = series.StartDate, ["end_date"] = series.EndDate,
+            ["active"] = series.IsActive
+        };
+        if (updatedAt is not null) body["updated_at"] = updatedAt.Value;
+        return SendAsync<PersonalHubSeriesDto>(HttpMethod.Patch, $"/v1/daybell/series/{series.Id}", body, cancellationToken);
+    }
 
-    public Task<JsonElement> DeleteSeriesAsync(Guid id, Guid mutationId, int expectedRevision, CancellationToken cancellationToken = default) =>
-        SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/series/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}", null, cancellationToken);
+    public Task<JsonElement> DeleteSeriesAsync(Guid id, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
+    {
+        var timestamp = updatedAt is null ? string.Empty : $"&updated_at={Uri.EscapeDataString(updatedAt.Value.ToUniversalTime().ToString("O"))}";
+        return SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/series/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}{timestamp}", null, cancellationToken);
+    }
 
     public Task<PersonalHubMeetingTypeDto[]> GetMeetingTypesAsync(CancellationToken cancellationToken = default) =>
         GetAsync<PersonalHubMeetingTypeDto[]>("/v1/daybell/meeting-types", cancellationToken);
