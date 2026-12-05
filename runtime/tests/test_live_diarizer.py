@@ -184,6 +184,16 @@ class LiveDiarizerTests(unittest.TestCase):
             "microphone", 8000, [0.1] * 80000, FakeAnnotation(start=1.0, duration=1.0))
         self.assertEqual(first[0]["speaker_id"], second[0]["speaker_id"])
         self.assertEqual(first[0]["label"], second[0]["label"])
+        self.assertEqual(self.diarizer.diagnostics["speaker_diart_matches"], 1)
+
+    def test_temporal_matching_is_fallback_when_diart_label_changes(self):
+        first = self.diarizer._resolve_window_speakers(
+            "microphone", 0, [0.1] * 80000,
+            FakeAnnotation(start=1.0, duration=1.0, speakers=("speaker_0",)))
+        second = self.diarizer._resolve_window_speakers(
+            "microphone", 8000, [0.1] * 80000,
+            FakeAnnotation(start=1.0, duration=1.0, speakers=("speaker_1",)))
+        self.assertEqual(first[0]["speaker_id"], second[0]["speaker_id"])
         self.assertEqual(self.diarizer.diagnostics["speaker_temporal_matches"], 1)
 
     def test_overlapping_short_speakers_are_not_collapsed_into_one_track(self):
