@@ -146,15 +146,27 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                     if (latestLocal is null)
                         throw new InvalidOperationException("The conflicted local mutation could not be found.");
 
+                    var serverRecordExists = next.AggregateType == "meeting"
+                        ? latestSnapshot.Meetings.Any(item => item.Id == next.AggregateId)
+                        : latestSnapshot.RecurrenceSeries.Any(item => item.Id == next.AggregateId);
                     var serverUpdatedAt = next.AggregateType == "meeting"
                         ? latestSnapshot.Meetings.FirstOrDefault(item => item.Id == next.AggregateId)?.UpdatedAt
                         : latestSnapshot.RecurrenceSeries.FirstOrDefault(item => item.Id == next.AggregateId)?.UpdatedAt;
-                    var serverHasDeletedParent = next.AggregateType == "meeting" &&
-                        JsonDocument.Parse(latestLocal.PayloadJson).RootElement.TryGetProperty("recurrenceSeriesId", out var parentId) &&
-                        parentId.ValueKind == JsonValueKind.String &&
-                        latestSnapshot.RecurrenceSeries.All(item => item.Id.ToString() != parentId.GetString() || item.DeletedAt is not null);
+                    var serverHasDeletedParent = false;
+                    if (next.AggregateType == "meeting")
+                    {
+                        using var localPayload = JsonDocument.Parse(latestLocal.PayloadJson);
+                        if (localPayload.RootElement.TryGetProperty("recurrenceSeriesId", out var parentId) &&
+                            parentId.ValueKind == JsonValueKind.String)
+                        {
+                            serverHasDeletedParent = latestSnapshot.RecurrenceSeries.All(item =>
+                                item.Id.ToString() != parentId.GetString() || item.DeletedAt is not null);
+                        }
+                    }
 
-                    if (serverUpdatedAt is { } timestamp && latestLocal.CreatedAt > timestamp && !serverHasDeletedParent)
+                    var localIsNewer = !serverRecordExists ||
+                        (serverUpdatedAt is { } timestamp && latestLocal.CreatedAt > timestamp);
+                    if (localIsNewer && !serverHasDeletedParent)
                         await store.ResolveConflictKeepLocalAsync(next.MutationId, latestSnapshot.ToDomainSnapshot(), cancellationToken);
                     else
                         await store.ResolveConflictKeepServerAsync(next.MutationId, latestSnapshot.ToDomainSnapshot(), cancellationToken);
