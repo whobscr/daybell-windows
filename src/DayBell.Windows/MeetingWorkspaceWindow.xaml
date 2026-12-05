@@ -6,19 +6,19 @@
   <ScrollViewer x:Name="MeetingPageScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="24">
     <Grid Margin="0,0,0,18">
-      <StackPanel>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="48"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Button Grid.Column="0" Content="&#xE72B;" Width="40" Height="40" Padding="0"
+              FontFamily="Segoe MDL2 Assets" FontSize="16"
+              ToolTip="Назад к списку встреч" AutomationProperties.Name="Назад к списку встреч"
+              Click="Close_Click" VerticalAlignment="Top" HorizontalAlignment="Left"/>
+      <StackPanel Grid.Column="1">
         <TextBlock Text="MEETING WORKSPACE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}"/>
         <TextBlock x:Name="MeetingTitle" Text="Встреча" FontSize="27" FontWeight="SemiBold" Foreground="{DynamicResource DayBellText}" Margin="0,5,0,0"/>
         <TextBlock x:Name="MeetingDetails" Foreground="{DynamicResource DayBellMuted}" Margin="0,5,0,0"/>
         <TextBlock x:Name="MeetingDescription" Foreground="{DynamicResource DayBellText}" TextWrapping="Wrap" Margin="0,12,0,0"/>
-      </StackPanel>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-        <Button Content="▶" Width="36" Height="32" Padding="0" Margin="0,0,8,0"
-                ToolTip="Начать запись этой встречи" AutomationProperties.Name="Начать запись этой встречи"
-                Click="StartLiveTranscription_Click"/>
-        <Button Content="←" Width="36" Height="32" Padding="0"
-                ToolTip="Назад к списку встреч" AutomationProperties.Name="Назад к списку встреч"
-                Click="Close_Click"/>
       </StackPanel>
     </Grid>
     <Grid Height="390" Margin="0,0,0,12">
@@ -72,6 +72,10 @@
               <TextBlock Text="Транскрипции и AI-анализ" FontSize="18" FontWeight="SemiBold"
                          Foreground="{DynamicResource DayBellText}" />
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="StartRecordingShortcutButton" Content="▶" Width="36" Height="30" Padding="0"
+                        Margin="0,0,10,0" ToolTip="Начать запись этой встречи"
+                        AutomationProperties.Name="Начать запись этой встречи"
+                        Click="StartLiveTranscription_Click"/>
                 <Button Content="Обновить" Padding="10,5" Margin="0,0,8,0" Click="RefreshMedia_Click"/>
                 <Button x:Name="ExportAnalysisButton" Content="Выгрузить" Padding="10,5" Margin="0,0,8,0"
                         IsEnabled="False" Click="ExportAnalysis_Click"/>

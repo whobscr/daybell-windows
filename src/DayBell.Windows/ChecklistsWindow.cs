@@ -253,18 +253,28 @@ public sealed class ChecklistsWindow : UserControl
         var row = _selected;
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
-        var back = MakeButton("←", new Thickness(0, 0, 0, 10));
-        back.Width = 36;
-        back.Height = 32;
-        back.Padding = new Thickness(0);
-        back.ToolTip = "Назад к чек-листам";
-        back.HorizontalAlignment = HorizontalAlignment.Left;
-        back.IsCancel = false;
-        back.IsDefault = false;
+        var back = new Button
+        {
+            Content = "\uE72B;",
+            Width = 36,
+            Height = 32,
+            Padding = new Thickness(0),
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 16,
+            ToolTip = "Назад к чек-листам",
+            Margin = new Thickness(0, 0, 0, 10),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(back, "Назад к чек-листам");
+        BindBrush(back, Control.ForegroundProperty, "DayBellText");
+        BindBrush(back, Control.BackgroundProperty, "DayBellCard");
+        BindBrush(back, Control.BorderBrushProperty, "DayBellLine");
         back.Click += async (_, e) =>
         {
             e.Handled = true;
             _selected = null;
+            _editingChecklistDetails = false;
             await LoadAsync();
         };
         header.Children.Add(back);
