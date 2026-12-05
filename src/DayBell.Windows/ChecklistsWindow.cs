@@ -441,24 +441,29 @@ public sealed class ChecklistsWindow : UserControl
                 Tag = item.Id
             };
             BindBrush(editor, Control.ForegroundProperty, item.Checked ? "DayBellMuted" : "DayBellText");
+            // Enter commits the current editor and rebuilds the detail view. Its
+            // subsequent LostKeyboardFocus must not start a second, stale save
+            // that can overwrite the newly-created (still local) blank row.
+            var committedByEnter = false;
             editor.LostKeyboardFocus += async (_, _) =>
             {
+                if (committedByEnter) return;
                 var value = editor.Text.Trim();
                 if (_committingItem || row.ArchiveId is not null || value == item.Name) return;
                 var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
+                var index = current.FindIndex(x => x.Id == item.Id);
+                if (index < 0) return;
                 if (string.IsNullOrWhiteSpace(value))
-                    current.RemoveAll(x => x.Id == item.Id);
+                    current.RemoveAt(index);
                 else
-                {
-                    var index = current.FindIndex(x => x.Id == item.Id);
-                    if (index >= 0) current[index] = current[index] with { Name = value };
-                }
+                    current[index] = current[index] with { Name = value };
                 await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray());
             };
             editor.PreviewKeyDown += async (_, e) =>
             {
                 if (e.Key != Key.Enter || row.ArchiveId is not null) return;
                 e.Handled = true;
+                committedByEnter = true;
                 var value = editor.Text.Trim();
                 var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
                 var index = current.FindIndex(x => x.Id == item.Id);
