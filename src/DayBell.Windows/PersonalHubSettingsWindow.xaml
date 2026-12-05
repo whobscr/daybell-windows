@@ -221,6 +221,7 @@
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
                   <CheckBox x:Name="DiagnosticLogsEnabledCheckBox"
                             Content="Вести диагностические логи"
@@ -228,7 +229,9 @@
                             ToolTip="Если отключить, текущие диагностические логи и архив будут удалены, а новые записи перестанут сохраняться."
                             Click="DiagnosticLogsEnabled_Click" />
                   <Button Grid.Column="1" Content="Открыть диагностические логи"
-                          HorizontalAlignment="Right" Click="OpenDiagnosticLogs_Click" />
+                          HorizontalAlignment="Right" Margin="0,0,8,0" Click="OpenDiagnosticLogs_Click" />
+                  <Button Grid.Column="2" Content="Скопировать лог"
+                          HorizontalAlignment="Right" Click="CopyDiagnosticLogs_Click" />
                 </Grid>
               </StackPanel>
             </Border>
