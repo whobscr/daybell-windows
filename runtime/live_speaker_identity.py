@@ -92,8 +92,8 @@ class LiveSpeakerIdentityRegistry:
         self._profiles, self._cache_error = validate_profile_cache(profile_cache)
         self._encoder = encoder
         self._encoder_factory = encoder_factory
-        self._clusters: list[dict] = []
-        self._next_cluster = 1
+        self._clusters: dict[str, list[dict]] = {}
+        self._next_cluster: dict[str, int] = {}
         self._error: str | None = self._cache_error
 
     @property
@@ -180,8 +180,8 @@ class LiveSpeakerIdentityRegistry:
             return None, ranked[0][0]
         return ranked[0][1], ranked[0][0]
 
-    def resolve(self, samples) -> dict | None:
-        """Return a stable identity for a clean >=1.5s speech crop."""
+    def resolve(self, samples, source_id: str = "mixed") -> dict | None:
+        """Return a stable identity scoped to one independent audio source."""
         try:
             embedding = self._encode(samples)
             if embedding is None:
@@ -198,8 +198,10 @@ class LiveSpeakerIdentityRegistry:
                     "identity_kind": "personalhub_profile",
                 }
 
+            source_id = str(source_id or "mixed")
+            source_clusters = self._clusters.setdefault(source_id, [])
             cluster, score = self._best_match(
-                embedding, self._clusters, CLUSTER_THRESHOLD, CLUSTER_MARGIN)
+                embedding, source_clusters, CLUSTER_THRESHOLD, CLUSTER_MARGIN)
             if cluster is not None:
                 count = cluster["sample_count"]
                 cluster["embedding"] = _normalise([
@@ -215,16 +217,17 @@ class LiveSpeakerIdentityRegistry:
                     "identity_kind": "recording_cluster",
                 }
 
-            cluster_id = f"local:{self._next_cluster:04d}"
-            label = f"Говорящий {self._next_cluster}"
-            self._next_cluster += 1
+            cluster_number = self._next_cluster.get(source_id, 1)
+            self._next_cluster[source_id] = cluster_number + 1
+            cluster_id = f"local:{source_id}:{cluster_number:04d}"
+            label = f"Говорящий {cluster_number}"
             cluster = {
                 "speaker_id": cluster_id,
                 "label": label,
                 "embedding": embedding,
                 "sample_count": 1,
             }
-            self._clusters.append(cluster)
+            source_clusters.append(cluster)
             return {
                 "speaker_id": cluster_id,
                 "label": label,
