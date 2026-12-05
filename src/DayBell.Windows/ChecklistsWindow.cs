@@ -650,7 +650,9 @@ public sealed class ChecklistsWindow : UserControl
             .ToList();
         if (sectionOrder.Count < 2) return;
 
-        var targetIndex = sectionOrder.Count - 1;
+        // targetIndex is an insertion slot: 0 is before the first row and Count
+        // is after the last row. This makes dropping at the bottom work as expected.
+        var targetIndex = sectionOrder.Count;
         for (var index = 0; index < sectionOrder.Count; index++)
         {
             // Layout slot coordinates do not include the animated RenderTransform,
@@ -664,15 +666,16 @@ public sealed class ChecklistsWindow : UserControl
         }
 
         var sourceIndex = sectionOrder.FindIndex(x => x.Key == draggedId);
-        if (sourceIndex < 0 || targetIndex == sourceIndex || targetIndex == _dragTargetIndex) return;
+        if (sourceIndex < 0 || targetIndex == _dragTargetIndex) return;
         _dragTargetIndex = targetIndex;
-        _dragTargetItemId = sectionOrder[targetIndex].Key;
+        _dragTargetItemId = sectionOrder[Math.Min(targetIndex, sectionOrder.Count - 1)].Key;
 
+        var effectiveIndex = targetIndex - (sourceIndex < targetIndex ? 1 : 0);
         var sourceHeight = Math.Max(sectionOrder[sourceIndex].Line.ActualHeight, 38) + 4;
         for (var index = 0; index < sectionOrder.Count; index++)
         {
             var offset = index == sourceIndex ? 0 :
-                sourceIndex < targetIndex && index > sourceIndex && index <= targetIndex ? -sourceHeight :
+                sourceIndex < targetIndex && index > sourceIndex && index < targetIndex ? -sourceHeight :
                 sourceIndex > targetIndex && index >= targetIndex && index < sourceIndex ? sourceHeight : 0;
             AnimateDragOffset(sectionOrder[index].Line, offset);
         }
@@ -707,34 +710,36 @@ public sealed class ChecklistsWindow : UserControl
         {
             var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
             var movingItem = current.FirstOrDefault(x => x.Id == movingId);
-            var destinationItem = current.FirstOrDefault(x => x.Id == destinationId);
-            if (movingItem is not null && destinationItem is not null &&
-                movingItem.Checked == destinationItem.Checked)
+            if (movingItem is not null)
             {
                 var section = current.Where(x => x.Checked == movingItem.Checked).ToList();
                 var from = section.FindIndex(x => x.Id == movingId);
-                var to = section.FindIndex(x => x.Id == destinationId);
-                if (from >= 0 && to >= 0)
+                if (from >= 0 && _dragTargetIndex >= 0)
                 {
-                    var moving = section[from];
-                    section.RemoveAt(from);
-                    section.Insert(to, moving);
+                    var insertionIndex = _dragTargetIndex - (from < _dragTargetIndex ? 1 : 0);
+                    insertionIndex = Math.Clamp(insertionIndex, 0, section.Count - 1);
+                    if (insertionIndex != from)
+                    {
+                        var moving = section[from];
+                        section.RemoveAt(from);
+                        section.Insert(insertionIndex, moving);
 
-                    // Persist the same section order that the UI displays:
-                    // unchecked first, then checked, with each section internally ordered.
-                    var uncheckedItems = movingItem.Checked
-                        ? current.Where(x => !x.Checked).ToList()
-                        : section;
-                    var checkedItems = movingItem.Checked
-                        ? section
-                        : current.Where(x => x.Checked).ToList();
-                    var reordered = uncheckedItems.Concat(checkedItems).ToList();
+                        // Persist the same section order that the UI displays:
+                        // unchecked first, then checked, with each section internally ordered.
+                        var uncheckedItems = movingItem.Checked
+                            ? current.Where(x => !x.Checked).ToList()
+                            : section;
+                        var checkedItems = movingItem.Checked
+                            ? section
+                            : current.Where(x => x.Checked).ToList();
+                        var reordered = uncheckedItems.Concat(checkedItems).ToList();
 
-                    EndDragPreview();
-                    _draggedItemId = null;
-                    _dragTargetIndex = -1;
-                    await UpdateAsync(row, items: reordered.Select((x, i) => x with { Position = i }).ToArray());
-                    return;
+                        EndDragPreview();
+                        _draggedItemId = null;
+                        _dragTargetIndex = -1;
+                        await UpdateAsync(row, items: reordered.Select((x, i) => x with { Position = i }).ToArray());
+                        return;
+                    }
                 }
             }
         }
