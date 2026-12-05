@@ -537,6 +537,7 @@ public sealed class ChecklistsWindow : UserControl
                 if (e.Key == Key.Back && string.IsNullOrWhiteSpace(editor.Text))
                 {
                     e.Handled = true;
+                    committedByEnter = true; // Prevent LostKeyboardFocus from issuing a stale second save.
                     var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
                     var index = current.FindIndex(x => x.Id == item.Id);
                     if (index < 0) return;
