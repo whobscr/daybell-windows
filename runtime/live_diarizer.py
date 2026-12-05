@@ -110,7 +110,6 @@ class LiveDiarizer:
         self._speaker_turns_emitted = 0
         self._speaker_clusters_created = 0
         self._speaker_identity_matches = 0
-        self._speaker_temporal_matches = 0
         self._speaker_diart_matches = 0
         self._speaker_identity_unresolved = 0
         if self._identity_registry is None and embedding_model_directory:
@@ -182,7 +181,6 @@ class LiveDiarizer:
             "speaker_turns_emitted": self._speaker_turns_emitted,
             "speaker_clusters_created": self._speaker_clusters_created,
             "speaker_identity_matches": self._speaker_identity_matches,
-            "speaker_temporal_matches": self._speaker_temporal_matches,
             "speaker_diart_matches": self._speaker_diart_matches,
             "speaker_identity_unresolved": self._speaker_identity_unresolved,
         }
