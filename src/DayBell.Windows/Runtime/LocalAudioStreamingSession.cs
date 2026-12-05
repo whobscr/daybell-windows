@@ -16,7 +16,8 @@ public sealed record LiveTranscriptionUpdate(string PartialText, string FinalTex
     IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates, string SpeakerLabel = "",
     double? FinalStartSeconds = null, double? FinalEndSeconds = null,
     string? DiarizationDiagnosticsJson = null,
-    IReadOnlyList<LiveSourceTranscriptionUpdate>? SourceUpdates = null);
+    IReadOnlyList<LiveSourceTranscriptionUpdate>? SourceUpdates = null,
+    string? DiarizationError = null);
 
 /// <summary>Long-lived JSON-lines connection to the DayBell Python sidecar.</summary>
 public sealed class LocalAudioStreamingSession : IAsyncDisposable
@@ -222,7 +223,10 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
             firstFinal?.EndSeconds,
             result.TryGetProperty("diarization_diagnostics", out var diagnostics) && diagnostics.ValueKind == JsonValueKind.Object
                 ? diagnostics.GetRawText() : null,
-            sourceUpdates);
+            sourceUpdates,
+            result.TryGetProperty("diarization_error", out var diarizationError) &&
+                diarizationError.ValueKind == JsonValueKind.String
+                    ? diarizationError.GetString() : null);
     }
 
     /// <summary>
