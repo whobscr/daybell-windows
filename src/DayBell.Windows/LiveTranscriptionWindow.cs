@@ -91,6 +91,7 @@ public sealed class LiveTranscriptionWindow : Window
     private CancellationTokenSource? _captureCancellation;
     private string _partial = "";
     private readonly Dictionary<string, string> _partialsBySource = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _partialSpeakerLabelsBySource = new(StringComparer.Ordinal);
     private PersonalHubSpeakerProfileCacheDto? _speakerProfileCache;
     private string? _lastSpeakerIdentityError;
     private string? _lastDiarizationError;
@@ -660,6 +661,7 @@ public sealed class LiveTranscriptionWindow : Window
             }
             _sessionStartedAt = DateTimeOffset.UtcNow;
             _partialsBySource.Clear();
+            _partialSpeakerLabelsBySource.Clear();
             _partial = "";
             _lastReportedDiarizationQueueRejections = 0;
             _lastReportedCaptureQueueDrops = 0;
@@ -901,11 +903,21 @@ public sealed class LiveTranscriptionWindow : Window
             foreach (var source in update.SourceUpdates)
             {
                 if (string.IsNullOrWhiteSpace(source.PartialText))
+                {
                     _partialsBySource.Remove(source.SourceId);
+                    _partialSpeakerLabelsBySource.Remove(source.SourceId);
+                }
                 else
-                    _partialsBySource[source.SourceId] = string.IsNullOrWhiteSpace(source.SpeakerLabel)
+                {
+                    // DIART updates can arrive between ASR updates. A temporarily
+                    // missing attribution is not a request to erase a known speaker.
+                    if (!string.IsNullOrWhiteSpace(source.SpeakerLabel))
+                        _partialSpeakerLabelsBySource[source.SourceId] = source.SpeakerLabel;
+                    var speakerLabel = _partialSpeakerLabelsBySource.GetValueOrDefault(source.SourceId);
+                    _partialsBySource[source.SourceId] = string.IsNullOrWhiteSpace(speakerLabel)
                         ? source.PartialText
-                        : $"{source.SpeakerLabel}: {source.PartialText}";
+                        : $"{speakerLabel}: {source.PartialText}";
+                }
 
                 foreach (var final in source.Finals)
                     AppendFinalText(final.Text, final.SpeakerLabel, final.StartSeconds);
@@ -918,6 +930,7 @@ public sealed class LiveTranscriptionWindow : Window
         else
         {
             _partialsBySource.Clear();
+            _partialSpeakerLabelsBySource.Clear();
             if (!string.IsNullOrWhiteSpace(update.FinalText))
             {
                 AppendFinalText(update.FinalText, update.SpeakerLabel, update.FinalStartSeconds);
