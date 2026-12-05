@@ -141,27 +141,139 @@ public sealed class LiveTranscriptionWindow : Window
 
         var root = new Grid { Margin = new WpfThickness(22) };
         root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "DayBellSurface");
-        var mainLayout = new DockPanel();
-        var controls = new StackPanel();
-        controls.Children.Add(new TextBlock
+
+        // The transcript view is intentionally compact: a single-line title bar,
+        // followed by the recording transport and the queue/log actions.
+        var transcriptView = new DockPanel();
+        var header = new DockPanel { LastChildFill = true, Margin = new WpfThickness(0, 0, 0, 10) };
+        var settingsButton = new WpfButton
         {
-            Text = "Потоковое распознавание речи",
+            Content = "Настройки",
+            Padding = new WpfThickness(12, 6, 12, 6),
+            Margin = new WpfThickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "Настройки источников аудио и встречи"
+        };
+        settingsButton.Click += (_, _) =>
+        {
+            transcriptView.Visibility = Visibility.Collapsed;
+            settingsView.Visibility = Visibility.Visible;
+        };
+        DockPanel.SetDock(settingsButton, Dock.Right);
+        header.Children.Add(settingsButton);
+        var title = new TextBlock
+        {
+            Text = "Потоковый транскрипт",
             FontSize = 21,
             FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black
+        };
+        header.Children.Add(title);
+        DockPanel.SetDock(header, Dock.Top);
+        transcriptView.Children.Add(header);
+
+        var transcriptBody = new DockPanel();
+        var transportRow = new StackPanel
+        {
+            Orientation = WpfOrientation.Horizontal,
+            Margin = new WpfThickness(0, 0, 0, 10),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        transportRow.Children.Add(_start);
+        transportRow.Children.Add(_pause);
+        transportRow.Children.Add(_stop);
+        transportRow.Children.Add(_queueToggle);
+        _queueToggle.Click += (_, _) => _queuePanel.Visibility = _queuePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        transportRow.Children.Add(_showDiagnostics);
+        _showDiagnostics.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Visible;
+        DockPanel.SetDock(transportRow, Dock.Top);
+        transcriptBody.Children.Add(transportRow);
+        _status.Margin = new WpfThickness(0, 0, 0, 8);
+        DockPanel.SetDock(_status, Dock.Top);
+        transcriptBody.Children.Add(_status);
+        var queueLayout = new DockPanel();
+        var queueHeader = new TextBlock { Text = "Очередь записей", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new WpfThickness(0, 0, 0, 8) };
+        DockPanel.SetDock(queueHeader, Dock.Top);
+        queueLayout.Children.Add(queueHeader);
+        queueLayout.Children.Add(new ScrollViewer { Content = _queueRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        _queuePanel.Child = queueLayout;
+        _queuePanel.SetResourceReference(Border.BackgroundProperty, "DayBellCard");
+        DockPanel.SetDock(_queuePanel, Dock.Right);
+        transcriptBody.Children.Add(_queuePanel);
+        transcriptBody.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Background = System.Windows.Application.Current.TryFindResource("DayBellCard") as WpfBrush ?? WpfBrushes.WhiteSmoke,
+            Child = _transcript
+        });
+        transcriptView.Children.Add(transcriptBody);
+        root.Children.Add(transcriptView);
+
+        // Settings replace the transcript in this same window; no second window is opened.
+        var settingsView = new DockPanel { Visibility = Visibility.Collapsed };
+        var settingsHeader = new DockPanel { LastChildFill = true, Margin = new WpfThickness(0, 0, 0, 14) };
+        var backButton = new WpfButton
+        {
+            Content = "← Назад",
+            Padding = new WpfThickness(12, 6, 12, 6),
+            Margin = new WpfThickness(0, 0, 14, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        backButton.Click += (_, _) =>
+        {
+            settingsView.Visibility = Visibility.Collapsed;
+            transcriptView.Visibility = Visibility.Visible;
+        };
+        DockPanel.SetDock(backButton, Dock.Left);
+        settingsHeader.Children.Add(backButton);
+        settingsHeader.Children.Add(new TextBlock
+        {
+            Text = "Настройки потокового транскрипта",
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellText") as WpfBrush ?? WpfBrushes.Black
         });
-        controls.Children.Add(new TextBlock
+        DockPanel.SetDock(settingsHeader, Dock.Top);
+        settingsView.Children.Add(settingsHeader);
+
+        var settingsContent = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Stretch };
+        settingsContent.Children.Add(new TextBlock
         {
-            Text = "Выберите источники. Системный звук захватывается целиком с устройства вывода Windows, а не из отдельного приложения.",
+            Text = "Встреча PersonalHub",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new WpfThickness(0, 0, 0, 5)
+        });
+        _meetingPicker.Margin = new WpfThickness(0, 0, 0, 16);
+        _meetingPicker.MinWidth = 0;
+        settingsContent.Children.Add(_meetingPicker);
+
+        settingsContent.Children.Add(new TextBlock
+        {
+            Text = "Источники аудио",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new WpfThickness(0, 0, 0, 8)
+        });
+        _microphoneDevicePicker.MinWidth = 0;
+        _systemDevicePicker.MinWidth = 0;
+        settingsContent.Children.Add(CreateDeviceRow(_microphone, _microphoneDevicePicker));
+        settingsContent.Children.Add(new TextBlock
+        {
+            Text = "Выберите микрофон, который будет записываться. Список обновляется автоматически при подключении и отключении устройств.",
             TextWrapping = TextWrapping.Wrap,
-            Margin = new WpfThickness(0, 5, 0, 12),
+            Margin = new WpfThickness(24, -4, 0, 10),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
         });
-        controls.Children.Add(new TextBlock { Text = "Встреча PersonalHub", Margin = new WpfThickness(0, 0, 0, 4), FontWeight = FontWeights.SemiBold });
-        controls.Children.Add(_meetingPicker);
-        controls.Children.Add(CreateDeviceRow(_microphone, _microphoneDevicePicker));
-        controls.Children.Add(CreateDeviceRow(_systemAudio, _systemDevicePicker));
-        controls.Children.Add(_echoCancellation);
+        settingsContent.Children.Add(CreateDeviceRow(_systemAudio, _systemDevicePicker));
+        settingsContent.Children.Add(new TextBlock
+        {
+            Text = "Системный звук захватывается целиком с выбранного устройства вывода Windows, а не из отдельного приложения.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new WpfThickness(24, -4, 0, 10),
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
+        });
+
         try
         {
             _echoCancellation.IsChecked = _liveTranscriptionPreferences.LoadEchoCancellationEnabled();
@@ -172,6 +284,15 @@ public sealed class LiveTranscriptionWindow : Window
         }
         _echoCancellation.Checked += SaveEchoCancellationPreference;
         _echoCancellation.Unchecked += SaveEchoCancellationPreference;
+        settingsContent.Children.Add(_echoCancellation);
+        settingsContent.Children.Add(new TextBlock
+        {
+            Text = "Подавление акустического эха очищает микрофон, используя системный звук как опорный сигнал. Для работы нужны одновременно включённые микрофон и системный звук; настройка применяется к live-обработке.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new WpfThickness(24, 2, 0, 12),
+            Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
+        });
+
         try
         {
             _deleteLocalAfterUpload.IsChecked =
@@ -181,42 +302,23 @@ public sealed class LiveTranscriptionWindow : Window
         catch { _deleteLocalAfterUpload.IsChecked = false; }
         _deleteLocalAfterUpload.Checked += SaveRecordingRetentionPreference;
         _deleteLocalAfterUpload.Unchecked += SaveRecordingRetentionPreference;
-        controls.Children.Add(_deleteLocalAfterUpload);
-        controls.Children.Add(new TextBlock
+        _deleteLocalAfterUpload.Margin = new WpfThickness(0, 0, 0, 0);
+        settingsContent.Children.Add(_deleteLocalAfterUpload);
+        settingsContent.Children.Add(new TextBlock
         {
-            Text = "Для подавления эха включите микрофон и системный звук. AEC очищает микрофон для live-обработки; WAV сохраняет микрофон и системный звук в отдельных каналах, а DIART определяет говорящих по общему потоку.",
+            Text = "Если выключено, исходный WAV останется на компьютере после передачи записи в PersonalHub.",
             TextWrapping = TextWrapping.Wrap,
-            Margin = new WpfThickness(22, 2, 0, 8),
+            Margin = new WpfThickness(24, 2, 0, 0),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
         });
-        var buttons = new StackPanel { Orientation = WpfOrientation.Horizontal, Margin = new WpfThickness(0, 4, 0, 0) };
-        buttons.Children.Add(_start);
-        buttons.Children.Add(_pause);
-        buttons.Children.Add(_stop);
-        buttons.Children.Add(_queueToggle);
-        _queueToggle.Click += (_, _) => _queuePanel.Visibility = _queuePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        buttons.Children.Add(_showDiagnostics);
-        _showDiagnostics.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Visible;
-        controls.Children.Add(buttons);
-        controls.Children.Add(_status);
-        DockPanel.SetDock(controls, Dock.Top);
-        mainLayout.Children.Add(controls);
-        var queueLayout = new DockPanel();
-        var queueHeader = new TextBlock { Text = "Очередь записей", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new WpfThickness(0, 0, 0, 8) };
-        DockPanel.SetDock(queueHeader, Dock.Top);
-        queueLayout.Children.Add(queueHeader);
-        queueLayout.Children.Add(new ScrollViewer { Content = _queueRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        _queuePanel.Child = queueLayout;
-        _queuePanel.SetResourceReference(Border.BackgroundProperty, "DayBellCard");
-        DockPanel.SetDock(_queuePanel, Dock.Right);
-        mainLayout.Children.Add(_queuePanel);
-        mainLayout.Children.Add(new Border
+
+        settingsView.Children.Add(new ScrollViewer
         {
-            CornerRadius = new CornerRadius(8),
-            Background = System.Windows.Application.Current.TryFindResource("DayBellCard") as WpfBrush ?? WpfBrushes.WhiteSmoke,
-            Child = _transcript
+            Content = settingsContent,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
-        root.Children.Add(mainLayout);
+        root.Children.Add(settingsView);
 
         // Keep the diagnostic log in a dismissible overlay without taking space from the live transcript.
         _diagnostics.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "DayBellReadOnly");
@@ -261,7 +363,7 @@ public sealed class LiveTranscriptionWindow : Window
         _diagnosticsOverlay.Children.Add(logPanel);
         Panel.SetZIndex(_diagnosticsOverlay, 100);
         root.Children.Add(_diagnosticsOverlay);
-        Content = root;
+
 
         _recordingQueue = new LiveRecordingQueueService(_credentialStore);
         _recordingQueue.Changed += RefreshQueuePanel;
