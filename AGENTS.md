@@ -9,11 +9,32 @@
 - PersonalHub owns confirmed shared state. SQLite is the local working copy and durable outbox. Alarm execution must remain independent of network availability.
 - Treat code and tests as evidence of implementation; documentation describes behavior and known constraints.
 
+## User-oriented engineering
+
+- Implement the user's intended outcome, not only the literal UI action or the narrowest interpretation of the request. The user describes the problem and desired result; the agent is responsible for investigating and designing a complete solution.
+- Before editing, trace the complete affected flow: user action, WPF view/binding, ViewModel, domain/service logic, SQLite/outbox, background work, network/API boundaries, process lifecycle and recovery. Follow only the paths relevant to the task, but do not stop at the first matching method.
+- Think through realistic user journeys and relevant edge cases before choosing an implementation. Consider, where applicable: empty and cleared values, repeated or rapid actions, navigation and window close/hide behavior, tray and single-instance activation, process restart, offline use, delayed or duplicate events, concurrent edits, stale data, permission denial, time/date changes, DPI/scaling, keyboard navigation and small screens.
+- Identify adjacent behavior that could regress. Preserve established UX and architecture decisions unless the task explicitly changes them or evidence shows they are incorrect. Do not silently remove, simplify or reinterpret existing behavior.
+- Prefer fixing the root cause over adding a workaround. When a bug is reported, reproduce or trace the failure path, identify the invariant that was broken, and verify that the fix addresses that cause.
+- Make reasonable product and implementation decisions independently when repository conventions and existing behavior make the answer clear. Ask the user only when a genuinely consequential ambiguity cannot be resolved from the code, tests, documentation or established decisions.
+- Avoid both underbuilding and speculative overengineering. Cover the relevant failure paths without adding abstractions or features that the task does not need.
+
 ## Quality and validation
 
-- Add regression tests for changed behavior and relevant failure paths.
+- Add regression tests for changed behavior and relevant failure paths, including edge cases identified during design.
 - Run relevant tests, then the full .NET build/test suite where available.
+- Review the final diff as a separate step. Look for dispatcher/threading errors, async-void exception paths, stale or duplicated UI state, race conditions, incorrect SQLite/outbox/sync behavior, process/tray lifecycle bugs, resource leaks and keyboard/accessibility/usability regressions.
+- Check adjacent features and callers, not just the changed method. Verify that existing documented invariants still hold.
 - Clearly distinguish CI validation from physical Windows validation. Never claim hardware behavior was tested unless it was.
+- Do not claim CI validation or physical-device validation unless it actually ran. Report exactly what was run, what passed, what failed and what remains unverified.
+
+## Persistent project knowledge
+
+- Treat repository documentation as the durable memory of project decisions; do not rely on chat history or ask the user to repeat a decision already recorded.
+- When the user establishes a durable cross-feature product, UX or engineering agreement, record it in `docs/DEVELOPMENT_DECISIONS.md` in the same task. Include the date, decision and practical consequence. Update an existing entry instead of creating duplicates.
+- When implementation behavior changes, update the focused feature document in `docs/features/`. Update architecture documentation only when a boundary or cross-cutting invariant changes, and CURRENT_STATUS only when implementation or verification status changes.
+- Keep the decision log concise. It records why durable choices were made; it is not a task log, roadmap or duplicate feature specification.
+- Before implementing a task, consult the relevant existing decision entries and feature contract. If a new request conflicts with a recorded decision, surface the conflict rather than silently ignoring either instruction.
 
 ## Documentation
 
@@ -21,6 +42,7 @@
 - Keep one canonical cross-client contract in PersonalHub; this repository documents Windows-specific implementation details.
 - There is no active development roadmap. Historical stage notes are archived; do not treat their checklists as open work.
 - Keep docs readable for maintainers: purpose, behavior, boundaries, failure handling and verification.
+
 ## Application versioning
 
 - Every pull request that changes application code under `src/` or `runtime/` must increment the app version in `Directory.Build.props` (Version, AssemblyVersion, FileVersion and InformationalVersion) and update the installer fallback in `installer/DayBell.iss` to the same version.
