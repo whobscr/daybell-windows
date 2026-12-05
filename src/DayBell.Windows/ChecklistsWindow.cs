@@ -253,18 +253,39 @@ public sealed class ChecklistsWindow : UserControl
         var row = _selected;
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
-        var back = MakeButton("←", new Thickness(0, 0, 0, 10));
-        back.Width = 36;
-        back.Height = 32;
-        back.Padding = new Thickness(0);
-        back.ToolTip = "Назад к чек-листам";
-        back.HorizontalAlignment = HorizontalAlignment.Left;
-        back.IsCancel = false;
-        back.IsDefault = false;
-        back.Click += async (_, e) =>
+        // This is deliberately not a Button: WPF buttons participate in
+        // IsCancel/IsDefault keyboard handling and can accidentally activate
+        // window-level close behavior when focus/keyboard state is unusual.
+        // A passive Border with a mouse handler can only navigate this page.
+        var back = new Border
+        {
+            Width = 36,
+            Height = 32,
+            Margin = new Thickness(0, 0, 0, 10),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            ToolTip = "Назад к чек-листам",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new TextBlock
+            {
+                Text = "←",
+                FontSize = 18,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                IsHitTestVisible = false
+            }
+        };
+        BindBrush(back, Border.BackgroundProperty, "DayBellCard");
+        BindBrush(back, Border.BorderBrushProperty, "DayBellLine");
+        BindBrush((TextBlock)back.Child, TextBlock.ForegroundProperty, "DayBellText");
+        back.MouseLeftButtonUp += async (_, e) =>
         {
             e.Handled = true;
             _selected = null;
+            _editingChecklistDetails = false;
             await LoadAsync();
         };
         header.Children.Add(back);
