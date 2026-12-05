@@ -131,6 +131,9 @@ public sealed class ChecklistsWindow : UserControl
         tabs.Children.Add(_activeTab);
         tabs.Children.Add(_archiveTab);
         var createType = MakeIconButton("＋", "Создать тип чек-листа");
+        // Keep the add-type button on the same baseline as the neighboring tabs.
+        createType.Margin = new Thickness(0, 0, 6, 8);
+        createType.VerticalAlignment = VerticalAlignment.Top;
         createType.Click += async (_, _) => await CreateTypeAsync();
         tabs.Children.Add(createType);
         header.Children.Add(tabs);
