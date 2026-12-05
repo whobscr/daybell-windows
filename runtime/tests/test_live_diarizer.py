@@ -115,7 +115,7 @@ class LiveDiarizerTests(unittest.TestCase):
             if not updates:
                 time.sleep(0.01)
         self.assertEqual(len(self.pipeline.calls), 1)
-        self.assertEqual(updates[0]["label"], "Неизвестный спикер")
+        self.assertEqual(updates[0]["label"], "Говорящий 1")
 
     def test_rejects_unexpected_sample_rate(self):
         with self.assertRaises(ValueError):
