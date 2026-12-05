@@ -96,7 +96,7 @@ class LiveDiarizerTests(unittest.TestCase):
         self.assertEqual(self.pipeline.calls, [])
         updates = self.diarizer.accept([0.1] * 16000, 16000)
         self.assertEqual(len(self.pipeline.calls), 1)
-        self.assertEqual(updates[0]["speaker_id"], "unknown:mixed:0:speaker_0")
+        self.assertEqual(updates[0]["speaker_id"], "live:mixed:0001")
         self.assertEqual(updates[0]["label"], "Неизвестный спикер")
         self.assertEqual(updates[0]["start_seconds"], 1.0)
         self.assertEqual(updates[0]["end_seconds"], 2.0)
@@ -171,7 +171,7 @@ class LiveDiarizerTests(unittest.TestCase):
             "unused", pipeline=FakePipeline(), numpy_module=FakeNumpy,
             identity_registry=FakeIdentityRegistry())
         updates = diarizer.accept([0.1] * 80000, 16000, "system", 0)
-        self.assertEqual(updates[0]["speaker_id"], "profile:owner-profile")
+        self.assertEqual(updates[0]["speaker_id"], "profile:mixed:owner-profile")
         self.assertEqual(updates[0]["label"], "Кирилл")
         self.assertEqual(updates[0]["similarity"], 0.81)
         self.assertEqual(updates[0]["identity_kind"], "personalhub_profile")
