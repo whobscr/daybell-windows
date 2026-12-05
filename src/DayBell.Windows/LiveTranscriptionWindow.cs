@@ -681,12 +681,11 @@ public sealed class LiveTranscriptionWindow : Window
                 $"T-one={_runLiveAsr}; DIART={_runLiveDiarization}; {_session.DiarizationStatus}");
 
             const int frameSamples = WasapiLiveAudioCapture.OutputSampleRate / 10;
-            var interleaved = new short[frameSamples * 2];
             long samplePosition = 0;
             long totalFrames = 0;
             using (var reader = new WaveFileReader(dialog.FileName))
             {
-                var bytes = new byte[interleaved.Length * sizeof(short)];
+                var bytes = new byte[frameSamples * 4];
                 while (true)
                 {
                     var bytesRead = await reader.ReadAsync(bytes.AsMemory(), CancellationToken.None);
