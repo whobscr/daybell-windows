@@ -41,6 +41,21 @@ ffmpeg -i "live-recording.wav" -ac 1 "live-recording-listen.wav"
 
 The existing final-processing route decodes input through PyAV into mono 16 kHz working audio. It receives a downmixed source, not a separately AEC-cleaned microphone plus loopback. Final/offline AEC is not implemented.
 
+## Replaying a saved stereo WAV through the live pipeline
+
+The live transcription window also provides **«Прогнать WAV»**. It reuses the saved source-separated recording instead of opening the microphone or playing audio through Windows.
+
+1. Keep the original stereo WAV. The replay accepts PCM16, 16 kHz, two-channel files only: left is microphone, right is Windows loopback.
+2. Open the live transcription window and click **«Прогнать WAV»**.
+3. Select the saved `live-….wav` file.
+4. Leave **«С WebRTC AEC»** unchecked for the baseline run. T-one and DIART use the original microphone and system channels independently.
+5. Run the same file again with **«С WebRTC AEC»** checked. WebRTC receives the left channel as capture audio and the right channel as its synchronized render reference; only the microphone stream is echo-cancelled.
+6. Compare the two transcripts shown in the window. The replay does not upload, overwrite, or delete the selected WAV.
+
+Frames are fed in 100 ms slices at live cadence to preserve the rolling DIART timing and avoid flooding its bounded queue. Processing therefore takes approximately the recording's duration, plus model overhead. Live T-one and DIART must be enabled in Local audio settings; the corresponding runtime profiles and models must be installed. If DIART cannot initialize (for example, CUDA/model dependencies are unavailable), the diagnostic journal reports that and T-one can still run when enabled.
+
+This replay is specifically a re-entry into the **live** pipeline. It is not the existing final Whisper/pyannote batch route. A mono recording cannot be used for the AEC comparison because it has no separate synchronized render-reference channel.
+
 ## Live signal flow
 
 ```text
