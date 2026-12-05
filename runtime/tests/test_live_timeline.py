@@ -34,6 +34,14 @@ class SpeakerTurnIndexTests(unittest.TestCase):
         ])
         self.assertIsNone(index.attribute(0.0, 3.0))
 
+    def test_attributes_when_speaker_covers_part_of_a_wide_asr_span(self):
+        index = SpeakerTurnIndex()
+        index.add([{"speaker_id": "A", "label": "Говорящий 1",
+                    "start_seconds": 1.0, "end_seconds": 2.2}])
+        result = index.attribute(0.0, 2.5)
+        self.assertEqual(result.speaker_id, "A")
+        self.assertGreaterEqual(result.overlap_ratio, 0.35)
+
     def test_insufficient_coverage_remains_unassigned(self):
         index = SpeakerTurnIndex()
         index.add([{"speaker_id": "A", "label": "Говорящий 1",
