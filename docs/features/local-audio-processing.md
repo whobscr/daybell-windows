@@ -38,6 +38,7 @@ A network outage after local processing must not discard local transcript or spe
 The workflows share audio formats and server contracts, but they do not currently use one identical local execution route:
 
 1. **Live capture:** the transcription window captures selected microphone input and/or Windows system audio using WASAPI loopback. Live ASR is best-effort; the original mixed WAV is persisted on an independent recording queue.
+   - The “Подавление эхо” (WebRTC AEC) checkbox is a per-user preference stored under `%LOCALAPPDATA%\\DayBell`; its value is restored when the live transcription window is reopened or DayBell restarts. It affects live processing only; the original stereo WAV remains unchanged.
 2. **Post-recording processing:** a live recording can be finalized locally when local processing is enabled. The Meeting Workspace “Загрузить запись” action also uses the local GPU pipeline for audio/video recordings when the setting is enabled; video track selection is passed to the local decoder. If local processing is disabled or fails before a durable result is saved, the original recording is automatically uploaded to PersonalHub for server processing. Imported text transcripts (`.txt`, `.md`, `.srt`, `.vtt`) always go directly to PersonalHub, where they are stored and the existing server-side asynchronous AI analysis is queued.
 
 Do not describe Meeting Workspace import as local GPU processing unless that workflow is explicitly routed through the local processor.
