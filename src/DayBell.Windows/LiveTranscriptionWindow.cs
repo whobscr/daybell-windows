@@ -169,7 +169,7 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(_deleteLocalAfterUpload);
         controls.Children.Add(new TextBlock
         {
-            Text = "Для подавления эха включите микрофон и системный звук. AEC очищает микрофон для live-обработки; WAV сохраняется как исходная моно-смесь, а DIART определяет говорящих по общему потоку.",
+            Text = "Для подавления эха включите микрофон и системный звук. AEC очищает микрофон для live-обработки; WAV сохраняет микрофон и системный звук в отдельных каналах, а DIART определяет говорящих по общему потоку.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new WpfThickness(22, 2, 0, 8),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
@@ -651,7 +651,7 @@ public sealed class LiveTranscriptionWindow : Window
             _lastSpeakerIdentityError = null;
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             Directory.CreateDirectory(recordingDirectory);
-            _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
+            _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}-sources.wav");
             _recorder = new LiveAudioWavRecorder(_recordingPath);
             if (!_useLocalTranscription)
                 await File.WriteAllTextAsync(_recordingPath + ".server", "1");
@@ -668,7 +668,7 @@ public sealed class LiveTranscriptionWindow : Window
             _stop.IsEnabled = true;
             SetStatus(_useLocalTranscription
                 ? (_runLivePipeline ? "Идёт запись и выбранные live-этапы. Финальная обработка выполнится локально после остановки." : "Идёт запись. После остановки WAV будет обработан локально.")
-                : (_runLivePipeline ? "Идёт live-просмотр. После остановки исходный WAV будет отправлен в PersonalHub для серверной обработки." : "Идёт только запись. После остановки WAV будет отправлен в PersonalHub."));
+                : (_runLivePipeline ? "Идёт live-просмотр. После остановки запись с раздельными каналами будет отправлена в PersonalHub для серверной обработки." : "Идёт только запись. После остановки WAV будет отправлен в PersonalHub."));
         }
         catch (Exception exception)
         {
