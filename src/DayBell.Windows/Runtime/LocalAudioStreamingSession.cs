@@ -11,7 +11,7 @@ public sealed record LiveSpeakerUpdate(string SpeakerId, string Label, double St
 public sealed record LiveFinalSegment(string Text, string SpeakerLabel, double StartSeconds,
     double EndSeconds, string? SpeakerId, double? SpeakerOverlapRatio, double? SpeakerConfidence);
 public sealed record LiveSourceTranscriptionUpdate(string SourceId, string PartialText,
-    IReadOnlyList<LiveFinalSegment> Finals);
+    IReadOnlyList<LiveFinalSegment> Finals, string SpeakerLabel = "");
 public sealed record LiveTranscriptionUpdate(string PartialText, string FinalText, bool Endpoint,
     IReadOnlyList<LiveSpeakerUpdate> SpeakerUpdates, string SpeakerLabel = "",
     double? FinalStartSeconds = null, double? FinalEndSeconds = null,
@@ -203,7 +203,8 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
                 sourceUpdates.Add(new LiveSourceTranscriptionUpdate(
                     source.TryGetProperty("source_id", out var sourceId) ? sourceId.GetString() ?? "mixed" : "mixed",
                     source.TryGetProperty("partial_text", out var partial) ? partial.GetString() ?? "" : "",
-                    finals));
+                    finals,
+                    source.TryGetProperty("speaker_label", out var partialSpeaker) ? partialSpeaker.GetString() ?? "" : ""));
             }
         }
 

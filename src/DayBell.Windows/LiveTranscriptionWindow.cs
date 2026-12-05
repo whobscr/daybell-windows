@@ -903,7 +903,9 @@ public sealed class LiveTranscriptionWindow : Window
                 if (string.IsNullOrWhiteSpace(source.PartialText))
                     _partialsBySource.Remove(source.SourceId);
                 else
-                    _partialsBySource[source.SourceId] = source.PartialText;
+                    _partialsBySource[source.SourceId] = string.IsNullOrWhiteSpace(source.SpeakerLabel)
+                        ? source.PartialText
+                        : $"{source.SpeakerLabel}: {source.PartialText}";
 
                 foreach (var final in source.Finals)
                     AppendFinalText(final.Text, final.SpeakerLabel, final.StartSeconds);

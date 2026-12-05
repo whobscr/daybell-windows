@@ -57,6 +57,7 @@ class LiveTranscriber:
         self._diarizer = diarizer
         self._diarization_error = None
         self._turn_indexes = {}
+        self._recent_speaker_updates: list[dict] = []
         self._states: dict[str, _SourceState] = {}
         # The legacy mixed stream is created only when an older protocol client
         # actually sends it; normal dual-source sessions allocate exactly two
@@ -183,9 +184,11 @@ class LiveTranscriber:
         return text, endpoint, timestamps
 
     def _poll_diarizer(self) -> dict:
+        self._recent_speaker_updates = []
         if self._diarizer is None:
             return {}
         updates = self._diarizer.poll()
+        self._recent_speaker_updates = [dict(item) for item in updates]
         for item in updates:
             source_id = str(item.get("source_id") or "mixed")
             if item.get("speaker_id") and item.get("label") and not item.get("error"):
@@ -371,9 +374,11 @@ class LiveTranscriber:
                     })
                 state.utterance_start_samples = state.timeline_samples
 
+            partial_text = "" if endpoint else text
             source_updates.append({
                 "source_id": source_id,
-                "partial_text": "" if endpoint else text,
+                "partial_text": partial_text,
+                "speaker_label": "",
                 "finals": [],
             })
 
@@ -392,12 +397,24 @@ class LiveTranscriber:
         for source_id, state in self._states.items():
             update = updates_by_source.get(source_id)
             if update is None:
-                update = {"source_id": source_id, "partial_text": "", "finals": []}
+                update = {"source_id": source_id, "partial_text": "", "speaker_label": "", "finals": []}
                 source_updates.append(update)
             finals = self._release_ready_finals(source_id, state, diagnostics)
             update["finals"] = finals
             if state.pending_finals and not update["partial_text"]:
                 update["partial_text"] = state.pending_finals[-1]["text"]
+            if update["partial_text"]:
+                index = self._turn_indexes.get(source_id)
+                if index is not None:
+                    if state.pending_finals and update["partial_text"] == state.pending_finals[-1]["text"]:
+                        start_seconds = state.pending_finals[-1]["start_sample"] / self._sample_rate
+                        end_seconds = state.pending_finals[-1]["end_sample"] / self._sample_rate
+                    else:
+                        start_seconds = state.utterance_start_samples / self._sample_rate
+                        end_seconds = state.timeline_samples / self._sample_rate
+                    attribution = index.attribute(start_seconds, end_seconds)
+                    if attribution is not None:
+                        update["speaker_label"] = attribution.label
 
         return {
             "source_updates": source_updates,
@@ -407,9 +424,9 @@ class LiveTranscriber:
         }
 
     def _last_speaker_updates(self, diagnostics: dict) -> list[dict]:
-        # Keep the existing top-level field for older clients. New clients use the
-        # source-specific final records and the diagnostic watermark.
-        return []
+        # Forward the timestamped DIART turns to the desktop client as they arrive.
+        # They are also retained in the per-source timeline index for final ASR attribution.
+        return list(self._recent_speaker_updates)
 
     @staticmethod
     def _legacy_result(result: dict) -> dict:
