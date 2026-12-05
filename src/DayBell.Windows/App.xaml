@@ -167,10 +167,12 @@
                   <!-- Canvas keeps placeholder text out of the TextBox measure pass:
                        long hints are clipped to the already allocated field width. -->
                   <Canvas ClipToBounds="True" IsHitTestVisible="False">
-                    <TextBlock x:Name="PlaceholderText" Text="{TemplateBinding Tag}" Canvas.Left="10"
-                               Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                               VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}" Opacity="0.78"
-                               Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+                    <Grid Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                          Height="{Binding ActualHeight, RelativeSource={RelativeSource TemplatedParent}}">
+                      <TextBlock x:Name="PlaceholderText" Text="{TemplateBinding Tag}" Margin="10,0,10,0"
+                                 VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}" Opacity="0.78"
+                                 Visibility="Collapsed" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
                   </Canvas>
                 </Grid>
               </Border>
@@ -333,11 +335,13 @@
                                       RecognizesAccessKey="True" />
                     <!-- Canvas prevents a long hint from contributing to the closed field's desired width. -->
                     <Canvas ClipToBounds="True" IsHitTestVisible="False">
-                      <TextBlock Text="{TemplateBinding Tag}" Canvas.Left="10"
-                                 Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                                 VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}"
-                                 Opacity="0.62" x:Name="ComboPlaceholder" Visibility="Collapsed"
-                                 TextTrimming="CharacterEllipsis"/>
+                      <Grid Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                            Height="{Binding ActualHeight, RelativeSource={RelativeSource TemplatedParent}}">
+                        <TextBlock Text="{TemplateBinding Tag}" Margin="10,0,10,0"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}"
+                                   Opacity="0.62" x:Name="ComboPlaceholder" Visibility="Collapsed"
+                                   TextTrimming="CharacterEllipsis"/>
+                      </Grid>
                     </Canvas>
                   </Grid>
                 </Border>
