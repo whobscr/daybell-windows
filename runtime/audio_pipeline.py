@@ -258,18 +258,36 @@ def _load_diarization_pipeline(model_path: Path, token: str | None, device: str)
     return pipeline
 
 
-def _diarization_annotation(output):
+def _diarization_annotations(output):
+    """Return full overlapping turns and the exclusive view used for ASR alignment."""
     if isinstance(output, dict):
-        annotation = output.get("exclusive_speaker_diarization")
-        if annotation is None:
-            annotation = output.get("speaker_diarization")
+        regular = output.get("speaker_diarization")
+        exclusive = output.get("exclusive_speaker_diarization")
     else:
-        annotation = getattr(output, "exclusive_speaker_diarization", None)
-        if annotation is None:
-            annotation = getattr(output, "speaker_diarization", output)
-    if annotation is None or not hasattr(annotation, "itertracks"):
+        regular = getattr(output, "speaker_diarization", None)
+        exclusive = getattr(output, "exclusive_speaker_diarization", None)
+    if regular is None:
+        regular = exclusive
+    if exclusive is None:
+        exclusive = regular
+    if (regular is None or not hasattr(regular, "itertracks")
+            or exclusive is None or not hasattr(exclusive, "itertracks")):
         raise RuntimeError("pyannote не вернул разметку говорящих.")
-    return annotation
+    return regular, exclusive
+
+
+def _diarization_annotation(output):
+    """Compatibility helper for callers that need the exclusive alignment view."""
+    return _diarization_annotations(output)[1]
+
+
+def _annotation_turns(annotation) -> list[dict]:
+    turns = []
+    for segment, _track, speaker in annotation.itertracks(yield_label=True):
+        start, end = float(segment.start), float(segment.end)
+        if end > start:
+            turns.append({"speaker": str(speaker), "start": start, "end": end})
+    return turns
 
 
 def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requested_device: str, allow_cpu_fallback: bool):
@@ -283,13 +301,8 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requ
             output = pipeline(str(audio_path))
         finally:
             del pipeline
-        diarization = _diarization_annotation(output)
-        raw_turns = []
-        for segment, _track, speaker in diarization.itertracks(yield_label=True):
-            start, end = float(segment.start), float(segment.end)
-            if end > start:
-                raw_turns.append({"speaker": str(speaker), "start": start, "end": end})
-        return raw_turns, device
+        regular, exclusive = _diarization_annotations(output)
+        return _annotation_turns(regular), _annotation_turns(exclusive), device
     except Exception:
         if device != "cuda" or not allow_cpu_fallback:
             raise
@@ -301,13 +314,8 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requ
             output = pipeline(str(audio_path))
         finally:
             del pipeline
-        diarization = _diarization_annotation(output)
-        raw_turns = []
-        for segment, _track, speaker in diarization.itertracks(yield_label=True):
-            start, end = float(segment.start), float(segment.end)
-            if end > start:
-                raw_turns.append({"speaker": str(speaker), "start": start, "end": end})
-        return raw_turns, "cpu-fallback"
+        regular, exclusive = _diarization_annotations(output)
+        return _annotation_turns(regular), _annotation_turns(exclusive), "cpu-fallback"
 
 
 def _load_speaker_encoder(model_path: Path, savedir: Path, device: str):
@@ -770,12 +778,21 @@ def transcribe(params: dict[str, Any]) -> dict:
         speaker_mapping = {}
         diarization_device_used = None
         if run_diarization:
-            raw_turns, diarization_device_used = _run_diarization(
+            raw_turns, exclusive_raw_turns, diarization_device_used = _run_diarization(
                 prepared_audio, Path(diarization_status["path"]), token,
                 diarization_device, allow_cpu_fallback,
             )
             turns, speaker_mapping = _normalise_speaker_labels(raw_turns)
-            _assign_speakers(segments, turns)
+            exclusive_turns = [
+                {
+                    "speaker": speaker_mapping[item["speaker"]],
+                    "start": item["start"],
+                    "end": item["end"],
+                }
+                for item in exclusive_raw_turns
+                if item["speaker"] in speaker_mapping
+            ]
+            _assign_speakers(segments, exclusive_turns)
         for segment in segments:
             segment["start"] += timeline_offset
             segment["end"] += timeline_offset
