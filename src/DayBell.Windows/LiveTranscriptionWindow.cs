@@ -713,6 +713,9 @@ public sealed class LiveTranscriptionWindow : Window
                         frame, enableAec: aec, cancellationToken: CancellationToken.None);
                     await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
                     samplePosition += frames;
+                    // Preserve live timing so DIART receives its rolling windows at
+                    // approximately the same cadence as real WASAPI capture.
+                    await Task.Delay(TimeSpan.FromMilliseconds(100));
                     totalFrames += frames;
 
                     if (totalFrames % (WasapiLiveAudioCapture.OutputSampleRate * 10) < frames)
