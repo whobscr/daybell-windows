@@ -728,12 +728,11 @@ public sealed class LiveTranscriptionWindow : Window
                 }
             }
 
-            var finalText = await replaySession.StopAsync();
+            var finalUpdate = await replaySession.StopWithUpdateAsync();
+            await Dispatcher.InvokeAsync(() => ApplyUpdate(finalUpdate));
             _session = null;
             await replaySession.DisposeAsync();
             replaySession = null;
-            if (!string.IsNullOrWhiteSpace(finalText))
-                AppendFinalText(finalText, "", "mixed", 0);
             _transcript.Text = BuildFinalizedTranscript();
             _transcript.CaretIndex = _transcript.Text.Length;
             _transcript.ScrollToEnd();
