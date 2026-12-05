@@ -4,6 +4,7 @@ using System.Text.Json;
 using DayBell.Windows.Runtime;
 using DayBell.Windows.Sync;
 using DayBell.Windows.Diagnostics;
+using NAudio.Wave;
 
 namespace DayBell.Windows;
 
@@ -17,7 +18,15 @@ public sealed class LiveRecordingQueueItem
         DeleteLocalAfterUpload = deleteLocalAfterUpload;
         var info = new FileInfo(audioPath);
         SizeBytes = info.Exists ? info.Length : 0;
-        Duration = TimeSpan.FromSeconds(Math.Max(0, SizeBytes - 44) / 32000d);
+        try
+        {
+            using var reader = new WaveFileReader(audioPath);
+            Duration = reader.TotalTime;
+        }
+        catch
+        {
+            Duration = TimeSpan.Zero;
+        }
         CreatedAt = info.Exists ? info.CreationTime : DateTime.Now;
     }
 

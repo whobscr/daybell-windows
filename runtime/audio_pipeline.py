@@ -258,18 +258,38 @@ def _load_diarization_pipeline(model_path: Path, token: str | None, device: str)
     return pipeline
 
 
-def _diarization_annotation(output):
+def _diarization_annotations(output):
+    """Return full overlapping turns and the exclusive view used for ASR alignment."""
     if isinstance(output, dict):
-        annotation = output.get("exclusive_speaker_diarization")
-        if annotation is None:
-            annotation = output.get("speaker_diarization")
+        regular = output.get("speaker_diarization")
+        exclusive = output.get("exclusive_speaker_diarization")
     else:
-        annotation = getattr(output, "exclusive_speaker_diarization", None)
-        if annotation is None:
-            annotation = getattr(output, "speaker_diarization", output)
-    if annotation is None or not hasattr(annotation, "itertracks"):
+        regular = getattr(output, "speaker_diarization", None)
+        exclusive = getattr(output, "exclusive_speaker_diarization", None)
+    if regular is None and exclusive is None and hasattr(output, "itertracks"):
+        regular = output
+    if regular is None:
+        regular = exclusive
+    if exclusive is None:
+        exclusive = regular
+    if (regular is None or not hasattr(regular, "itertracks")
+            or exclusive is None or not hasattr(exclusive, "itertracks")):
         raise RuntimeError("pyannote не вернул разметку говорящих.")
-    return annotation
+    return regular, exclusive
+
+
+def _diarization_annotation(output):
+    """Compatibility helper for callers that need the exclusive alignment view."""
+    return _diarization_annotations(output)[1]
+
+
+def _annotation_turns(annotation) -> list[dict]:
+    turns = []
+    for segment, _track, speaker in annotation.itertracks(yield_label=True):
+        start, end = float(segment.start), float(segment.end)
+        if end > start:
+            turns.append({"speaker": str(speaker), "start": start, "end": end})
+    return turns
 
 
 def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requested_device: str, allow_cpu_fallback: bool):
@@ -283,13 +303,8 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requ
             output = pipeline(str(audio_path))
         finally:
             del pipeline
-        diarization = _diarization_annotation(output)
-        raw_turns = []
-        for segment, _track, speaker in diarization.itertracks(yield_label=True):
-            start, end = float(segment.start), float(segment.end)
-            if end > start:
-                raw_turns.append({"speaker": str(speaker), "start": start, "end": end})
-        return raw_turns, device
+        regular, exclusive = _diarization_annotations(output)
+        return _annotation_turns(regular), _annotation_turns(exclusive), device
     except Exception:
         if device != "cuda" or not allow_cpu_fallback:
             raise
@@ -301,13 +316,8 @@ def _run_diarization(audio_path: Path, model_path: Path, token: str | None, requ
             output = pipeline(str(audio_path))
         finally:
             del pipeline
-        diarization = _diarization_annotation(output)
-        raw_turns = []
-        for segment, _track, speaker in diarization.itertracks(yield_label=True):
-            start, end = float(segment.start), float(segment.end)
-            if end > start:
-                raw_turns.append({"speaker": str(speaker), "start": start, "end": end})
-        return raw_turns, "cpu-fallback"
+        regular, exclusive = _diarization_annotations(output)
+        return _annotation_turns(regular), _annotation_turns(exclusive), "cpu-fallback"
 
 
 def _load_speaker_encoder(model_path: Path, savedir: Path, device: str):
@@ -579,6 +589,92 @@ def _run_whisper(
         gc.collect()
         return run_on("cpu", "int8", True)
 
+def _transcribe_separate_source_wav(params: dict[str, Any]) -> dict | None:
+    """Process explicitly marked stereo capture as two independent recordings.
+
+    Channel identity is discarded after ASR/diarization. The merged result contains
+    only globally unique speaker keys, timestamps and text.
+    """
+    source_path = Path(str(params.get("source_path") or "")).expanduser().resolve()
+    if not source_path.name.lower().endswith("-sources.wav"):
+        return None
+    with wave.open(str(source_path), "rb") as source:
+        if (source.getnchannels(), source.getsampwidth(), source.getframerate(), source.getcomptype()) != (2, 2, SAMPLE_RATE, "NONE"):
+            raise ValueError("DayBell separate-source WAV must be stereo 16 kHz PCM16.")
+        frame_count = source.getnframes()
+        if frame_count <= 0 or frame_count / SAMPLE_RATE > MAX_AUDIO_DURATION_SECONDS:
+            raise ValueError("Длительность записи отсутствует или превышает допустимый предел 8 часов.")
+        import sys
+        with tempfile.TemporaryDirectory(prefix="daybell-sources-") as temporary:
+            channel_paths = [Path(temporary) / "channel-0.wav", Path(temporary) / "channel-1.wav"]
+            with wave.open(str(channel_paths[0]), "wb") as microphone, wave.open(str(channel_paths[1]), "wb") as system_audio:
+                for output in (microphone, system_audio):
+                    output.setnchannels(1)
+                    output.setsampwidth(2)
+                    output.setframerate(SAMPLE_RATE)
+                while raw := source.readframes(SAMPLE_RATE * 10):
+                    interleaved = array.array("h")
+                    interleaved.frombytes(raw)
+                    if sys.byteorder != "little":
+                        interleaved.byteswap()
+                    microphone_samples = array.array("h", interleaved[0::2])
+                    system_samples = array.array("h", interleaved[1::2])
+                    if sys.byteorder != "little":
+                        microphone_samples.byteswap()
+                        system_samples.byteswap()
+                    microphone.writeframesraw(microphone_samples.tobytes())
+                    system_audio.writeframesraw(system_samples.tobytes())
+            channel_results = []
+            for channel_path in channel_paths:
+                channel_params = dict(params)
+                channel_params["source_path"] = str(channel_path)
+                channel_params["stream_indices"] = None
+                channel_results.append(transcribe(channel_params))
+
+    speaker_rows = []
+    for channel_index, result in enumerate(channel_results):
+        for speaker in result.get("speakers", []):
+            speaker_rows.append((float(speaker.get("first_seen_seconds", 0.0)), channel_index, speaker))
+    speaker_rows.sort(key=lambda item: (item[0], item[1], str(item[2].get("speaker_key", ""))))
+    speaker_key_map = {}
+    speakers = []
+    for index, (_first_seen, channel_index, speaker) in enumerate(speaker_rows, start=1):
+        old_key = str(speaker["speaker_key"])
+        new_key = f"speaker_{index}"
+        speaker_key_map[(channel_index, old_key)] = new_key
+        speakers.append({**speaker, "speaker_key": new_key})
+
+    segments = []
+    turns = []
+    for channel_index, result in enumerate(channel_results):
+        for segment in result.get("segments", []):
+            item = dict(segment)
+            old_key = item.get("speaker_key")
+            item["speaker_key"] = speaker_key_map.get((channel_index, str(old_key))) if old_key is not None else None
+            segments.append(item)
+        for turn in result.get("turns", []):
+            item = dict(turn)
+            item["speaker"] = speaker_key_map.get((channel_index, str(item.get("speaker", ""))))
+            if item["speaker"] is not None:
+                turns.append(item)
+    segments.sort(key=lambda item: (float(item.get("start", 0.0)), float(item.get("end", 0.0))))
+    turns.sort(key=lambda item: (float(item["start"]), float(item["end"]), item["speaker"]))
+    text = "\n".join(str(item.get("text", "")).strip() for item in segments if str(item.get("text", "")).strip())
+    languages = [item.get("language") for item in channel_results if item.get("language")]
+    processing = dict(channel_results[0].get("processing", {})) if channel_results else {}
+    processing["channels"] = 2
+    processing.pop("selected_stream_indices", None)
+    return {
+        "text": text,
+        "language": languages[0] if languages else None,
+        "segments": segments,
+        "speakers": speakers,
+        "turns": turns,
+        "diarization_model": next((item.get("diarization_model") for item in channel_results if item.get("diarization_model")), None),
+        "processing": processing,
+    }
+
+
 def transcribe(params: dict[str, Any]) -> dict:
     source_path = str(params.get("source_path") or "")
     if not source_path:
@@ -586,6 +682,9 @@ def transcribe(params: dict[str, Any]) -> dict:
     path = Path(source_path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Файл записи не найден: {path}")
+    separate_result = _transcribe_separate_source_wav(params)
+    if separate_result is not None:
+        return separate_result
     model_id = str(params.get("model_id") or "faster-whisper-small")
     if not model_id.startswith("faster-whisper-"):
         model_id = "faster-whisper-" + model_id
@@ -681,12 +780,21 @@ def transcribe(params: dict[str, Any]) -> dict:
         speaker_mapping = {}
         diarization_device_used = None
         if run_diarization:
-            raw_turns, diarization_device_used = _run_diarization(
+            raw_turns, exclusive_raw_turns, diarization_device_used = _run_diarization(
                 prepared_audio, Path(diarization_status["path"]), token,
                 diarization_device, allow_cpu_fallback,
             )
             turns, speaker_mapping = _normalise_speaker_labels(raw_turns)
-            _assign_speakers(segments, turns)
+            exclusive_turns = [
+                {
+                    "speaker": speaker_mapping[item["speaker"]],
+                    "start": item["start"],
+                    "end": item["end"],
+                }
+                for item in exclusive_raw_turns
+                if item["speaker"] in speaker_mapping
+            ]
+            _assign_speakers(segments, exclusive_turns)
         for segment in segments:
             segment["start"] += timeline_offset
             segment["end"] += timeline_offset
