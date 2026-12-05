@@ -242,6 +242,59 @@ public sealed class LocalAudioStreamingSession : IAsyncDisposable
         catch (System.ComponentModel.Win32Exception) { }
     }
 
+    public async Task<LiveTranscriptionUpdate> StopWithUpdateAsync(CancellationToken cancellationToken = default)
+    {
+        if (_stopped)
+            return new("", "", false, Array.Empty<LiveSpeakerUpdate>(),
+                SourceUpdates: Array.Empty<LiveSourceTranscriptionUpdate>());
+        _stopped = true;
+        try
+        {
+            var result = await SendRequestAsync("live.stop", new { session_id = _sessionId }, cancellationToken);
+            var sourceUpdates = new List<LiveSourceTranscriptionUpdate>();
+            if (result.TryGetProperty("source_updates", out var sources) && sources.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var source in sources.EnumerateArray())
+                {
+                    var finals = new List<LiveFinalSegment>();
+                    if (source.TryGetProperty("finals", out var finalArray) && finalArray.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var final in finalArray.EnumerateArray())
+                        {
+                            finals.Add(new LiveFinalSegment(
+                                final.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
+                                final.TryGetProperty("speaker_label", out var label) ? label.GetString() ?? "" : "",
+                                final.TryGetProperty("start_seconds", out var start) ? start.GetDouble() : 0,
+                                final.TryGetProperty("end_seconds", out var end) ? end.GetDouble() : 0,
+                                final.TryGetProperty("speaker_id", out var speakerId) && speakerId.ValueKind == JsonValueKind.String ? speakerId.GetString() : null,
+                                final.TryGetProperty("speaker_overlap_ratio", out var overlap) && overlap.ValueKind == JsonValueKind.Number ? overlap.GetDouble() : null,
+                                final.TryGetProperty("speaker_confidence", out var confidence) && confidence.ValueKind == JsonValueKind.Number ? confidence.GetDouble() : null));
+                        }
+                    }
+                    sourceUpdates.Add(new LiveSourceTranscriptionUpdate(
+                        source.TryGetProperty("source_id", out var sourceId) ? sourceId.GetString() ?? "mixed" : "mixed",
+                        source.TryGetProperty("partial_text", out var partial) ? partial.GetString() ?? "" : "",
+                        finals));
+                }
+            }
+
+            var finalText = string.Join(Environment.NewLine,
+                sourceUpdates.SelectMany(source => source.Finals).Select(final => final.Text));
+            return new LiveTranscriptionUpdate(
+                "",
+                finalText,
+                sourceUpdates.Any(source => source.Finals.Count > 0),
+                Array.Empty<LiveSpeakerUpdate>(),
+                SourceUpdates: sourceUpdates);
+        }
+        finally
+        {
+            _writer.Close();
+            try { await _process.WaitForExitAsync(cancellationToken); }
+            catch (OperationCanceledException) { if (!_process.HasExited) _process.Kill(true); }
+        }
+    }
+
     public async Task<string> StopAsync(CancellationToken cancellationToken = default)
     {
         if (_stopped) return "";
