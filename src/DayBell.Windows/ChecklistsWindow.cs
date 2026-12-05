@@ -446,26 +446,14 @@ public sealed class ChecklistsWindow : UserControl
             var drag = new TextBlock { Text = "⠿", FontSize = 19, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.SizeAll, ToolTip = "Перетащите, чтобы изменить порядок" };
             BindBrush(drag, TextBlock.ForegroundProperty, "DayBellMuted");
             drag.MouseLeftButtonDown += (_, e) => { _dragStart = e.GetPosition(null); _draggedItemId = item.Id; };
-            drag.GiveFeedback += (_, e) =>
-            {
-                if (_dragGhost is null) return;
-                var owner = Window.GetWindow(drag);
-                if (owner is not null)
-                {
-                    var screenPoint = owner.PointToScreen(Mouse.GetPosition(owner));
-                    _dragGhost.HorizontalOffset = screenPoint.X + 14;
-                    _dragGhost.VerticalOffset = screenPoint.Y + 14;
-                }
-                e.UseDefaultCursors = true;
-                e.Handled = true;
-            };
             drag.MouseMove += (_, e) =>
             {
                 if (_draggedItemId != item.Id || e.LeftButton != MouseButtonState.Pressed) return;
                 var point = e.GetPosition(null);
                 if (Math.Abs(point.Y - _dragStart.Y) < 5 && Math.Abs(point.X - _dragStart.X) < 5) return;
                 ShowDragGhost(drag, item.Name);
-                try { DragDrop.DoDragDrop(drag, item.Id, DragDropEffects.Move); }
+                var data = new DataObject("DayBellChecklistItemId", item.Id.ToString("D"));
+                try { DragDrop.DoDragDrop(drag, data, DragDropEffects.Move); }
                 finally { EndDragPreview(); }
             };
             Grid.SetColumn(drag, 0);
@@ -600,24 +588,31 @@ public sealed class ChecklistsWindow : UserControl
 
             line.DragOver += (_, e) =>
             {
-                if (e.Data.GetDataPresent(typeof(Guid)))
+                if (e.Data.GetDataPresent("DayBellChecklistItemId"))
                 {
                     e.Effects = DragDropEffects.Move;
                     PreviewReorder(item.Id);
                 }
                 else e.Effects = DragDropEffects.None;
+                e.Handled = true;
             };
             line.Drop += async (_, e) =>
             {
-                if (row.ArchiveId is not null || e.Data.GetData(typeof(Guid)) is not Guid draggedId || draggedId == item.Id) return;
+                e.Handled = true;
+                if (row.ArchiveId is not null ||
+                    !e.Data.GetDataPresent("DayBellChecklistItemId") ||
+                    !Guid.TryParse(e.Data.GetData("DayBellChecklistItemId") as string, out var draggedId) ||
+                    draggedId == item.Id)
+                    return;
+
                 var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
                 var from = current.FindIndex(x => x.Id == draggedId);
                 var to = current.FindIndex(x => x.Id == item.Id);
                 if (from < 0 || to < 0) return;
+
                 var moving = current[from];
                 current.RemoveAt(from);
                 current.Insert(to, moving);
-                EndDragPreview();
                 await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray());
             };
 
@@ -629,9 +624,6 @@ public sealed class ChecklistsWindow : UserControl
 
     private void ShowDragGhost(FrameworkElement source, string itemName)
     {
-        var owner = Window.GetWindow(source);
-        if (owner is null) return;
-        var screenPoint = owner.PointToScreen(Mouse.GetPosition(owner));
         var preview = new Border
         {
             Background = Brush("DayBellCard"),
@@ -648,9 +640,10 @@ public sealed class ChecklistsWindow : UserControl
         _dragGhost = new Popup
         {
             Child = preview,
-            Placement = PlacementMode.Absolute,
-            HorizontalOffset = screenPoint.X + 14,
-            VerticalOffset = screenPoint.Y + 14,
+            PlacementTarget = source,
+            Placement = PlacementMode.MousePoint,
+            HorizontalOffset = 16,
+            VerticalOffset = 16,
             AllowsTransparency = true,
             StaysOpen = true,
             IsHitTestVisible = false,
