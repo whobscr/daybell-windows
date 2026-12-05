@@ -88,7 +88,7 @@ public sealed class LiveAudioReliabilityTests
             Assert.Equal(20, recoveredBytes);
             Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
             Assert.Equal("WAVE", System.Text.Encoding.ASCII.GetString(bytes, 8, 4));
-            Assert.Equal(46u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4, 4)));
+            Assert.Equal(56u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4, 4)));
             Assert.Equal(20u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(40, 4)));
             Assert.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(22, 2)));
             Assert.Equal((ushort)4, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(32, 2)));
