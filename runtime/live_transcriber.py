@@ -335,7 +335,6 @@ class LiveTranscriber:
                     self._diarizer = None
 
         source_updates = []
-        submitted = []
         for source_id, samples in source_samples.items():
             if samples is None or len(samples) == 0:
                 continue
