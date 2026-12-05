@@ -21,3 +21,9 @@
 - Keep one canonical cross-client contract in PersonalHub; this repository documents Windows-specific implementation details.
 - There is no active development roadmap. Historical stage notes are archived; do not treat their checklists as open work.
 - Keep docs readable for maintainers: purpose, behavior, boundaries, failure handling and verification.
+## Application versioning
+
+- Every pull request that changes application code under `src/` or `runtime/` must increment the app version in `Directory.Build.props` (Version, AssemblyVersion, FileVersion and InformationalVersion) and update the installer fallback in `installer/DayBell.iss` to the same version.
+- Keep all four version properties consistent: `X.Y.Z`, `X.Y.Z.0`, `X.Y.Z.0`, `X.Y.Z` respectively.
+- Do not wait for a user reminder. Treat the version bump as part of the implementation, and verify it in the PR diff.
+- The pull-request CI enforces this rule for changes under `src/` and `runtime/`.
