@@ -80,6 +80,17 @@ class LiveSpeakerIdentityTests(unittest.TestCase):
         self.assertEqual(first["speaker_id"], second["speaker_id"])
         self.assertEqual(first["label"], second["label"])
 
+    def test_local_clusters_are_independent_per_audio_source(self):
+        registry = LiveSpeakerIdentityRegistry(None, None)
+        registry._encode = lambda _samples: unit_vector()
+        microphone_first = registry.resolve([0.1] * 24000, source_id="microphone")
+        microphone_second = registry.resolve([0.1] * 24000, source_id="microphone")
+        system = registry.resolve([0.1] * 24000, source_id="system")
+        self.assertEqual(microphone_first["speaker_id"], microphone_second["speaker_id"])
+        self.assertNotEqual(microphone_first["speaker_id"], system["speaker_id"])
+        self.assertIn("microphone", microphone_first["speaker_id"])
+        self.assertIn("system", system["speaker_id"])
+
     def test_distinct_voice_embedding_gets_a_separate_local_cluster(self):
         vectors = iter([unit_vector(1.0, 0.0), unit_vector(0.0, 1.0)])
         registry = LiveSpeakerIdentityRegistry(None, None)
