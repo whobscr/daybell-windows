@@ -1,10 +1,9 @@
 """Asynchronous, source-separated streaming diarization with bounded backpressure."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty, Full, Queue
-import re
 from threading import Event, Lock, Thread
 
 
@@ -34,14 +33,20 @@ class LiveDiarizer:
                  pipeline=None, numpy_module=None, sliding_window_types=None,
                  embedding_model_directory: str | None = None,
                  speaker_profiles: dict | None = None, queue_size: int = 50,
-                 identity_registry=None):
+                 identity_registry=None, pipeline_factory=None):
         if numpy_module is None:
             import numpy as np
             numpy_module = np
         self._np = numpy_module
         self._pipeline = pipeline
+        self._pipeline_factory = pipeline_factory
+        self._pipelines: dict[str, object] = {}
         self._sliding_window_types = sliding_window_types
-        if self._pipeline is None:
+        if self._pipeline_factory is None and self._pipeline is not None:
+            # Tests and custom integrations may inject a ready pipeline. Production
+            # creates a distinct stateful DIART pipeline for each capture source.
+            self._pipeline_factory = lambda _source_id: self._pipeline
+        if self._pipeline_factory is None:
             import torch
             from speechbrain_compat import apply_speechbrain_compat
 
@@ -76,7 +81,9 @@ class LiveDiarizer:
                 duration=self.WINDOW_SECONDS, step=self.STEP_SECONDS,
                 latency=self.LATENCY_SECONDS, max_speakers=8,
                 device=torch.device("cuda"), sample_rate=self.SAMPLE_RATE)
-            self._pipeline = SpeakerDiarization(config)
+            # SpeakerDiarization owns mutable online-clustering and aggregation
+            # state. Share lazy model wrappers, never the stateful pipeline itself.
+            self._pipeline_factory = lambda _source_id: SpeakerDiarization(config)
             self._sliding_window_types = (SlidingWindow, SlidingWindowFeature)
 
         self._window_samples = int(self.WINDOW_SECONDS * self.SAMPLE_RATE)
@@ -95,17 +102,15 @@ class LiveDiarizer:
         self._worker_error: str | None = None
         self._identity_registry = identity_registry
         self._identity_error: str | None = None
-        # Temporal tracks are isolated by capture source. A confirmed profile
-        # may retain the same display name across sources, but its local cluster
-        # identity is always source-scoped.
-        self._speaker_tracks: dict[str, list[dict]] = {}
         self._speaker_labels: dict[str, str] = {}
-        self._identity_aliases: dict[tuple[str, str], str] = {}
+        # SpeakerDiarization uses online clustering: its output speaker labels
+        # are stable for the lifetime of that source's pipeline, not window-local.
+        self._diart_speaker_ids: dict[tuple[str, str], str] = {}
         self._next_display_speaker = 1
         self._speaker_turns_emitted = 0
         self._speaker_clusters_created = 0
         self._speaker_identity_matches = 0
-        self._speaker_temporal_matches = 0
+        self._speaker_diart_matches = 0
         self._speaker_identity_unresolved = 0
         if self._identity_registry is None and embedding_model_directory:
             from live_speaker_identity import LiveSpeakerIdentityRegistry
@@ -176,7 +181,7 @@ class LiveDiarizer:
             "speaker_turns_emitted": self._speaker_turns_emitted,
             "speaker_clusters_created": self._speaker_clusters_created,
             "speaker_identity_matches": self._speaker_identity_matches,
-            "speaker_temporal_matches": self._speaker_temporal_matches,
+            "speaker_diart_matches": self._speaker_diart_matches,
             "speaker_identity_unresolved": self._speaker_identity_unresolved,
         }
 
@@ -210,6 +215,15 @@ class LiveDiarizer:
             finally:
                 self._input_queue.task_done()
 
+    def _pipeline_for(self, source_id: str):
+        pipeline = self._pipelines.get(source_id)
+        if pipeline is None:
+            if self._pipeline_factory is None:
+                raise RuntimeError("Live DIART pipeline factory is not configured")
+            pipeline = self._pipeline_factory(source_id)
+            self._pipelines[source_id] = pipeline
+        return pipeline
+
     def _state(self, source_id: str) -> _StreamState:
         state = self._streams.get(source_id)
         if state is None:
@@ -217,75 +231,59 @@ class LiveDiarizer:
             self._streams[source_id] = state
         return state
 
-    @staticmethod
-    def _merge_intervals(spans: list[tuple[float, float]],
-                         gap_seconds: float = 0.15) -> list[tuple[float, float]]:
-        merged: list[list[float]] = []
-        for start, end in sorted(spans):
-            if end <= start:
-                continue
-            if merged and start <= merged[-1][1] + gap_seconds:
-                merged[-1][1] = max(merged[-1][1], end)
-            else:
-                merged.append([start, end])
-        return [(start, end) for start, end in merged]
-
-    def _find_temporal_speaker_track(
-        self, source_id: str, spans: list[tuple[float, float]],
-        excluded_speaker_ids: set[str],
-    ) -> dict | None:
-        """Reuse identity when adjacent overlapping DIART windows see the same turn."""
-        current = self._merge_intervals(spans)
-        current_duration = sum(end - start for start, end in current)
-        if current_duration <= 0:
-            return None
-
-        ranked: list[tuple[float, float, dict]] = []
-        for track in self._speaker_tracks.get(source_id, []):
-            if track["speaker_id"] in excluded_speaker_ids:
-                continue
-            overlap = 0.0
-            for left, right in current:
-                for old_left, old_right in track["intervals"]:
-                    overlap += max(0.0, min(right, old_right) - max(left, old_left))
-            track_duration = sum(end - start for start, end in track["intervals"])
-            denominator = min(current_duration, track_duration)
-            ratio = overlap / denominator if denominator > 0 else 0.0
-            if overlap >= 0.25 and ratio >= 0.35:
-                ranked.append((overlap, ratio, track))
-
-        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
-        if not ranked:
-            return None
-        if len(ranked) > 1:
-            best_overlap, best_ratio, _ = ranked[0]
-            second_overlap, second_ratio, _ = ranked[1]
-            if best_overlap - second_overlap < 0.15 or best_ratio - second_ratio < 0.2:
-                return None
-        return ranked[0][2]
-
     def _new_live_speaker(self, source_id: str) -> tuple[str, str]:
+        """Create a source-scoped ID with a globally unique provisional label."""
         number = self._next_display_speaker
         self._next_display_speaker += 1
         speaker_id = f"live:{source_id}:{number:04d}"
         label = f"Говорящий {number}"
         self._speaker_labels[speaker_id] = label
+        self._speaker_clusters_created += 1
         return speaker_id, label
 
-    def _record_speaker_track(self, source_id: str, speaker_id: str,
-                              label: str, spans: list[tuple[float, float]]) -> None:
-        tracks = self._speaker_tracks.setdefault(source_id, [])
-        track = next((item for item in tracks if item["speaker_id"] == speaker_id), None)
-        if track is None:
-            track = {"speaker_id": speaker_id, "label": label, "intervals": []}
-            tracks.append(track)
-            self._speaker_clusters_created += 1
-        track["label"] = label
-        track["intervals"] = self._merge_intervals(track["intervals"] + spans)
-        self._speaker_labels[speaker_id] = label
+    def _profile_label_for_new_cluster(self, source_id: str, diart_cluster: str,
+                                       start_seconds: float, chunk, spans: list[tuple[float, float]],
+                                       spans_by_speaker: dict[str, list[tuple[float, float]]]) -> dict | None:
+        """Optionally resolve a newly observed DIART cluster to a PersonalHub profile."""
+        if self._identity_registry is None:
+            return None
+        clean_spans = list(spans)
+        for other_speaker, other_spans in spans_by_speaker.items():
+            if other_speaker == diart_cluster:
+                continue
+            for other_start, other_end in other_spans:
+                remaining = []
+                for clean_start, clean_end in clean_spans:
+                    if other_end <= clean_start or other_start >= clean_end:
+                        remaining.append((clean_start, clean_end))
+                        continue
+                    if other_start > clean_start:
+                        remaining.append((clean_start, other_start))
+                    if other_end < clean_end:
+                        remaining.append((other_end, clean_end))
+                clean_spans = remaining
+        eligible = [(left, right) for left, right in clean_spans if right - left >= 0.25]
+        eligible.sort(key=lambda span: span[1] - span[0], reverse=True)
+        crops = []
+        remaining_samples = 30 * self.SAMPLE_RATE
+        for left_seconds, right_seconds in eligible:
+            if remaining_samples <= 0:
+                break
+            left = max(0, int((left_seconds - start_seconds) * self.SAMPLE_RATE))
+            right = min(len(chunk), int((right_seconds - start_seconds) * self.SAMPLE_RATE))
+            right = min(right, left + remaining_samples)
+            if right > left:
+                crops.append(chunk[left:right])
+                remaining_samples -= right - left
+        if not crops:
+            return None
+        result = self._identity_registry.resolve(self._np.concatenate(crops), source_id=source_id)
+        self._identity_error = getattr(self._identity_registry, "error", None)
+        if result and result.get("identity_kind") == "personalhub_profile":
+            return result
+        return None
 
-    def _resolve_window_speakers(self, source_id: str, window_start_sample: int,
-                                 chunk, annotation) -> list[dict]:
+    def _resolve_window_speakers(self, source_id: str, window_start_sample: int, chunk, annotation) -> list[dict]:
         start_seconds = window_start_sample / self.SAMPLE_RATE
         end_seconds = start_seconds + len(chunk) / self.SAMPLE_RATE
         spans_by_speaker: dict[str, list[tuple[float, float]]] = {}
@@ -294,105 +292,33 @@ class LiveDiarizer:
             end = min(end_seconds, float(segment.end))
             if end > start:
                 spans_by_speaker.setdefault(str(speaker), []).append((start, end))
-
         updates: list[dict] = []
-        used_speaker_ids: set[str] = set()
-        for local_speaker, spans in sorted(spans_by_speaker.items()):
+        for diart_cluster, spans in sorted(spans_by_speaker.items()):
+            diart_key = (source_id, diart_cluster)
+            speaker_id = self._diart_speaker_ids.get(diart_key)
             identity = None
-            if self._identity_registry is not None:
-                # Do not feed overlapped speech to ECAPA: another active voice in
-                # the same crop can pull the embedding toward the wrong identity.
-                clean_spans = list(spans)
-                for other_speaker, other_spans in spans_by_speaker.items():
-                    if other_speaker == local_speaker:
-                        continue
-                    for other_start, other_end in other_spans:
-                        remaining = []
-                        for clean_start, clean_end in clean_spans:
-                            if other_end <= clean_start or other_start >= clean_end:
-                                remaining.append((clean_start, clean_end))
-                                continue
-                            if other_start > clean_start:
-                                remaining.append((clean_start, other_start))
-                            if other_end < clean_end:
-                                remaining.append((other_end, clean_end))
-                        clean_spans = remaining
-                eligible_spans = [
-                    (start, end) for start, end in clean_spans
-                    if end - start >= 0.25
-                ]
-                # Prefer the longest clean turns, cap total speech at 30 seconds,
-                # then let ECAPA apply its shared 1.5s minimum and 8s chunking.
-                eligible_spans.sort(key=lambda span: span[1] - span[0], reverse=True)
-                crops = []
-                remaining_samples = 30 * self.SAMPLE_RATE
-                for start, end in eligible_spans:
-                    if remaining_samples <= 0:
-                        break
-                    left = max(0, int((start - start_seconds) * self.SAMPLE_RATE))
-                    right = min(len(chunk), int((end - start_seconds) * self.SAMPLE_RATE))
-                    right = min(right, left + remaining_samples)
-                    if right > left:
-                        crops.append(chunk[left:right])
-                        remaining_samples -= right - left
-                if crops:
-                    speech = self._np.concatenate(crops)
-                    identity = self._identity_registry.resolve(speech, source_id=source_id)
-                    self._identity_error = getattr(self._identity_registry, "error", None)
-
-            temporal_track = self._find_temporal_speaker_track(
-                source_id, spans, used_speaker_ids)
-            if identity is not None:
-                self._speaker_identity_matches += 1
-                identity_key = str(identity["speaker_id"])
-                alias_key = (source_id, identity_key)
-                speaker_id = self._identity_aliases.get(alias_key)
-                if speaker_id is None and temporal_track is not None:
-                    # A short initial turn may get a temporal ID before enough
-                    # clean speech is available for ECAPA. Preserve it afterwards.
-                    speaker_id = temporal_track["speaker_id"]
-                    self._identity_aliases[alias_key] = speaker_id
-                if speaker_id is None:
-                    if identity.get("identity_kind") == "personalhub_profile":
-                        # Profile matches share a display name, not a cluster ID.
-                        profile_id = str(identity.get("profile_id") or identity_key)
-                        speaker_id = f"profile:{source_id}:{profile_id}"
-                    else:
-                        speaker_id = identity_key
-                    self._identity_aliases[alias_key] = speaker_id
-
-                if identity.get("identity_kind") == "personalhub_profile":
-                    label = str(identity.get("label") or "Известный говорящий")
-                else:
-                    label = self._speaker_labels.get(speaker_id)
-                    if not label and temporal_track is not None:
-                        label = temporal_track["label"]
-                    if not label:
-                        label = f"Говорящий {self._next_display_speaker}"
-                        self._next_display_speaker += 1
-                    self._speaker_labels[speaker_id] = label
-            elif temporal_track is not None:
-                self._speaker_temporal_matches += 1
-                speaker_id = temporal_track["speaker_id"]
-                label = temporal_track["label"]
-            else:
-                self._speaker_identity_unresolved += 1
+            if speaker_id is None:
                 speaker_id, label = self._new_live_speaker(source_id)
-
-            used_speaker_ids.add(speaker_id)
-            self._record_speaker_track(source_id, speaker_id, label, spans)
+                self._diart_speaker_ids[diart_key] = speaker_id
+                identity = self._profile_label_for_new_cluster(
+                    source_id, diart_cluster, start_seconds, chunk, spans, spans_by_speaker)
+                if identity is not None:
+                    label = str(identity.get("label") or "Известный говорящий")
+                    self._speaker_identity_matches += 1
+                else:
+                    self._speaker_identity_unresolved += 1
+                self._speaker_labels[speaker_id] = label
+            else:
+                self._speaker_diart_matches += 1
+                label = self._speaker_labels[speaker_id]
             for start, end in spans:
                 updates.append({
-                    "source_id": source_id,
-                    "speaker_id": speaker_id,
-                    "label": label,
-                    "start_seconds": start,
-                    "end_seconds": end,
+                    "source_id": source_id, "speaker_id": speaker_id, "label": label,
+                    "start_seconds": start, "end_seconds": end,
                     "similarity": identity.get("similarity") if identity else None,
                     "profile_id": identity.get("profile_id") if identity else None,
-                    "identity_kind": identity.get("identity_kind") if identity else "temporal_track",
+                    "identity_kind": "personalhub_profile" if identity else "diart_cluster",
                 })
-
         self._speaker_turns_emitted += len(updates)
         return updates
 
@@ -439,7 +365,7 @@ class LiveDiarizer:
                     duration=sample_period, step=sample_period)
                 wave = SlidingWindowFeature(chunk.reshape(-1, 1), window)
 
-            for annotation, _waveform in self._pipeline([wave]):
+            for annotation, _waveform in self._pipeline_for(source_id)([wave]):
                 updates.extend(self._resolve_window_speakers(
                     source_id, window_start_sample, chunk, annotation))
 

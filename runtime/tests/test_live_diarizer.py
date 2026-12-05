@@ -155,36 +155,49 @@ class LiveDiarizerTests(unittest.TestCase):
             "microphone": 5.0, "system": 5.0
         })
 
-    def test_ecapa_identity_registry_replaces_window_local_diarization_labels(self):
+    def test_ecapa_profile_enriches_label_without_replacing_diart_identity(self):
         class FakeIdentityRegistry:
             error = None
+            calls = 0
             def resolve(self, samples, source_id="mixed"):
-                return {
-                    "speaker_id": "profile:owner-profile",
-                    "label": "Кирилл",
-                    "similarity": 0.81,
-                    "profile_id": "owner-profile",
-                    "identity_kind": "personalhub_profile",
-                }
-
-        diarizer = LiveDiarizer(
-            "unused", pipeline=FakePipeline(), numpy_module=FakeNumpy,
-            identity_registry=FakeIdentityRegistry())
-        updates = diarizer.accept([0.1] * 80000, 16000, "system", 0)
-        self.assertEqual(updates[0]["speaker_id"], "profile:system:owner-profile")
+                self.calls += 1
+                return {"speaker_id": "profile:owner-profile", "label": "Кирилл",
+                        "similarity": 0.81, "profile_id": "owner-profile",
+                        "identity_kind": "personalhub_profile"}
+        registry = FakeIdentityRegistry()
+        diarizer = LiveDiarizer("unused", pipeline=FakePipeline(), numpy_module=FakeNumpy,
+                                identity_registry=registry)
+        updates = diarizer._resolve_window_speakers(
+            "system", 0, [0.1] * 80000, FakeAnnotation(start=1.0, duration=2.0))
+        self.assertEqual(updates[0]["speaker_id"], "live:system:0001")
         self.assertEqual(updates[0]["label"], "Кирилл")
         self.assertEqual(updates[0]["similarity"], 0.81)
         self.assertEqual(updates[0]["identity_kind"], "personalhub_profile")
+        self.assertEqual(registry.calls, 1)
 
-
-    def test_short_unknown_turn_keeps_identity_across_overlapping_windows(self):
-        first = self.diarizer._resolve_window_speakers(
-            "microphone", 0, [0.1] * 80000, FakeAnnotation(start=1.0, duration=1.0))
-        second = self.diarizer._resolve_window_speakers(
-            "microphone", 8000, [0.1] * 80000, FakeAnnotation(start=1.0, duration=1.0))
+    def test_known_diart_cluster_does_not_call_ecapa_again(self):
+        class FakeIdentityRegistry:
+            error = None
+            calls = 0
+            def resolve(self, samples, source_id="mixed"):
+                self.calls += 1
+                return None
+        registry = FakeIdentityRegistry()
+        diarizer = LiveDiarizer("unused", pipeline=FakePipeline(), numpy_module=FakeNumpy,
+                                identity_registry=registry)
+        annotation = FakeAnnotation(start=1.0, duration=1.0)
+        first = diarizer._resolve_window_speakers("microphone", 0, [0.1] * 80000, annotation)
+        second = diarizer._resolve_window_speakers("microphone", 8000, [0.1] * 80000, annotation)
         self.assertEqual(first[0]["speaker_id"], second[0]["speaker_id"])
-        self.assertEqual(first[0]["label"], second[0]["label"])
-        self.assertEqual(self.diarizer.diagnostics["speaker_temporal_matches"], 1)
+        self.assertEqual(registry.calls, 1)
+        self.assertEqual(diarizer.diagnostics["speaker_diart_matches"], 1)
+
+    def test_changed_diart_cluster_label_is_not_temporally_merged(self):
+        first = self.diarizer._resolve_window_speakers(
+            "microphone", 0, [0.1] * 80000, FakeAnnotation(start=1.0, speakers=("speaker_0",)))
+        second = self.diarizer._resolve_window_speakers(
+            "microphone", 8000, [0.1] * 80000, FakeAnnotation(start=1.0, speakers=("speaker_1",)))
+        self.assertNotEqual(first[0]["speaker_id"], second[0]["speaker_id"])
 
     def test_overlapping_short_speakers_are_not_collapsed_into_one_track(self):
         annotation = FakeAnnotation(
@@ -220,6 +233,43 @@ class LiveDiarizerTests(unittest.TestCase):
         self.assertEqual(system[0]["label"], "Кирилл")
         self.assertNotEqual(microphone[0]["speaker_id"], system[0]["speaker_id"])
 
+
+    def test_non_overlapping_turns_reuse_diart_online_cluster_identity(self):
+        first = self.diarizer._resolve_window_speakers(
+            "microphone", 0, [0.1] * 80000,
+            FakeAnnotation(start=1.0, duration=0.8, speakers=("speaker_0",)))
+        second = self.diarizer._resolve_window_speakers(
+            "microphone", 80000, [0.1] * 80000,
+            FakeAnnotation(start=7.0, duration=0.8, speakers=("speaker_0",)))
+        self.assertEqual(first[0]["speaker_id"], second[0]["speaker_id"])
+        self.assertEqual(first[0]["label"], second[0]["label"])
+        self.assertEqual(self.diarizer.diagnostics["speaker_diart_matches"], 1)
+
+    def test_diart_cluster_labels_are_scoped_to_capture_source(self):
+        microphone = self.diarizer._resolve_window_speakers(
+            "microphone", 0, [0.1] * 80000,
+            FakeAnnotation(start=1.0, speakers=("speaker_0",)))
+        system = self.diarizer._resolve_window_speakers(
+            "system", 0, [0.1] * 80000,
+            FakeAnnotation(start=1.0, speakers=("speaker_0",)))
+        self.assertNotEqual(microphone[0]["speaker_id"], system[0]["speaker_id"])
+
+    def test_each_capture_source_gets_its_own_stateful_diart_pipeline(self):
+        pipelines = {}
+
+        def pipeline_factory(source_id):
+            pipelines[source_id] = FakePipeline()
+            return pipelines[source_id]
+
+        diarizer = LiveDiarizer(
+            "unused", pipeline_factory=pipeline_factory, numpy_module=FakeNumpy)
+        diarizer.accept([0.1] * 80000, 16000, "microphone", 0)
+        diarizer.accept([0.1] * 80000, 16000, "system", 0)
+        self.assertIsNot(pipelines["microphone"], pipelines["system"])
+        self.assertEqual(len(pipelines["microphone"].calls), 1)
+        self.assertEqual(len(pipelines["system"].calls), 1)
+        diarizer.finish()
+
     def test_timestamp_gap_resets_rolling_window_instead_of_joining_missing_audio(self):
         first = self.diarizer.accept(
             [0.1] * 80000, 16000, source_id="microphone", start_sample=0)
@@ -231,6 +281,8 @@ class LiveDiarizerTests(unittest.TestCase):
         self.assertEqual(first[0]["start_seconds"], 1.0)
         self.assertEqual(second[0]["start_seconds"], 11.0)
         self.assertEqual(second[0]["end_seconds"], 12.0)
+        self.assertEqual(first[0]["speaker_id"], second[0]["speaker_id"])
+        self.assertEqual(self.diarizer.diagnostics["speaker_diart_matches"], 1)
 
 
 if __name__ == "__main__":

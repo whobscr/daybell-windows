@@ -856,11 +856,11 @@ public sealed class LiveTranscriptionWindow : Window
                         clusters.TryGetInt32(out var clusterCount) ? clusterCount : 0;
                     var identityMatches = root.TryGetProperty("speaker_identity_matches", out var identity) &&
                         identity.TryGetInt32(out var identityCount) ? identityCount : 0;
-                    var temporalMatches = root.TryGetProperty("speaker_temporal_matches", out var temporal) &&
-                        temporal.TryGetInt32(out var temporalCount) ? temporalCount : 0;
+                    var diartMatches = root.TryGetProperty("speaker_diart_matches", out var diart) &&
+                        diart.TryGetInt32(out var diartCount) ? diartCount : 0;
                     var unresolved = root.TryGetProperty("speaker_identity_unresolved", out var unresolvedValue) &&
                         unresolvedValue.TryGetInt32(out var unresolvedCount) ? unresolvedCount : 0;
-                    AppendDiagnostic("INFO", $"DIART: обработано окон {processedCount}; отправлено {submittedCount}; очередь {queueDepth}; речевых интервалов {speakerTurns}; кластеров {speakerClusters}; ECAPA {identityMatches}; временных совпадений {temporalMatches}; новых без сопоставления {unresolved}.");
+                    AppendDiagnostic("INFO", $"DIART: обработано окон {processedCount}; отправлено {submittedCount}; очередь {queueDepth}; речевых интервалов {speakerTurns}; кластеров {speakerClusters}; ECAPA {identityMatches}; совпадений DIART {diartMatches}; новых без сопоставления {unresolved}.");
                     _lastLoggedDiarizationProcessedFrames = processedCount;
                 }
                 if (root.TryGetProperty("worker_error", out var workerError) &&

@@ -15,8 +15,6 @@ PROFILE_SAMPLE_RATE = 16000
 PROFILE_DIMENSION = 192
 PROFILE_THRESHOLD = 0.55
 PROFILE_MARGIN = 0.08
-CLUSTER_THRESHOLD = 0.65
-CLUSTER_MARGIN = 0.08
 MIN_SPEECH_SECONDS = 1.5
 MIN_SEGMENT_SECONDS = 0.25
 MAX_SPEECH_SECONDS = 30.0
@@ -92,8 +90,6 @@ class LiveSpeakerIdentityRegistry:
         self._profiles, self._cache_error = validate_profile_cache(profile_cache)
         self._encoder = encoder
         self._encoder_factory = encoder_factory
-        self._clusters: dict[str, list[dict]] = {}
-        self._next_cluster: dict[str, int] = {}
         self._error: str | None = self._cache_error
 
     @property
@@ -181,59 +177,26 @@ class LiveSpeakerIdentityRegistry:
         return ranked[0][1], ranked[0][0]
 
     def resolve(self, samples, source_id: str = "mixed") -> dict | None:
-        """Return a stable identity scoped to one independent audio source."""
+        """Match a new DIART cluster to a confirmed PersonalHub profile, if possible.
+
+        Anonymous speaker identity belongs to DIART. This registry deliberately
+        does not build recording-local clusters or assign fallback speaker IDs.
+        """
         try:
+            if not self._profiles:
+                return None
             embedding = self._encode(samples)
             if embedding is None:
                 return None
-
-            profile, score = self._best_match(
-                embedding, self._profiles, PROFILE_THRESHOLD, PROFILE_MARGIN)
-            if profile is not None:
-                return {
-                    "speaker_id": "profile:" + profile["id"],
-                    "label": profile["name"],
-                    "similarity": score,
-                    "profile_id": profile["id"],
-                    "identity_kind": "personalhub_profile",
-                }
-
-            source_id = str(source_id or "mixed")
-            source_clusters = self._clusters.setdefault(source_id, [])
-            cluster, score = self._best_match(
-                embedding, source_clusters, CLUSTER_THRESHOLD, CLUSTER_MARGIN)
-            if cluster is not None:
-                count = cluster["sample_count"]
-                cluster["embedding"] = _normalise([
-                    (old * count + new) / (count + 1)
-                    for old, new in zip(cluster["embedding"], embedding, strict=True)
-                ])
-                cluster["sample_count"] = count + 1
-                return {
-                    "speaker_id": cluster["speaker_id"],
-                    "label": cluster["label"],
-                    "similarity": score,
-                    "profile_id": None,
-                    "identity_kind": "recording_cluster",
-                }
-
-            cluster_number = self._next_cluster.get(source_id, 1)
-            self._next_cluster[source_id] = cluster_number + 1
-            cluster_id = f"local:{source_id}:{cluster_number:04d}"
-            label = f"Говорящий {cluster_number}"
-            cluster = {
-                "speaker_id": cluster_id,
-                "label": label,
-                "embedding": embedding,
-                "sample_count": 1,
-            }
-            source_clusters.append(cluster)
+            profile, score = self._best_match(embedding, self._profiles, PROFILE_THRESHOLD, PROFILE_MARGIN)
+            if profile is None:
+                return None
             return {
-                "speaker_id": cluster_id,
-                "label": label,
-                "similarity": None,
-                "profile_id": None,
-                "identity_kind": "recording_cluster",
+                "speaker_id": "profile:" + profile["id"],
+                "label": profile["name"],
+                "similarity": score,
+                "profile_id": profile["id"],
+                "identity_kind": "personalhub_profile",
             }
         except Exception as exc:
             self._error = f"{type(exc).__name__}: {exc}"

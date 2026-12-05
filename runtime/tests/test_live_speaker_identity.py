@@ -69,36 +69,25 @@ class LiveSpeakerIdentityTests(unittest.TestCase):
         registry = LiveSpeakerIdentityRegistry(None, cache)
         registry._encode = lambda _samples: unit_vector(1.0, 0.02)
         result = registry.resolve([0.1] * 24000)
-        self.assertEqual(result["identity_kind"], "recording_cluster")
-        self.assertTrue(result["speaker_id"].startswith("local:"))
+        self.assertIsNone(result)
 
-    def test_anonymous_cluster_identity_is_stable_across_windows(self):
+    def test_unmatched_voice_does_not_create_anonymous_identity(self):
         registry = LiveSpeakerIdentityRegistry(None, None)
         registry._encode = lambda _samples: unit_vector()
-        first = registry.resolve([0.1] * 24000)
-        second = registry.resolve([0.1] * 24000)
-        self.assertEqual(first["speaker_id"], second["speaker_id"])
-        self.assertEqual(first["label"], second["label"])
+        self.assertIsNone(registry.resolve([0.1] * 24000))
 
-    def test_local_clusters_are_independent_per_audio_source(self):
+    def test_does_not_run_ecapa_when_no_profiles_are_cached(self):
         registry = LiveSpeakerIdentityRegistry(None, None)
+        registry._encode = lambda _samples: self.fail("ECAPA should not run without profiles")
+        self.assertIsNone(registry.resolve([0.1] * 24000))
+
+    def test_profile_matching_is_only_an_enrichment_layer(self):
+        cache = profile_cache(("profile-1", "Алиса", unit_vector()))
+        registry = LiveSpeakerIdentityRegistry(None, cache)
         registry._encode = lambda _samples: unit_vector()
-        microphone_first = registry.resolve([0.1] * 24000, source_id="microphone")
-        microphone_second = registry.resolve([0.1] * 24000, source_id="microphone")
-        system = registry.resolve([0.1] * 24000, source_id="system")
-        self.assertEqual(microphone_first["speaker_id"], microphone_second["speaker_id"])
-        self.assertNotEqual(microphone_first["speaker_id"], system["speaker_id"])
-        self.assertIn("microphone", microphone_first["speaker_id"])
-        self.assertIn("system", system["speaker_id"])
-
-    def test_distinct_voice_embedding_gets_a_separate_local_cluster(self):
-        vectors = iter([unit_vector(1.0, 0.0), unit_vector(0.0, 1.0)])
-        registry = LiveSpeakerIdentityRegistry(None, None)
-        registry._encode = lambda _samples: next(vectors)
-        first = registry.resolve([0.1] * 24000)
-        second = registry.resolve([0.1] * 24000)
-        self.assertNotEqual(first["speaker_id"], second["speaker_id"])
-
+        result = registry.resolve([0.1] * 24000, source_id="microphone")
+        self.assertEqual(result["identity_kind"], "personalhub_profile")
+        self.assertEqual(result["speaker_id"], "profile:profile-1")
 
 if __name__ == "__main__":
     unittest.main()
