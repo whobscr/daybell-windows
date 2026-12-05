@@ -33,18 +33,26 @@ class FakeNumpy:
 
 
 class FakeAnnotation:
+    def __init__(self, start=1.0):
+        self.start = start
+
     def itertracks(self, yield_label=False):
-        segment = type("Segment", (), {"start": 1.0, "end": 2.0})()
+        segment = type("Segment", (), {
+            "start": self.start, "end": self.start + 1.0
+        })()
         yield segment, "track-1", "speaker_0"
 
 
 class FakePipeline:
     def __init__(self):
         self.calls = []
+        self.annotation_start = 1.0
 
     def __call__(self, waveforms):
         self.calls.append(waveforms)
-        return [(FakeAnnotation(), None)]
+        # The real timestamped SlidingWindowFeature makes DIART annotations
+        # absolute. Keep the fake annotation on that same timeline.
+        return [(FakeAnnotation(self.annotation_start), None)]
 
 
 class LiveDiarizerTests(unittest.TestCase):
@@ -169,6 +177,9 @@ class LiveDiarizerTests(unittest.TestCase):
     def test_timestamp_gap_resets_rolling_window_instead_of_joining_missing_audio(self):
         first = self.diarizer.accept(
             [0.1] * 80000, 16000, source_id="microphone", start_sample=0)
+        # The second window begins at 10s; DIART's annotation is therefore
+        # expected on the absolute stream timeline, not relative to the window.
+        self.pipeline.annotation_start = 11.0
         second = self.diarizer.accept(
             [0.1] * 80000, 16000, source_id="microphone", start_sample=160000)
         self.assertEqual(first[0]["start_seconds"], 1.0)
