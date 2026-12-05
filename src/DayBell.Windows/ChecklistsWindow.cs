@@ -16,7 +16,7 @@ public sealed class ChecklistsWindow : UserControl
     private readonly TextBox _search = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 8) };
     private readonly ComboBox _typeFilter = new() { MinWidth = 140, Height = 32, Margin = new Thickness(0, 0, 8, 8), DisplayMemberPath = "Name" };
     private readonly TextBox _newTitle = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly Button _createChecklistButton = new() { Content = "Создать чек-лист", Padding = new Thickness(12, 5, 12, 5) };
+    private readonly Button _createChecklistButton = new() { Content = "＋", Width = 36, Height = 32, Padding = new Thickness(0), ToolTip = "Создать чек-лист" };
     private readonly Button _activeTab = new() { Content = "Активные", Margin = new Thickness(0, 0, 6, 8), Padding = new Thickness(12, 5, 12, 5) };
     private readonly Button _archiveTab = new() { Content = "Архив", Margin = new Thickness(0, 0, 6, 8), Padding = new Thickness(12, 5, 12, 5) };
     private List<Row> _rows = [];
@@ -27,6 +27,9 @@ public sealed class ChecklistsWindow : UserControl
     private bool _reloadRequested;
     private Point _dragStart;
     private Guid? _draggedItemId;
+    private readonly SemaphoreSlim _updateLock = new(1, 1);
+    private bool _committingItem;
+    private bool _editingChecklistDetails;
 
     public ChecklistsWindow(Func<Task<PersonalHubClient?>> clientFactory)
     {
@@ -59,6 +62,20 @@ public sealed class ChecklistsWindow : UserControl
         return button;
     }
 
+    private Button MakeIconButton(string glyph, string tooltip)
+    {
+        var button = MakeButton(glyph, new Thickness(0, 0, 4, 0));
+        button.Width = 32;
+        button.MinWidth = 32;
+        button.MaxWidth = 32;
+        button.Height = 30;
+        button.Padding = new Thickness(0);
+        button.ToolTip = tooltip;
+        button.HorizontalContentAlignment = HorizontalAlignment.Center;
+        button.VerticalContentAlignment = VerticalAlignment.Center;
+        return button;
+    }
+
     private void BuildListPage()
     {
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
@@ -84,7 +101,7 @@ public sealed class ChecklistsWindow : UserControl
         var tabs = new WrapPanel();
         tabs.Children.Add(_activeTab);
         tabs.Children.Add(_archiveTab);
-        var createType = MakeButton("＋ Тип");
+        var createType = MakeIconButton("＋", "Создать тип чек-листа");
         createType.Click += async (_, _) => await CreateTypeAsync();
         tabs.Children.Add(createType);
         header.Children.Add(tabs);
@@ -220,40 +237,86 @@ public sealed class ChecklistsWindow : UserControl
     private async Task OpenChecklistAsync(Row row)
     {
         _selected = row;
+        _editingChecklistDetails = false;
         await ShowDetailAsync();
     }
 
     private async Task ShowDetailAsync()
     {
         if (_selected is null) return;
+        if (_selected.ArchiveId is null && _selected.Items.Length == 0)
+        {
+            var firstItem = new Item(Guid.NewGuid(), "", 1, false, 0);
+            _selected = _selected with { Items = [firstItem] };
+            _pendingFocusItemId = firstItem.Id;
+        }
         var row = _selected;
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
-        var back = MakeButton("‹ Назад к чек-листам", new Thickness(0, 0, 0, 14));
+        var back = MakeButton("←", new Thickness(0, 0, 0, 10));
+        back.Width = 36;
+        back.Height = 32;
+        back.Padding = new Thickness(0);
+        back.ToolTip = "Назад к чек-листам";
         back.HorizontalAlignment = HorizontalAlignment.Left;
-        back.Click += async (_, _) => { _selected = null; await LoadAsync(); };
+        back.IsCancel = false;
+        back.IsDefault = false;
+        back.Click += async (_, e) =>
+        {
+            e.Handled = true;
+            _selected = null;
+            await LoadAsync();
+        };
         header.Children.Add(back);
 
+        var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10), Visibility = _editingChecklistDetails ? Visibility.Visible : Visibility.Collapsed };
+        var titleLine = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 2) };
+        var titleActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        if (row.ArchiveId is null)
+        {
+            var pin = MakeIconButton(row.Pinned ? "📌" : "📍", row.Pinned ? "Открепить чек-лист" : "Закрепить чек-лист");
+            pin.Click += async (_, _) => await UpdateAsync(row, pinned: !row.Pinned);
+            titleActions.Children.Add(pin);
+            var archive = MakeIconButton("▣", "Переместить в архив");
+            archive.Click += async (_, _) =>
+            {
+                try { using var client = await ClientAsync(); await client.ArchiveChecklistAsync(row.Id, row.Revision, Guid.NewGuid()); _selected = null; await LoadAsync(); }
+                catch (Exception ex) { _status.Text = "Не удалось переместить чек-лист в архив."; }
+            };
+            titleActions.Children.Add(archive);
+            var edit = MakeIconButton("✎", "Изменить название и тип");
+            edit.Click += (_, _) =>
+            {
+                _editingChecklistDetails = !_editingChecklistDetails;
+                editRow.Visibility = _editingChecklistDetails ? Visibility.Visible : Visibility.Collapsed;
+            };
+            titleActions.Children.Add(edit);
+        }
+        DockPanel.SetDock(titleActions, Dock.Right);
+        titleLine.Children.Add(titleActions);
         var title = new TextBlock
         {
             Text = row.Title,
             FontSize = 23,
-            FontWeight = FontWeights.SemiBold
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
         };
         BindBrush(title, TextBlock.ForegroundProperty, "DayBellText");
-        header.Children.Add(title);
+        titleLine.Children.Add(title);
+        header.Children.Add(titleLine);
+
         var typeLabel = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(row.TypeName) ? "Без типа" : row.TypeName,
             FontSize = 12,
-            Margin = new Thickness(0, 4, 0, 12)
+            Margin = new Thickness(0, 4, 0, 8)
         };
         BindBrush(typeLabel, TextBlock.ForegroundProperty, "DayBellMuted");
         header.Children.Add(typeLabel);
 
         if (row.ArchiveId is null)
         {
-            var editRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
             var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             BindBrush(titleEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(titleEditor, Control.ForegroundProperty, "DayBellText");
@@ -262,10 +325,11 @@ public sealed class ChecklistsWindow : UserControl
             var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
             BindBrush(typeEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(typeEditor, Control.ForegroundProperty, "DayBellText");
-            var saveDetails = MakeButton("Сохранить название и тип", new Thickness(0));
+            var saveDetails = MakeIconButton("✓", "Сохранить название и тип");
             saveDetails.Click += async (_, _) =>
             {
                 var selectedType = typeEditor.SelectedItem as TypeRow;
+                _editingChecklistDetails = false;
                 await UpdateAsync(row, title: titleEditor.Text.Trim(),
                     typeId: selectedType is null || selectedType.Id == Guid.Empty ? null : selectedType.Id,
                     clearType: selectedType?.Id == Guid.Empty);
@@ -274,19 +338,6 @@ public sealed class ChecklistsWindow : UserControl
             editRow.Children.Add(typeEditor);
             editRow.Children.Add(saveDetails);
             header.Children.Add(editRow);
-
-            var actions = new WrapPanel();
-            var pin = MakeButton(row.Pinned ? "Открепить" : "Закрепить");
-            pin.Click += async (_, _) => await UpdateAsync(row, pinned: !row.Pinned);
-            actions.Children.Add(pin);
-            var archive = MakeButton("В архив");
-            archive.Click += async (_, _) =>
-            {
-                try { using var client = await ClientAsync(); await client.ArchiveChecklistAsync(row.Id, row.Revision, Guid.NewGuid()); _selected = null; await LoadAsync(); }
-                catch (Exception ex) { _status.Text = ex.Message; }
-            };
-            actions.Children.Add(archive);
-            header.Children.Add(actions);
         }
 
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
@@ -298,20 +349,6 @@ public sealed class ChecklistsWindow : UserControl
 
         var itemPanel = new StackPanel();
         var ordered = row.Items.OrderBy(x => x.Position).ToList();
-        if (row.ArchiveId is null)
-        {
-            var add = MakeButton("＋ Добавить пункт", new Thickness(0, 0, 0, 10));
-            add.HorizontalAlignment = HorizontalAlignment.Left;
-            add.Click += (_, _) =>
-            {
-                var newItem = new Item(Guid.NewGuid(), "", 1, false, ordered.Count);
-                _pendingFocusItemId = newItem.Id;
-                var next = ordered.Append(newItem).ToArray();
-                _selected = row with { Items = next };
-                _ = ShowDetailAsync();
-            };
-            itemPanel.Children.Add(add);
-        }
 
         var pendingFocus = _pendingFocusItemId;
         _pendingFocusItemId = null;
@@ -328,7 +365,8 @@ public sealed class ChecklistsWindow : UserControl
 
         if (row.ArchiveId is not null)
         {
-            var copy = MakeButton("Скопировать в активные", new Thickness(0, 12, 0, 0));
+            var copy = MakeIconButton("⧉", "Скопировать в активные");
+            copy.Margin = new Thickness(0, 12, 0, 0);
             copy.Click += async (_, _) =>
             {
                 try { using var client = await ClientAsync(); await client.CopyArchivedChecklistAsync(row.ArchiveId.Value, null, Guid.NewGuid()); _archived = false; _selected = null; await LoadAsync(); }
@@ -395,40 +433,71 @@ public sealed class ChecklistsWindow : UserControl
             editor.LostKeyboardFocus += async (_, _) =>
             {
                 var value = editor.Text.Trim();
-                if (row.ArchiveId is not null || value == item.Name || string.IsNullOrWhiteSpace(value)) return;
-                await UpdateAsync(row, items: CurrentItems(row).Select(x => x.Id == item.Id ? x with { Name = value } : x).ToArray());
+                if (_committingItem || row.ArchiveId is not null || value == item.Name) return;
+                var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
+                if (string.IsNullOrWhiteSpace(value))
+                    current.RemoveAll(x => x.Id == item.Id);
+                else
+                {
+                    var index = current.FindIndex(x => x.Id == item.Id);
+                    if (index >= 0) current[index] = current[index] with { Name = value };
+                }
+                await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray());
             };
             editor.PreviewKeyDown += async (_, e) =>
             {
                 if (e.Key != Key.Enter || row.ArchiveId is not null) return;
                 e.Handled = true;
                 var value = editor.Text.Trim();
-                if (string.IsNullOrWhiteSpace(value)) return;
                 var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
                 var index = current.FindIndex(x => x.Id == item.Id);
-                current[index] = item with { Name = value };
+                if (index < 0) return;
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    current.RemoveAt(index);
+                    _pendingFocusItemId = null;
+                    _committingItem = true;
+                    try { await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray()); }
+                    finally { _committingItem = false; }
+                    return;
+                }
+                current[index] = current[index] with { Name = value };
                 var newItem = new Item(Guid.NewGuid(), "", 1, false, index + 1);
-                current.Insert(index + 1, newItem);
                 _pendingFocusItemId = newItem.Id;
                 _pendingNewItem = newItem;
-                await UpdateAsync(row, items: current.Where(x => x.Id != newItem.Id).Select((x, i) => x with { Position = i }).ToArray());
+                _committingItem = true;
+                try { await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray()); }
+                finally { _committingItem = false; }
             };
             Grid.SetColumn(editor, 2);
             line.Children.Add(editor);
 
             if (row.ArchiveId is null)
             {
-                var quantity = new TextBlock
+                var quantity = new TextBox
                 {
-                    Text = "× " + item.Quantity,
+                    Text = item.Quantity.ToString(),
+                    Width = 34,
+                    MinWidth = 34,
+                    Height = 30,
                     FontWeight = FontWeights.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Margin = new Thickness(0, 0, 8, 0)
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalContentAlignment = HorizontalAlignment.Right,
+                    Padding = new Thickness(2, 3, 2, 3),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    BorderThickness = new Thickness(0),
+                    Background = Brushes.Transparent,
+                    ToolTip = "Количество"
                 };
-                // Muted is intentionally used for the quantity: its dark palette is
-                // a light neutral, avoiding the nearly-black quantity text seen in dark mode.
-                BindBrush(quantity, TextBlock.ForegroundProperty, "DayBellMuted");
+                BindBrush(quantity, Control.ForegroundProperty, "DayBellMuted");
+                quantity.PreviewKeyDown += async (_, e) =>
+                {
+                    if (e.Key != Key.Enter) return;
+                    e.Handled = true;
+                    await SaveQuantityAsync(row, item, quantity.Text);
+                    Keyboard.ClearFocus();
+                };
+                quantity.LostKeyboardFocus += async (_, _) => await SaveQuantityAsync(row, item, quantity.Text);
                 Grid.SetColumn(quantity, 3);
                 line.Children.Add(quantity);
 
@@ -494,20 +563,36 @@ public sealed class ChecklistsWindow : UserControl
 
     private Item[] CurrentItems(Row row) => (_selected?.Id == row.Id ? _selected.Items : row.Items);
 
+    private async Task SaveQuantityAsync(Row row, Item item, string text)
+    {
+        if (!int.TryParse(text.Trim(), out var value) || value < 1)
+        {
+            if (_selected?.Id == row.Id)
+                await ShowDetailAsync();
+            return;
+        }
+        var current = CurrentItems(row);
+        var existing = current.FirstOrDefault(x => x.Id == item.Id);
+        if (existing is null || existing.Quantity == value) return;
+        await UpdateAsync(row, items: current.Select(x => x.Id == item.Id ? x with { Quantity = value } : x).ToArray());
+    }
+
     private async Task SetCheckedAsync(Row row, Item item, bool value) =>
         await UpdateAsync(row, items: CurrentItems(row).Select(x => x.Id == item.Id ? x with { Checked = value } : x).ToArray());
 
     private async Task UpdateAsync(Row row, Item[]? items = null, bool? pinned = null, string? title = null, Guid? typeId = null, bool clearType = false)
     {
+        await _updateLock.WaitAsync();
         try
         {
+            var latest = _selected?.Id == row.Id ? _selected : row;
             using var client = await ClientAsync();
-            var source = items ?? row.Items;
+            var source = items ?? latest.Items;
             var payload = source.Where(x => !string.IsNullOrWhiteSpace(x.Name)).OrderBy(x => x.Position).Select((x, index) => (object)new Dictionary<string, object?>
             {
-                ["id"] = x.Id, ["name"] = x.Name, ["quantity"] = x.Quantity, ["checked"] = x.Checked, ["position"] = index
+                ["id"] = x.Id, ["name"] = x.Name.Trim(), ["quantity"] = x.Quantity, ["checked"] = x.Checked, ["position"] = index
             }).ToArray();
-            var result = await client.UpdateChecklistAsync(row.Id, row.Revision, title, typeId, pinned, items is null ? null : payload, Guid.NewGuid(), clearType);
+            var result = await client.UpdateChecklistAsync(latest.Id, latest.Revision, title, typeId, pinned, items is null ? null : payload, Guid.NewGuid(), clearType);
             _selected = ParseRow(result);
             if (_pendingNewItem is not null)
             {
@@ -519,10 +604,35 @@ public sealed class ChecklistsWindow : UserControl
         }
         catch (Exception ex)
         {
-            if (_detailStatus is not null) _detailStatus.Text = ex.Message;
-            else _status.Text = ex.Message;
             _pendingNewItem = null;
+            if (ex.Message.Contains("revision_conflict", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("409", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_detailStatus is not null) _detailStatus.Text = "Чек-лист был изменён на другом устройстве. Загружаю актуальную версию.";
+                try
+                {
+                    using var client = await ClientAsync();
+                    var latestRows = await client.GetChecklistsAsync("all");
+                    var latest = latestRows.Select(ParseRow).FirstOrDefault(x => x.Id == row.Id);
+                    if (latest is not null && _selected?.Id == row.Id)
+                    {
+                        _selected = latest;
+                        await ShowDetailAsync();
+                        if (_detailStatus is not null) _detailStatus.Text = "Изменения обновлены с сервера. Повторите последнее действие.";
+                    }
+                }
+                catch { if (_detailStatus is not null) _detailStatus.Text = "Не удалось обновить чек-лист. Проверьте соединение с PersonalHub."; }
+            }
+            else
+            {
+                var message = ex is PersonalHubConnectionException
+                    ? "Не удалось сохранить чек-лист. Проверьте соединение с PersonalHub и повторите действие."
+                    : ex.Message;
+                if (_detailStatus is not null) _detailStatus.Text = message;
+                else _status.Text = message;
+            }
         }
+        finally { _updateLock.Release(); }
     }
 
     private async Task CreateChecklistAsync()
