@@ -266,6 +266,8 @@ def _diarization_annotations(output):
     else:
         regular = getattr(output, "speaker_diarization", None)
         exclusive = getattr(output, "exclusive_speaker_diarization", None)
+    if regular is None and exclusive is None and hasattr(output, "itertracks"):
+        regular = output
     if regular is None:
         regular = exclusive
     if exclusive is None:
