@@ -263,9 +263,8 @@ public sealed class ChecklistsWindow : UserControl
             Margin = new Thickness(0, 0, 0, 10),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            IsCancel = false,
-            IsDefault = false
         };
+        AutomationProperties.SetName(back, "Назад к чек-листам");
         BindBrush(back, Control.ForegroundProperty, "DayBellText");
         BindBrush(back, Control.BackgroundProperty, "DayBellCard");
         BindBrush(back, Control.BorderBrushProperty, "DayBellLine");
