@@ -628,12 +628,23 @@ public sealed class ChecklistsWindow : UserControl
 
         MoveDragGhost(windowPoint);
         var panelPoint = e.GetPosition(_dragPanel);
-        var visualOrder = _dragLines
-            .Select(pair => (pair.Key, Line: pair.Value, Mid: pair.Value.TranslatePoint(new Point(0, pair.Value.ActualHeight / 2), _dragPanel).Y))
-            .OrderBy(x => x.Mid)
+        var visualOrder = _dragPanel.Children.OfType<Grid>()
+            .Where(line => line.Tag is Guid id && _dragLines.ContainsKey(id))
+            .Select(line => (Key: (Guid)line.Tag, Line: line))
             .ToList();
         if (visualOrder.Count < 2) return;
-        var targetIndex = visualOrder.Count(x => x.Mid < panelPoint.Y);
+        // Calculate insertion slots from layout sizes, not TranslatePoint:
+        // RenderTransforms are intentionally animating the rows during the drag.
+        var cursorY = panelPoint.Y;
+        var cumulativeY = 0d;
+        var targetIndex = visualOrder.Count - 1;
+        for (var index = 0; index < visualOrder.Count; index++)
+        {
+            var line = visualOrder[index].Line;
+            var midpoint = cumulativeY + line.Margin.Top + line.ActualHeight / 2;
+            if (cursorY < midpoint) { targetIndex = index; break; }
+            cumulativeY += line.Margin.Top + line.ActualHeight + line.Margin.Bottom;
+        }
         targetIndex = Math.Clamp(targetIndex, 0, visualOrder.Count - 1);
         var sourceIndex = visualOrder.FindIndex(x => x.Key == draggedId);
         if (sourceIndex < 0 || targetIndex == sourceIndex || targetIndex == _dragTargetIndex) return;
