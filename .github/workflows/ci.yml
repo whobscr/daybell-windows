@@ -12,6 +12,33 @@ jobs:
         shell: cmd
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify application version was incremented
+        if: github.event_name == 'pull_request'
+        shell: powershell
+        run: |
+          $base = ${{ github.event.pull_request.base.sha }}
+          $changed = git diff --name-only $base...HEAD
+          $appChanged = $changed | Where-Object { $_ -match '^(src|runtime)/' }
+          [xml]$currentProps = Get-Content Directory.Build.props
+          [xml]$baseProps = git show "${base}:Directory.Build.props"
+          $currentVersion = [version]$currentProps.Project.PropertyGroup.Version
+          $baseVersion = [version]$baseProps.Project.PropertyGroup.Version
+          $installer = Get-Content installer/DayBell.iss -Raw
+          $installerMatch = [regex]::Match($installer, '#define AppVersion "([^"]+)"')
+          if (-not $installerMatch.Success -or $installerMatch.Groups[1].Value -ne $currentVersion.ToString(3)) {
+            throw "installer/DayBell.iss fallback version must match Directory.Build.props ($currentVersion)."
+          }
+          if ($appChanged -and $currentVersion -le $baseVersion) {
+            throw "Application code changed, but version was not incremented. Base: $baseVersion; PR: $currentVersion."
+          }
+          if ($currentProps.Project.PropertyGroup.AssemblyVersion -ne "$currentVersion.0" -or
+              $currentProps.Project.PropertyGroup.FileVersion -ne "$currentVersion.0" -or
+              $currentProps.Project.PropertyGroup.InformationalVersion -ne $currentVersion.ToString(3)) {
+            throw "Version, AssemblyVersion, FileVersion and InformationalVersion are inconsistent."
+          }
+          Write-Host "Version check passed: $currentVersion"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
