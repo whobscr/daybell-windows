@@ -50,7 +50,7 @@ The live transcription window also provides **«Прогнать WAV»**. It reu
 3. Select the saved `live-….wav` file.
 4. Leave **«С WebRTC AEC»** unchecked for the baseline run. T-one and DIART use the original microphone and system channels independently.
 5. Run the same file again with **«С WebRTC AEC»** checked. WebRTC receives the left channel as capture audio and the right channel as its synchronized render reference; only the microphone stream is echo-cancelled.
-6. Compare the two transcripts shown in the window. The replay does not upload, overwrite, or delete the selected WAV.
+6. Compare the two transcripts shown in the window. Each run is also saved as a separate UTF-8 text report in `%LOCALAPPDATA%\\DayBell\\live-replays` (the filename contains `aec-on` or `aec-off`). The replay does not upload, overwrite, or delete the selected WAV.
 
 Frames are fed in 100 ms slices at live cadence to preserve the rolling DIART timing and avoid flooding its bounded queue. Processing therefore takes approximately the recording's duration, plus model overhead. Live T-one and DIART must be enabled in Local audio settings; the corresponding runtime profiles and models must be installed. If DIART cannot initialize (for example, CUDA/model dependencies are unavailable), the diagnostic journal reports that and T-one can still run when enabled.
 
