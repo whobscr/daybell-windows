@@ -41,6 +41,7 @@ public sealed class ChecklistsWindow : UserControl
     private readonly SemaphoreSlim _updateLock = new(1, 1);
     private bool _committingItem;
     private bool _editingChecklistDetails;
+    private bool _emptyPlaceholderDismissed;
 
     public ChecklistsWindow(Func<Task<PersonalHubClient?>> clientFactory)
     {
@@ -268,13 +269,14 @@ public sealed class ChecklistsWindow : UserControl
     {
         _selected = row;
         _editingChecklistDetails = false;
+        _emptyPlaceholderDismissed = false;
         await ShowDetailAsync();
     }
 
     private async Task ShowDetailAsync()
     {
         if (_selected is null) return;
-        if (_selected.ArchiveId is null && _selected.Items.Length == 0)
+        if (_selected.ArchiveId is null && _selected.Items.Length == 0 && !_emptyPlaceholderDismissed)
         {
             var firstItem = new Item(Guid.NewGuid(), "", 1, false, 0);
             _selected = _selected with { Items = [firstItem] };
@@ -515,7 +517,28 @@ public sealed class ChecklistsWindow : UserControl
             };
             editor.PreviewKeyDown += async (_, e) =>
             {
-                if (e.Key != Key.Enter || row.ArchiveId is not null) return;
+                if (row.ArchiveId is not null) return;
+                if (e.Key == Key.Back && string.IsNullOrWhiteSpace(editor.Text))
+                {
+                    e.Handled = true;
+                    var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
+                    var index = current.FindIndex(x => x.Id == item.Id);
+                    if (index < 0) return;
+
+                    // Empty rows are local-only placeholders, so remove them
+                    // immediately without sending an unnecessary server update.
+                    current.RemoveAt(index);
+                    _pendingNewItem = _pendingNewItem?.Id == item.Id ? null : _pendingNewItem;
+                    _pendingFocusItemId = null;
+                    _emptyPlaceholderDismissed = current.Count == 0;
+                    _selected = row with
+                    {
+                        Items = current.Select((x, i) => x with { Position = i }).ToArray()
+                    };
+                    await ShowDetailAsync();
+                    return;
+                }
+                if (e.Key != Key.Enter) return;
                 e.Handled = true;
                 committedByEnter = true;
                 var value = editor.Text.Trim();
@@ -532,6 +555,7 @@ public sealed class ChecklistsWindow : UserControl
                     return;
                 }
                 current[index] = current[index] with { Name = value };
+                _emptyPlaceholderDismissed = false;
                 var newItem = new Item(Guid.NewGuid(), "", 1, false, index + 1);
                 _pendingFocusItemId = newItem.Id;
                 _pendingNewItem = newItem;
@@ -582,6 +606,8 @@ public sealed class ChecklistsWindow : UserControl
                     button.MaxWidth = 32;
                     button.Height = 30;
                     button.Padding = new Thickness(0);
+                    button.FontSize = 17;
+                    button.FontWeight = FontWeights.SemiBold;
                     button.HorizontalAlignment = HorizontalAlignment.Right;
                     button.HorizontalContentAlignment = HorizontalAlignment.Center;
                 }
@@ -595,6 +621,8 @@ public sealed class ChecklistsWindow : UserControl
                 remove.MaxWidth = 32;
                 remove.Height = 30;
                 remove.Padding = new Thickness(0);
+                remove.FontSize = 17;
+                remove.FontWeight = FontWeights.SemiBold;
                 remove.Click += async (_, _) => await UpdateAsync(row, items: CurrentItems(row).Where(x => x.Id != item.Id).Select((x, i) => x with { Position = i }).ToArray());
                 controls.Children.Add(remove);
                 Grid.SetColumn(controls, 4);
