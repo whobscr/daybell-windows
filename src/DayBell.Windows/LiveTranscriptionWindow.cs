@@ -643,6 +643,7 @@ public sealed class LiveTranscriptionWindow : Window
                 }
 
                 SetStatus("Запускаем выбранные live-этапы…");
+                ResetDiarizationDiagnostics();
                 _session = await LocalAudioStreamingSession.StartAsync(
                     settings.PythonExecutable,
                     enableAsr: _runLiveAsr,
@@ -711,6 +712,7 @@ public sealed class LiveTranscriptionWindow : Window
         if (_runLivePipeline && _session is null)
         {
             var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
+            ResetDiarizationDiagnostics();
             _session = await LocalAudioStreamingSession.StartAsync(
                 settings.PythonExecutable,
                 enableAsr: _runLiveAsr,
@@ -805,6 +807,16 @@ public sealed class LiveTranscriptionWindow : Window
         }, cancellation);
     }
 
+    private void ResetDiarizationDiagnostics()
+    {
+        // Every start/resume creates a fresh Python worker with fresh counters.
+        _lastDiarizationError = null;
+        _lastDiarizationWorkerState = null;
+        _lastLoggedDiarizationProcessedFrames = 0;
+        _lastReportedDiarizationQueueRejections = 0;
+        _lastSpeakerIdentityError = null;
+    }
+
     private void ApplyUpdate(LiveTranscriptionUpdate update)
     {
         if (!string.IsNullOrWhiteSpace(update.DiarizationError) &&
@@ -838,7 +850,17 @@ public sealed class LiveTranscriptionWindow : Window
                         submittedFrames.TryGetInt32(out var submitted) ? submitted : 0;
                     var queueDepth = root.TryGetProperty("queue_depth", out var depth) &&
                         depth.TryGetInt32(out var queued) ? queued : 0;
-                    AppendDiagnostic("INFO", $"DIART: обработано окон/кадров {processedCount}; отправлено {submittedCount}; очередь {queueDepth}.");
+                    var speakerTurns = root.TryGetProperty("speaker_turns_emitted", out var turns) &&
+                        turns.TryGetInt32(out var turnCount) ? turnCount : 0;
+                    var speakerClusters = root.TryGetProperty("speaker_clusters_created", out var clusters) &&
+                        clusters.TryGetInt32(out var clusterCount) ? clusterCount : 0;
+                    var identityMatches = root.TryGetProperty("speaker_identity_matches", out var identity) &&
+                        identity.TryGetInt32(out var identityCount) ? identityCount : 0;
+                    var temporalMatches = root.TryGetProperty("speaker_temporal_matches", out var temporal) &&
+                        temporal.TryGetInt32(out var temporalCount) ? temporalCount : 0;
+                    var unresolved = root.TryGetProperty("speaker_identity_unresolved", out var unresolvedValue) &&
+                        unresolvedValue.TryGetInt32(out var unresolvedCount) ? unresolvedCount : 0;
+                    AppendDiagnostic("INFO", $"DIART: обработано окон {processedCount}; отправлено {submittedCount}; очередь {queueDepth}; речевых интервалов {speakerTurns}; кластеров {speakerClusters}; ECAPA {identityMatches}; временных совпадений {temporalMatches}; новых без сопоставления {unresolved}.");
                     _lastLoggedDiarizationProcessedFrames = processedCount;
                 }
                 if (root.TryGetProperty("worker_error", out var workerError) &&
