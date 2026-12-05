@@ -10,8 +10,8 @@
         <ColumnDefinition Width="48"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
-      <Button Grid.Column="0" Content="←" Width="40" Height="40" Padding="0"
-              FontSize="27" FontWeight="ExtraBold"
+      <Button Grid.Column="0" Content="&#xE72B;" Width="40" Height="40" Padding="0"
+              FontFamily="Segoe MDL2 Assets" FontSize="16"
               ToolTip="Назад к списку встреч" AutomationProperties.Name="Назад к списку встреч"
               Click="Close_Click" VerticalAlignment="Top" HorizontalAlignment="Left"/>
       <StackPanel Grid.Column="1">
