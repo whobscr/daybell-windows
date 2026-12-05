@@ -1,4 +1,5 @@
 using DayBell.Windows.Runtime;
+using DayBell.Windows.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -21,6 +22,8 @@ public partial class App : WpfApplication
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        RegisterExceptionLogging();
+        DiagnosticLog.Write("Lifecycle", "Application startup requested.");
         _instanceMutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
         _ownsMutex = createdNew;
         if (!createdNew)
@@ -79,8 +82,24 @@ public partial class App : WpfApplication
                ItemsControl.ContainerFromElement(comboBox, source) is ComboBoxItem;
     }
 
+    private void RegisterExceptionLogging()
+    {
+        DispatcherUnhandledException += (_, e) =>
+            DiagnosticLog.Write("UnhandledException.Dispatcher",
+                "Unhandled UI dispatcher exception. WPF default termination behavior is preserved.", e.Exception);
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            DiagnosticLog.Write("UnhandledException.AppDomain",
+                $"Unhandled non-UI exception. IsTerminating={e.IsTerminating}.", e.ExceptionObject as Exception);
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+            DiagnosticLog.Write("UnhandledException.TaskScheduler",
+                "Unobserved task exception.", e.Exception);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        DiagnosticLog.Write("Lifecycle", $"Application exiting. ExitCode={e.ApplicationExitCode}.");
         _activationCancellation?.Cancel();
         _activationCancellation?.Dispose();
         if (_ownsMutex)
