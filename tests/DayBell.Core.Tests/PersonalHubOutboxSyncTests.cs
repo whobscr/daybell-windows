@@ -243,7 +243,7 @@ public sealed class PersonalHubOutboxSyncTests
             Assert.False(await store.HasConflictedMutationAsync("meeting", meeting.Id));
             Assert.Empty(await store.GetPendingMutationsAsync());
             Assert.Equal("Later edit", (await store.GetMeetingAsync(meeting.Id))!.Title);
-            var patch = Assert.Single(requests.Where(request => request.Method == HttpMethod.Patch));
+            var patch = Assert.Single(requests, request => request.Method == HttpMethod.Patch);
             using var patchBody = JsonDocument.Parse(patch.Body!);
             Assert.Equal(latestLocal.CreatedAt.ToUniversalTime(), patchBody.RootElement.GetProperty("updated_at").GetDateTimeOffset());
             Assert.Equal(3, patchBody.RootElement.GetProperty("expected_revision").GetInt32());
