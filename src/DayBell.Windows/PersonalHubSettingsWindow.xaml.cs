@@ -1047,19 +1047,19 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
             var log = DiagnosticLog.ReadAll();
             if (string.IsNullOrWhiteSpace(log))
             {
-                MessageBox.Show(this, "В диагностическом журнале пока нет записей.",
+                MessageBox.Show(Window.GetWindow(this), "В диагностическом журнале пока нет записей.",
                     "Диагностические логи", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
             System.Windows.Clipboard.SetText(log);
-            MessageBox.Show(this, "Диагностический журнал скопирован в буфер обмена.",
+            MessageBox.Show(Window.GetWindow(this), "Диагностический журнал скопирован в буфер обмена.",
                 "Диагностические логи", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception exception)
         {
             DiagnosticLog.Write("Diagnostics.Clipboard", "Failed to copy diagnostic log to clipboard.", exception);
-            MessageBox.Show(this, $"Не удалось скопировать журнал: {exception.Message}",
+            MessageBox.Show(Window.GetWindow(this), $"Не удалось скопировать журнал: {exception.Message}",
                 "Диагностические логи", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
