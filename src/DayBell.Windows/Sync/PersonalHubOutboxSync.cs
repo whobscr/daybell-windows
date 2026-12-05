@@ -8,7 +8,7 @@ using DayBell.Core.Recurrence;
 
 namespace DayBell.Windows.Sync;
 
-public sealed record OutboxSyncResult(int Committed, int Conflicts, int Retried, bool StoppedByNetworkFailure);
+public sealed record OutboxSyncResult(int Committed, int Conflicts, int Retried, bool StoppedByNetworkFailure, int Failed = 0);
 
 /// <summary>Dispatches durable local mutations to PersonalHub in per-aggregate FIFO order.</summary>
 public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient client)
@@ -21,6 +21,7 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
         var conflicts = 0;
         var retried = 0;
         var stoppedByNetworkFailure = false;
+        var failed = 0;
 
         // Re-read after each commit: the next mutation for this aggregate can now
         // safely use the revision returned by the server.
@@ -77,8 +78,8 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                         {
                             // A create that was locally deleted before first sync is still
                             // sent first (FIFO); this branch is only a defensive guard.
-                            await store.MarkMutationConflictAsync(next.MutationId, "Cannot delete a meeting that has never been committed by PersonalHub.", cancellationToken);
-                            conflicts++;
+                            await store.MarkMutationCommittedAsync(next.MutationId, cancellationToken);
+                            committed++;
                             continue;
                         }
                         var result = await client.DeleteMeetingAsync(next.AggregateId, next.MutationId, revision.Value, updatedAt, cancellationToken);
@@ -105,8 +106,8 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                     {
                         if (revision is null)
                         {
-                            await store.MarkMutationConflictAsync(next.MutationId, "Cannot delete a recurrence series that has never been committed by PersonalHub.", cancellationToken);
-                            conflicts++;
+                            await store.MarkMutationCommittedAsync(next.MutationId, cancellationToken);
+                            committed++;
                             continue;
                         }
                         var result = await client.DeleteSeriesAsync(next.AggregateId, next.MutationId, revision.Value, updatedAt, cancellationToken);
@@ -127,8 +128,8 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 }
                 else
                 {
-                    await store.MarkMutationConflictAsync(next.MutationId, $"Unsupported aggregate type: {next.AggregateType}", cancellationToken);
-                    conflicts++;
+                    await store.MarkMutationFailedAsync(next.MutationId, $"Unsupported aggregate type: {next.AggregateType}", cancellationToken);
+                    failed++;
                     continue;
                 }
 
@@ -181,11 +182,12 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                 }
             }
             catch (HttpRequestException exception) when (exception.StatusCode is not null &&
-                (int)exception.StatusCode is 400 or 404 or 410 or 422)
+                (int)exception.StatusCode is 400 or 422)
             {
-                // Invalid payload or a missing/deleted parent requires explicit repair.
-                await store.MarkMutationConflictAsync(next.MutationId, exception.Message, cancellationToken);
-                conflicts++;
+                // Validation errors are not concurrent edits. Keep the failed mutation for diagnostics,
+                // but do not block later user edits or expose a manual conflict-resolution workflow.
+                await store.MarkMutationFailedAsync(next.MutationId, exception.Message, cancellationToken);
+                failed++;
             }
             catch (HttpRequestException exception) when (exception.StatusCode is not null)
             {
@@ -212,7 +214,7 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
             }
         }
 
-        return new OutboxSyncResult(committed, conflicts, retried, stoppedByNetworkFailure);
+        return new OutboxSyncResult(committed, conflicts, retried, stoppedByNetworkFailure, failed);
     }
 
     private static DateTimeOffset? ReadMutationUpdatedAt(OutboxMutation mutation)

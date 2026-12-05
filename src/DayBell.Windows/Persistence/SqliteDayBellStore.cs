@@ -1232,6 +1232,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     public Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default) =>
         UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='retry', last_error=$error WHERE mutation_id=$id AND status<>'conflict';", error, cancellationToken);
 
+    public Task MarkMutationFailedAsync(Guid mutationId, string error, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='failed', last_error=$error WHERE mutation_id=$id;", error, cancellationToken);
+
     private async Task UpdateOutboxAsync(Guid mutationId, string sql, string? error, CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(cancellationToken);
