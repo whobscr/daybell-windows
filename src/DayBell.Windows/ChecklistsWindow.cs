@@ -259,7 +259,7 @@ public sealed class ChecklistsWindow : UserControl
         var header = new StackPanel();
         var back = new Button
         {
-            Content = "\uE72B;",
+            Content = "\uE72B",
             Width = 36,
             Height = 32,
             Padding = new Thickness(0),
