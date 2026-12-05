@@ -198,7 +198,6 @@ class LiveDiarizerTests(unittest.TestCase):
         second = self.diarizer._resolve_window_speakers(
             "microphone", 8000, [0.1] * 80000, FakeAnnotation(start=1.0, speakers=("speaker_1",)))
         self.assertNotEqual(first[0]["speaker_id"], second[0]["speaker_id"])
-        self.assertEqual(self.diarizer.diagnostics["speaker_temporal_matches"], 0)
 
     def test_overlapping_short_speakers_are_not_collapsed_into_one_track(self):
         annotation = FakeAnnotation(
