@@ -282,6 +282,8 @@ class LiveDiarizerTests(unittest.TestCase):
         self.assertEqual(first[0]["start_seconds"], 1.0)
         self.assertEqual(second[0]["start_seconds"], 11.0)
         self.assertEqual(second[0]["end_seconds"], 12.0)
+        self.assertEqual(first[0]["speaker_id"], second[0]["speaker_id"])
+        self.assertEqual(self.diarizer.diagnostics["speaker_diart_matches"], 1)
 
 
 if __name__ == "__main__":
