@@ -145,6 +145,7 @@ public sealed class LiveTranscriptionWindow : Window
         // The transcript view is intentionally compact: a single-line title bar,
         // followed by the recording transport and the queue/log actions.
         var transcriptView = new DockPanel();
+        var settingsView = new DockPanel { Visibility = Visibility.Collapsed };
         var header = new DockPanel { LastChildFill = true, Margin = new WpfThickness(0, 0, 0, 10) };
         var settingsButton = new WpfButton
         {
@@ -211,7 +212,6 @@ public sealed class LiveTranscriptionWindow : Window
         root.Children.Add(transcriptView);
 
         // Settings replace the transcript in this same window; no second window is opened.
-        var settingsView = new DockPanel { Visibility = Visibility.Collapsed };
         var settingsHeader = new DockPanel { LastChildFill = true, Margin = new WpfThickness(0, 0, 0, 14) };
         var backButton = new WpfButton
         {
