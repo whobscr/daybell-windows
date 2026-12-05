@@ -536,9 +536,12 @@ public sealed class ChecklistsWindow : UserControl
                 if (row.ArchiveId is not null) return;
                 if (e.Key == Key.Back && string.IsNullOrWhiteSpace(editor.Text))
                 {
+                    var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
+                    // Keep the checklist's only empty row as its editable placeholder.
+                    if (current.Count <= 1) return;
+
                     e.Handled = true;
                     committedByEnter = true; // Prevent LostKeyboardFocus from issuing a stale second save.
-                    var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
                     var index = current.FindIndex(x => x.Id == item.Id);
                     if (index < 0) return;
 
