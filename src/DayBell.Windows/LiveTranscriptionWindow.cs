@@ -363,6 +363,7 @@ public sealed class LiveTranscriptionWindow : Window
         _diagnosticsOverlay.Children.Add(logPanel);
         Panel.SetZIndex(_diagnosticsOverlay, 100);
         root.Children.Add(_diagnosticsOverlay);
+        Content = root;
 
 
         _recordingQueue = new LiveRecordingQueueService(_credentialStore);
