@@ -410,6 +410,22 @@ public sealed class ChecklistsWindow : UserControl
         var uncheckedItems = ordered.Where(x => !x.Checked).ToList();
         var checkedItems = ordered.Where(x => x.Checked).ToList();
         AddSection(itemPanel, uncheckedItems, row, status, pendingFocus);
+        if (row.ArchiveId is null && row.Items.Length == 0 && _emptyPlaceholderDismissed)
+        {
+            var addItem = MakeButton("＋ Добавить пункт", new Thickness(0, 8, 0, 0));
+            addItem.FontSize = 14;
+            addItem.FontWeight = FontWeights.SemiBold;
+            addItem.HorizontalAlignment = HorizontalAlignment.Left;
+            addItem.Click += async (_, _) =>
+            {
+                var newItem = new Item(Guid.NewGuid(), "", 1, false, 0);
+                _selected = row with { Items = [newItem] };
+                _emptyPlaceholderDismissed = false;
+                _pendingFocusItemId = newItem.Id;
+                await ShowDetailAsync();
+            };
+            itemPanel.Children.Add(addItem);
+        }
         if (checkedItems.Count > 0)
         {
             var sectionDivider = new Border { Height = 1, Margin = new Thickness(0, 9, 0, 9) };
