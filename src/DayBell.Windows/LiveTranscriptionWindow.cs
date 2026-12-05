@@ -684,7 +684,7 @@ public sealed class LiveTranscriptionWindow : Window
                 speakerProfileCache: _speakerProfileCache);
             _session = replaySession;
             AppendDiagnostic("INFO",
-                $"Повторный WAV-прогон: файл={Path.GetFullPath(dialog.FileName)}; AEC={aec}; " +
+                $"Повторный WAV-прогон: файл={Path.GetFullPath(dialog.FileName)}; каналов={sourceChannels}; AEC={aec}; " +
                 $"T-one={_runLiveAsr}; DIART={_runLiveDiarization}; {_session.DiarizationStatus}");
 
             const int frameSamples = WasapiLiveAudioCapture.OutputSampleRate / 10;
@@ -860,7 +860,7 @@ public sealed class LiveTranscriptionWindow : Window
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             Directory.CreateDirectory(recordingDirectory);
             _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
-            _recorder = new LiveAudioWavRecorder(_recordingPath, stereo: _microphone.IsChecked == true && _systemAudio.IsChecked == true);
+            _recorder = new LiveAudioWavRecorder(_recordingPath, stereo: _systemAudio.IsChecked == true);
             if (!_useLocalTranscription)
                 await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
