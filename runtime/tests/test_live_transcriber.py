@@ -244,6 +244,31 @@ class LiveTranscriberTests(unittest.TestCase):
             )
 
 
+    def test_live_diarization_updates_reach_partial_transcript(self):
+        class FakeDiarizer:
+            diagnostics = {"worker_alive": True}
+            def submit(self, samples, sample_rate_hz, source_id="mixed", start_sample=None):
+                pass
+            def poll(self):
+                return [{
+                    "source_id": "mixed", "speaker_id": "speaker-1",
+                    "label": "Говорящий 1", "start_seconds": 0.0,
+                    "end_seconds": 0.1,
+                }]
+            def finish(self):
+                return []
+
+        transcriber = LiveTranscriber(
+            str(self.model_directory), diarizer=FakeDiarizer())
+        samples = FakeNumpy.zeros(1600, dtype=FakeNumpy.float32)
+        result = transcriber.accept_sources(mixed_samples=samples)
+
+        self.assertEqual(result["speaker_updates"][0]["speaker_id"], "speaker-1")
+        self.assertEqual(result["source_updates"][0]["partial_text"], "тест")
+        self.assertEqual(result["source_updates"][0]["speaker_label"], "Говорящий 1")
+        transcriber.finish()
+
+
     def test_final_text_uses_timestamp_overlap_for_speaker_attribution(self):
         class FakeDiarizer:
             diagnostics = {"submitted_frames": 1, "processed_frames": 1, "queue_depth": 0}
