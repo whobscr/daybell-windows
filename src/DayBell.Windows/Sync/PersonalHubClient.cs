@@ -95,7 +95,8 @@ public sealed class PersonalHubClient : IDisposable
             ["description"] = series.Description, ["lead_minutes"] = series.LeadMinutes,
             ["days_of_week_mask"] = series.DaysOfWeekMask, ["local_time_minutes"] = series.LocalTimeMinutes,
             ["weekday_times"] = ToWeekdayTimes(series), ["meeting_type_id"] = series.MeetingTypeId,
-            ["time_zone_id"] = series.TimeZoneId, ["start_date"] = series.StartDate, ["end_date"] = series.EndDate
+            ["time_zone_id"] = series.TimeZoneId, ["start_date"] = series.StartDate, ["end_date"] = series.EndDate,
+            ["active"] = series.IsActive
         };
         if (updatedAt is not null) body["updated_at"] = updatedAt.Value;
         return SendAsync<PersonalHubSeriesDto>(HttpMethod.Post, "/v1/daybell/series", body, cancellationToken);
