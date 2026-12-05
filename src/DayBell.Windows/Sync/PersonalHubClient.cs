@@ -68,7 +68,7 @@ public sealed class PersonalHubClient : IDisposable
         return SendAsync<PersonalHubMeetingDto>(HttpMethod.Post, "/v1/daybell/meetings", body, cancellationToken);
     }
 
-    public Task<PersonalHubMeetingDto> UpdateMeetingAsync(Meeting meeting, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt, CancellationToken cancellationToken = default)
+    public Task<PersonalHubMeetingDto> UpdateMeetingAsync(Meeting meeting, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
     {
         var body = new Dictionary<string, object?>
         {
@@ -83,13 +83,13 @@ public sealed class PersonalHubClient : IDisposable
         return SendAsync<PersonalHubMeetingDto>(HttpMethod.Patch, $"/v1/daybell/meetings/{meeting.Id}", body, cancellationToken);
     }
 
-    public Task<JsonElement> DeleteMeetingAsync(Guid id, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt, CancellationToken cancellationToken = default)
+    public Task<JsonElement> DeleteMeetingAsync(Guid id, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
     {
         var timestamp = updatedAt is null ? string.Empty : $"&updated_at={Uri.EscapeDataString(updatedAt.Value.ToUniversalTime().ToString("O"))}";
         return SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/meetings/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}{timestamp}", null, cancellationToken);
     }
 
-    public Task<PersonalHubSeriesDto> CreateSeriesAsync(WeeklyRecurrence series, Guid mutationId, DateTimeOffset? updatedAt, CancellationToken cancellationToken = default)
+    public Task<PersonalHubSeriesDto> CreateSeriesAsync(WeeklyRecurrence series, Guid mutationId, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
     {
         var body = new Dictionary<string, object?>
         {
@@ -104,7 +104,7 @@ public sealed class PersonalHubClient : IDisposable
         return SendAsync<PersonalHubSeriesDto>(HttpMethod.Post, "/v1/daybell/series", body, cancellationToken);
     }
 
-    public Task<PersonalHubSeriesDto> UpdateSeriesAsync(WeeklyRecurrence series, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt, CancellationToken cancellationToken = default)
+    public Task<PersonalHubSeriesDto> UpdateSeriesAsync(WeeklyRecurrence series, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
     {
         var body = new Dictionary<string, object?>
         {
@@ -119,7 +119,7 @@ public sealed class PersonalHubClient : IDisposable
         return SendAsync<PersonalHubSeriesDto>(HttpMethod.Patch, $"/v1/daybell/series/{series.Id}", body, cancellationToken);
     }
 
-    public Task<JsonElement> DeleteSeriesAsync(Guid id, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt, CancellationToken cancellationToken = default)
+    public Task<JsonElement> DeleteSeriesAsync(Guid id, Guid mutationId, int expectedRevision, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
     {
         var timestamp = updatedAt is null ? string.Empty : $"&updated_at={Uri.EscapeDataString(updatedAt.Value.ToUniversalTime().ToString("O"))}";
         return SendAsync<JsonElement>(HttpMethod.Delete, $"/v1/daybell/series/{id}?expected_revision={expectedRevision}&mutation_id={mutationId}{timestamp}", null, cancellationToken);
