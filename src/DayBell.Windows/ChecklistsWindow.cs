@@ -536,24 +536,24 @@ public sealed class ChecklistsWindow : UserControl
                 if (row.ArchiveId is not null) return;
                 if (e.Key == Key.Back && string.IsNullOrWhiteSpace(editor.Text))
                 {
-                    var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
+                    var itemsAfterBackspace = CurrentItems(row).OrderBy(x => x.Position).ToList();
                     // Keep the checklist's only empty row as its editable placeholder.
-                    if (current.Count <= 1) return;
+                    if (itemsAfterBackspace.Count <= 1) return;
 
                     e.Handled = true;
                     committedByEnter = true; // Prevent LostKeyboardFocus from issuing a stale second save.
-                    var index = current.FindIndex(x => x.Id == item.Id);
-                    if (index < 0) return;
+                    var backspaceIndex = itemsAfterBackspace.FindIndex(x => x.Id == item.Id);
+                    if (backspaceIndex < 0) return;
 
                     // Empty rows are local-only placeholders, so remove them
                     // immediately without sending an unnecessary server update.
-                    current.RemoveAt(index);
+                    itemsAfterBackspace.RemoveAt(backspaceIndex);
                     _pendingNewItem = _pendingNewItem?.Id == item.Id ? null : _pendingNewItem;
                     _pendingFocusItemId = null;
-                    _emptyPlaceholderDismissed = current.Count == 0;
+                    _emptyPlaceholderDismissed = itemsAfterBackspace.Count == 0;
                     _selected = row with
                     {
-                        Items = current.Select((x, i) => x with { Position = i }).ToArray()
+                        Items = itemsAfterBackspace.Select((x, i) => x with { Position = i }).ToArray()
                     };
                     await ShowDetailAsync();
                     return;
