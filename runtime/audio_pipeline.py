@@ -662,7 +662,7 @@ def _transcribe_separate_source_wav(params: dict[str, Any]) -> dict | None:
     text = "\n".join(str(item.get("text", "")).strip() for item in segments if str(item.get("text", "")).strip())
     languages = [item.get("language") for item in channel_results if item.get("language")]
     processing = dict(channel_results[0].get("processing", {})) if channel_results else {}
-    processing["channels"] = 1
+    processing["channels"] = 2
     processing.pop("selected_stream_indices", None)
     return {
         "text": text,
