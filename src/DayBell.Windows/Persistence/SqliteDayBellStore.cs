@@ -924,10 +924,10 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.CommandText = """
             SELECT c.sequence,c.mutation_id,c.aggregate_type,c.aggregate_id,
                    COALESCE((SELECT operation FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id
-                             AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.operation),
+                             AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.created_at DESC,q.sequence DESC LIMIT 1),c.operation),
                    COALESCE((SELECT payload_json FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id
-                             AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.payload_json),
-                   c.expected_revision,c.status,COALESCE((SELECT created_at FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.created_at),c.attempt_count,COALESCE(c.conflict_detail,c.last_error)
+                             AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.created_at DESC,q.sequence DESC LIMIT 1),c.payload_json),
+                   c.expected_revision,c.status,COALESCE((SELECT created_at FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.created_at DESC,q.sequence DESC LIMIT 1),c.created_at),c.attempt_count,COALESCE(c.conflict_detail,c.last_error)
             FROM mutation_outbox c WHERE c.status='conflict' ORDER BY c.sequence;
             """;
         var result = new List<OutboxMutation>();
@@ -1054,7 +1054,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     {
         var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT operation,payload_json,created_at FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('conflict','pending','retry','attempted') ORDER BY sequence DESC LIMIT 1;";
+        command.CommandText = "SELECT operation,payload_json,created_at FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('conflict','pending','retry','attempted') ORDER BY created_at DESC,sequence DESC LIMIT 1;";
         command.Parameters.AddWithValue("$type", type);
         command.Parameters.AddWithValue("$id", id.ToString("D"));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
