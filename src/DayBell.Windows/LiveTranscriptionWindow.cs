@@ -92,6 +92,9 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly Dictionary<string, string> _partialsBySource = new(StringComparer.Ordinal);
     private PersonalHubSpeakerProfileCacheDto? _speakerProfileCache;
     private string? _lastSpeakerIdentityError;
+    private string? _lastDiarizationError;
+    private string? _lastDiarizationWorkerState;
+    private int _lastLoggedDiarizationProcessedFrames;
     private int _lastReportedDiarizationQueueRejections;
     private long _lastReportedCaptureQueueDrops;
     private LiveAudioWavRecorder? _recorder;
@@ -793,19 +796,56 @@ public sealed class LiveTranscriptionWindow : Window
 
     private void ApplyUpdate(LiveTranscriptionUpdate update)
     {
+        if (!string.IsNullOrWhiteSpace(update.DiarizationError) &&
+            !string.Equals(update.DiarizationError, _lastDiarizationError, StringComparison.Ordinal))
+        {
+            AppendDiagnostic("ERROR", $"DIART: потоковая диаризация остановлена: {update.DiarizationError}");
+            _lastDiarizationError = update.DiarizationError;
+        }
+
         if (!string.IsNullOrWhiteSpace(update.DiarizationDiagnosticsJson))
         {
             try
             {
                 using var diagnostics = JsonDocument.Parse(update.DiarizationDiagnosticsJson);
-                if (diagnostics.RootElement.TryGetProperty("queue_rejections", out var rejected) &&
+                var root = diagnostics.RootElement;
+                if (root.TryGetProperty("worker_alive", out var workerAlive) &&
+                    workerAlive.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    var workerState = workerAlive.GetBoolean() ? "работает" : "остановлен";
+                    if (!string.Equals(workerState, _lastDiarizationWorkerState, StringComparison.Ordinal))
+                    {
+                        AppendDiagnostic(workerAlive.GetBoolean() ? "INFO" : "ERROR", $"DIART worker: {workerState}.");
+                        _lastDiarizationWorkerState = workerState;
+                    }
+                }
+                if (root.TryGetProperty("processed_frames", out var processedFrames) &&
+                    processedFrames.TryGetInt32(out var processedCount) &&
+                    processedCount >= _lastLoggedDiarizationProcessedFrames + 10)
+                {
+                    var submittedCount = root.TryGetProperty("submitted_frames", out var submittedFrames) &&
+                        submittedFrames.TryGetInt32(out var submitted) ? submitted : 0;
+                    var queueDepth = root.TryGetProperty("queue_depth", out var depth) &&
+                        depth.TryGetInt32(out var queued) ? queued : 0;
+                    AppendDiagnostic("INFO", $"DIART: обработано окон/кадров {processedCount}; отправлено {submittedCount}; очередь {queueDepth}.");
+                    _lastLoggedDiarizationProcessedFrames = processedCount;
+                }
+                if (root.TryGetProperty("worker_error", out var workerError) &&
+                    workerError.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(workerError.GetString()) &&
+                    !string.Equals(workerError.GetString(), _lastDiarizationError, StringComparison.Ordinal))
+                {
+                    _lastDiarizationError = workerError.GetString();
+                    AppendDiagnostic("ERROR", $"DIART worker: {_lastDiarizationError}");
+                }
+                if (root.TryGetProperty("queue_rejections", out var rejected) &&
                     rejected.TryGetInt32(out var rejectionCount) &&
                     rejectionCount > _lastReportedDiarizationQueueRejections)
                 {
                     AppendDiagnostic("WARN", $"DIART: отброшено устаревших кадров из-за отставания очереди: {rejectionCount}.");
                     _lastReportedDiarizationQueueRejections = rejectionCount;
                 }
-                if (diagnostics.RootElement.TryGetProperty("speaker_identity_error", out var identityError) &&
+                if (root.TryGetProperty("speaker_identity_error", out var identityError) &&
                     identityError.ValueKind == JsonValueKind.String)
                 {
                     var error = identityError.GetString();
