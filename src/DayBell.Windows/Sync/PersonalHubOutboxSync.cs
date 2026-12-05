@@ -157,7 +157,8 @@ public sealed class PersonalHubOutboxSync(IDayBellStore store, PersonalHubClient
                     if (next.AggregateType == "meeting")
                     {
                         using var localPayload = JsonDocument.Parse(latestLocal.PayloadJson);
-                        if (localPayload.RootElement.TryGetProperty("recurrenceSeriesId", out var parentId) &&
+                        if ((localPayload.RootElement.TryGetProperty("recurrenceSeriesId", out var parentId) ||
+                             localPayload.RootElement.TryGetProperty("RecurrenceSeriesId", out parentId)) &&
                             parentId.ValueKind == JsonValueKind.String)
                         {
                             serverHasDeletedParent = latestSnapshot.RecurrenceSeries.All(item =>
