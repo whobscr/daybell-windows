@@ -164,10 +164,14 @@
                       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
                 <Grid>
                   <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
-                  <TextBlock x:Name="PlaceholderText" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}"
-                             VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}" Opacity="0.78"
-                             IsHitTestVisible="False" Visibility="Collapsed" Panel.ZIndex="1"
-                             TextTrimming="CharacterEllipsis"/>
+                  <!-- Canvas keeps placeholder text out of the TextBox measure pass:
+                       long hints are clipped to the already allocated field width. -->
+                  <Canvas ClipToBounds="True" IsHitTestVisible="False">
+                    <TextBlock x:Name="PlaceholderText" Text="{TemplateBinding Tag}" Canvas.Left="10"
+                               Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                               VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}" Opacity="0.78"
+                               Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+                  </Canvas>
                 </Grid>
               </Border>
               <ControlTemplate.Triggers>
@@ -327,9 +331,14 @@
                                       ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                       ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                       RecognizesAccessKey="True" />
-                    <TextBlock Text="{TemplateBinding Tag}" Margin="10,0,10,0"
-                               VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}"
-                               Opacity="0.62" IsHitTestVisible="False" x:Name="ComboPlaceholder" Visibility="Collapsed"/>
+                    <!-- Canvas prevents a long hint from contributing to the closed field's desired width. -->
+                    <Canvas ClipToBounds="True" IsHitTestVisible="False">
+                      <TextBlock Text="{TemplateBinding Tag}" Canvas.Left="10"
+                                 Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                 VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}"
+                                 Opacity="0.62" x:Name="ComboPlaceholder" Visibility="Collapsed"
+                                 TextTrimming="CharacterEllipsis"/>
+                    </Canvas>
                   </Grid>
                 </Border>
                 <Popup x:Name="PART_Popup"
@@ -348,7 +357,8 @@
                     <ScrollViewer MaxHeight="320"
                                   CanContentScroll="True"
                                   VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
+                                  HorizontalScrollBarVisibility="Auto"
+                                  MaxWidth="{x:Static SystemParameters.WorkArea.Width}">
                       <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"
                                       SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                     </ScrollViewer>
