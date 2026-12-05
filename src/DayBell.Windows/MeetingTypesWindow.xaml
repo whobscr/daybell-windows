@@ -51,7 +51,7 @@
             <TextBlock Text="HEX" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource DayBellMuted}"/>
             <Grid Margin="0,4,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
-              <TextBox x:Name="HexColorBox" Text="#8B5CF6" Tag="Цвет в формате #RRGGBB" VerticalContentAlignment="Center"
+              <TextBox x:Name="HexColorBox" Text="#8B5CF6" VerticalContentAlignment="Center"
                        TextChanged="HexColorBox_TextChanged" LostFocus="HexColorBox_LostFocus" Tag="Цвет в формате #RRGGBB"/>
               <Border Grid.Column="1" x:Name="ColorPreview" Margin="7,0,0,0" CornerRadius="6"
                       BorderBrush="{DynamicResource DayBellLine}" BorderThickness="1" Background="#8B5CF6"/>
