@@ -78,8 +78,25 @@ public sealed class ChecklistsWindow : UserControl
         return button;
     }
 
+    private static void DetachFromParent(FrameworkElement element)
+    {
+        // These controls are intentionally kept as fields so their state and
+        // event handlers survive page rebuilds. Remove them from the previous
+        // logical parent before adding them to the newly-created page tree.
+        if (element.Parent is Panel parent)
+            parent.Children.Remove(element);
+    }
+
     private void BuildListPage()
     {
+        DetachFromParent(_search);
+        DetachFromParent(_typeFilter);
+        DetachFromParent(_activeTab);
+        DetachFromParent(_archiveTab);
+        DetachFromParent(_newTitle);
+        DetachFromParent(_createChecklistButton);
+        DetachFromParent(_status);
+
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
         var pageTitle = new TextBlock { Text = "Чек-листы", FontSize = 23, FontWeight = FontWeights.SemiBold };
@@ -259,7 +276,7 @@ public sealed class ChecklistsWindow : UserControl
         var header = new StackPanel();
         var back = new Button
         {
-            Content = "\uE72B;",
+            Content = "\uE72B",
             Width = 36,
             Height = 32,
             Padding = new Thickness(0),
