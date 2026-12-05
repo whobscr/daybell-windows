@@ -335,11 +335,6 @@ class AudioPipelineTests(unittest.TestCase):
         self.assertEqual(plan["device"], "cuda")
         self.assertEqual(plan["available_budget_mb"], 795)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_diarization_keeps_regular_overlapping_turns_and_exclusive_alignment(self):
         class Annotation:
             def __init__(self, label):
@@ -359,3 +354,8 @@ if __name__ == "__main__":
 
         self.assertIs(actual_regular, regular)
         self.assertIs(actual_exclusive, exclusive)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
