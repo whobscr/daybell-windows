@@ -19,6 +19,18 @@
 - Make reasonable product and implementation decisions independently when repository conventions and existing behavior make the answer clear. Ask the user only when a genuinely consequential ambiguity cannot be resolved from the code, tests, documentation or established decisions.
 - Avoid both underbuilding and speculative overengineering. Cover the relevant failure paths without adding abstractions or features that the task does not need.
 
+## Clarification before implementation
+
+- First inspect the relevant code, feature documentation, existing decisions and actual user flows. Do not ask the user to explain something that can be established from repository evidence.
+- Before implementation, identify unresolved questions whose answers could materially change the user-visible scenario, UX, business rules, data model, API contract, architecture, permissions or compatibility.
+- If any such questions remain, pause implementation and present **one consolidated message containing the complete set of necessary questions**. Do not drip-feed questions one at a time across multiple turns.
+- For each question, briefly explain why the answer matters. Where useful, provide clear options and state the recommended option with a short rationale. Keep questions focused on decisions the user is uniquely positioned to make.
+- Group related details so the user can answer everything in one reply. Make it easy to respond by numbering the questions; accept concise answers and allow the user to say “use your recommendation” for individual items.
+- Do not ask about implementation details that can be decided from existing architecture, conventions, code or tests. Do not turn minor, reversible choices into blockers.
+- If the user initially asked to implement immediately, this rule still applies: when material ambiguity remains, ask the consolidated questions first and wait for the user's single clarifying response before making implementation changes.
+- After the user answers, reflect those decisions in the implementation and relevant project documentation; then proceed without reopening settled questions unless new, genuinely material information appears.
+- If no material ambiguity remains, proceed directly. Do not manufacture a questionnaire or delay work for confirmation.
+
 ## Quality and validation
 
 - Add regression tests for changed behavior and relevant failure paths, including edge cases identified during design.
