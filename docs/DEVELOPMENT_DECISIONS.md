@@ -21,3 +21,16 @@ This file records durable product and engineering agreements that affect multipl
 - Add or update entries here when the user establishes a lasting cross-feature product, UX or engineering agreement.
 - Update the focused feature contract when implemented behavior changes.
 - Keep this log concise and avoid duplicating feature specifications or temporary task status.
+
+## 2026-12-05 — Consolidate material clarification questions before implementation
+
+**Decision:** When a task has unresolved ambiguity that could materially affect the user-visible result or technical contract, the agent must gather all necessary questions into one message and wait for one consolidated user response before implementation, even if the user initially requested immediate execution.
+
+**Consequences:**
+- Inspect repository evidence first; do not ask questions answerable from code, tests, documentation or established decisions.
+- Ask only about material user/product decisions such as scenario, expected behavior, UX, business rules, data ownership, compatibility or permissions.
+- Present all outstanding questions together, explain why each matters, and offer recommended options where useful.
+- Avoid serial clarification, unnecessary questions and blocking on minor reversible implementation choices.
+- If the intent is already clear, proceed without an unnecessary confirmation step.
+- Carry the user's answers into implementation and update the relevant feature contract or decision record when they establish durable behavior.
+
