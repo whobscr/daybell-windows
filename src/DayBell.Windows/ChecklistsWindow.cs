@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media.Animation;
 using DayBell.Windows.Sync;
 
 namespace DayBell.Windows;
@@ -15,9 +16,9 @@ public sealed class ChecklistsWindow : UserControl
     private readonly Func<Task<PersonalHubClient?>> _clientFactory;
     private readonly ContentControl _pageHost = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly TextBox _search = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 8) };
-    private readonly ComboBox _typeFilter = new() { MinWidth = 140, Height = 32, Margin = new Thickness(0, 0, 8, 8), DisplayMemberPath = "Name" };
-    private readonly TextBox _newTitle = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly TextBox _search = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 8), Tag = "Поиск по названиям чек-листов и пунктов" };
+    private readonly ComboBox _typeFilter = new() { MinWidth = 140, Height = 32, Margin = new Thickness(0, 0, 8, 8), DisplayMemberPath = "Name", Tag = "Фильтр по типу чек-листа" };
+    private readonly TextBox _newTitle = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 0), Tag = "Название нового чек-листа" };
     private readonly Button _createChecklistButton = new() { Content = "＋", Width = 36, Height = 32, Padding = new Thickness(0), ToolTip = "Создать чек-лист" };
     private readonly Button _activeTab = new() { Content = "Активные", Margin = new Thickness(0, 0, 6, 8), Padding = new Thickness(12, 5, 12, 5) };
     private readonly Button _archiveTab = new() { Content = "Архив", Margin = new Thickness(0, 0, 6, 8), Padding = new Thickness(12, 5, 12, 5) };
@@ -29,6 +30,9 @@ public sealed class ChecklistsWindow : UserControl
     private bool _reloadRequested;
     private Point _dragStart;
     private Guid? _draggedItemId;
+    private Guid? _dragTargetItemId;
+    private readonly Dictionary<Guid, Grid> _dragLines = [];
+    private Popup? _dragGhost;
     private readonly SemaphoreSlim _updateLock = new(1, 1);
     private bool _committingItem;
     private bool _editingChecklistDetails;
@@ -358,12 +362,12 @@ public sealed class ChecklistsWindow : UserControl
 
         if (row.ArchiveId is null)
         {
-            var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
+            var titleEditor = new TextBox { Text = row.Title, MinWidth = 180, Height = 30, Margin = new Thickness(0, 0, 6, 0), Tag = "Название чек-листа" };
             BindBrush(titleEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(titleEditor, Control.ForegroundProperty, "DayBellText");
             BindBrush(titleEditor, Control.BorderBrushProperty, "DayBellFieldBorder");
             var editTypes = new[] { new TypeRow(Guid.Empty, "Без типа") }.Concat(_types).ToArray();
-            var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0) };
+            var typeEditor = new ComboBox { ItemsSource = editTypes, DisplayMemberPath = "Name", SelectedItem = editTypes.FirstOrDefault(x => x.Id == (row.TypeId ?? Guid.Empty)), MinWidth = 130, Height = 30, Margin = new Thickness(0, 0, 6, 0), Tag = "Выберите тип чек-листа" };
             BindBrush(typeEditor, Control.BackgroundProperty, "DayBellField");
             BindBrush(typeEditor, Control.ForegroundProperty, "DayBellText");
             var saveDetails = MakeIconButton("✓", "Сохранить название и тип");
@@ -389,6 +393,7 @@ public sealed class ChecklistsWindow : UserControl
         root.Children.Add(header);
 
         var itemPanel = new StackPanel();
+        _dragLines.Clear();
         var ordered = row.Items.OrderBy(x => x.Position).ToList();
 
         var pendingFocus = _pendingFocusItemId;
@@ -431,6 +436,7 @@ public sealed class ChecklistsWindow : UserControl
         foreach (var item in items)
         {
             var line = new Grid { Margin = new Thickness(0, 2, 0, 2), AllowDrop = row.ArchiveId is null, Tag = item.Id };
+            _dragLines[item.Id] = line;
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -440,13 +446,27 @@ public sealed class ChecklistsWindow : UserControl
             var drag = new TextBlock { Text = "⠿", FontSize = 19, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.SizeAll, ToolTip = "Перетащите, чтобы изменить порядок" };
             BindBrush(drag, TextBlock.ForegroundProperty, "DayBellMuted");
             drag.MouseLeftButtonDown += (_, e) => { _dragStart = e.GetPosition(null); _draggedItemId = item.Id; };
+            drag.GiveFeedback += (_, e) =>
+            {
+                if (_dragGhost is null) return;
+                var owner = Window.GetWindow(drag);
+                if (owner is not null)
+                {
+                    var screenPoint = owner.PointToScreen(Mouse.GetPosition(owner));
+                    _dragGhost.HorizontalOffset = screenPoint.X + 14;
+                    _dragGhost.VerticalOffset = screenPoint.Y + 14;
+                }
+                e.UseDefaultCursors = true;
+                e.Handled = true;
+            };
             drag.MouseMove += (_, e) =>
             {
                 if (_draggedItemId != item.Id || e.LeftButton != MouseButtonState.Pressed) return;
                 var point = e.GetPosition(null);
                 if (Math.Abs(point.Y - _dragStart.Y) < 5 && Math.Abs(point.X - _dragStart.X) < 5) return;
-                DragDrop.DoDragDrop(drag, item.Id, DragDropEffects.Move);
-                _draggedItemId = null;
+                ShowDragGhost(drag, item.Name);
+                try { DragDrop.DoDragDrop(drag, item.Id, DragDropEffects.Move); }
+                finally { EndDragPreview(); }
             };
             Grid.SetColumn(drag, 0);
             line.Children.Add(drag);
@@ -461,6 +481,7 @@ public sealed class ChecklistsWindow : UserControl
             var editor = new TextBox
             {
                 Text = item.Name,
+                Tag = "Название пункта чек-листа",
                 BorderThickness = new Thickness(0),
                 Background = Brushes.Transparent,
 
@@ -468,8 +489,8 @@ public sealed class ChecklistsWindow : UserControl
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(4, 5, 4, 5),
                 Margin = new Thickness(0, 0, 8, 0),
-                Tag = item.Id
-            };
+                };
+            AutomationProperties.SetAutomationId(editor, item.Id.ToString());
             BindBrush(editor, Control.ForegroundProperty, item.Checked ? "DayBellMuted" : "DayBellText");
             // Enter commits the current editor and rebuilds the detail view. Its
             // subsequent LostKeyboardFocus must not start a second, stale save
@@ -523,6 +544,7 @@ public sealed class ChecklistsWindow : UserControl
                 var quantity = new TextBox
                 {
                     Text = item.Quantity.ToString(),
+                    Tag = "Количество пунктов",
                     Width = 34,
                     MinWidth = 34,
                     Height = 30,
@@ -576,7 +598,15 @@ public sealed class ChecklistsWindow : UserControl
                 line.Children.Add(controls);
             }
 
-            line.DragOver += (_, e) => e.Effects = e.Data.GetDataPresent(typeof(Guid)) ? DragDropEffects.Move : DragDropEffects.None;
+            line.DragOver += (_, e) =>
+            {
+                if (e.Data.GetDataPresent(typeof(Guid)))
+                {
+                    e.Effects = DragDropEffects.Move;
+                    PreviewReorder(item.Id);
+                }
+                else e.Effects = DragDropEffects.None;
+            };
             line.Drop += async (_, e) =>
             {
                 if (row.ArchiveId is not null || e.Data.GetData(typeof(Guid)) is not Guid draggedId || draggedId == item.Id) return;
@@ -587,6 +617,7 @@ public sealed class ChecklistsWindow : UserControl
                 var moving = current[from];
                 current.RemoveAt(from);
                 current.Insert(to, moving);
+                EndDragPreview();
                 await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray());
             };
 
@@ -596,9 +627,82 @@ public sealed class ChecklistsWindow : UserControl
         }
     }
 
+    private void ShowDragGhost(FrameworkElement source, string itemName)
+    {
+        var owner = Window.GetWindow(source);
+        if (owner is null) return;
+        var preview = new Border
+        {
+            Background = Brush("DayBellCard"),
+            BorderBrush = Brush("DayBellAccent"),
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 9, 14, 9),
+            MinWidth = 180,
+            MaxWidth = 420,
+            Opacity = 0.94,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Opacity = 0.22 },
+            Child = new TextBlock { Text = itemName, Foreground = Brush("DayBellText"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }
+        };
+        _dragGhost = new Popup { Child = preview, Placement = PlacementMode.Absolute, AllowsTransparency = true, StaysOpen = true, IsHitTestVisible = false, IsOpen = true };
+        if (_draggedItemId is Guid id && _dragLines.TryGetValue(id, out var sourceLine)) sourceLine.Opacity = 0.28;
+    }
+
+    private void PreviewReorder(Guid targetId)
+    {
+        if (_draggedItemId is not Guid draggedId || draggedId == targetId || _dragTargetItemId == targetId) return;
+        var ordered = CurrentItems(_selected ?? throw new InvalidOperationException("Checklist is not selected."))
+            .OrderBy(x => x.Position).ToList();
+        var from = ordered.FindIndex(x => x.Id == draggedId);
+        var to = ordered.FindIndex(x => x.Id == targetId);
+        if (from < 0 || to < 0) return;
+        _dragTargetItemId = targetId;
+        var sourceHeight = _dragLines.TryGetValue(draggedId, out var sourceLine)
+            ? Math.Max(sourceLine.ActualHeight, sourceLine.DesiredSize.Height) + 4
+            : 42;
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            if (!_dragLines.TryGetValue(ordered[index].Id, out var line)) continue;
+            var offset = index > from && index <= to ? -sourceHeight : index < from && index >= to ? sourceHeight : 0;
+            AnimateDragOffset(line, offset);
+        }
+    }
+
+    private static void AnimateDragOffset(FrameworkElement element, double offset)
+    {
+        if (element.RenderTransform is not TranslateTransform transform)
+        {
+            transform = new TranslateTransform();
+            element.RenderTransform = transform;
+        }
+        transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation
+        {
+            To = offset,
+            Duration = TimeSpan.FromMilliseconds(135),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        });
+    }
+
+    private void EndDragPreview()
+    {
+        if (_dragGhost is not null)
+        {
+            _dragGhost.IsOpen = false;
+            _dragGhost.Child = null;
+            _dragGhost = null;
+        }
+        foreach (var line in _dragLines.Values)
+        {
+            line.Opacity = 1;
+            AnimateDragOffset(line, 0);
+        }
+        _dragTargetItemId = null;
+        _draggedItemId = null;
+    }
+
     private static TextBox? FindNameEditor(DependencyObject root, Guid id)
     {
-        if (root is TextBox textBox && textBox.Tag is Guid tag && tag == id) return textBox;
+        if (root is TextBox textBox && AutomationProperties.GetAutomationId(textBox) == id.ToString()) return textBox;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
             var found = FindNameEditor(VisualTreeHelper.GetChild(root, i), id);
@@ -699,7 +803,7 @@ public sealed class ChecklistsWindow : UserControl
     {
         var dialog = new Window { Title = "Новый тип чек-листа", Width = 340, Height = 150, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this), ResizeMode = ResizeMode.NoResize };
         BindBrush(dialog, Control.BackgroundProperty, "DayBellSurface");
-        var input = new TextBox { Margin = new Thickness(12), Height = 28 };
+        var input = new TextBox { Margin = new Thickness(12), Height = 28, Tag = "Название нового типа" };
         BindBrush(input, Control.BackgroundProperty, "DayBellField");
         BindBrush(input, Control.ForegroundProperty, "DayBellText");
         var save = MakeButton("Создать", new Thickness(12));
