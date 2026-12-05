@@ -1150,11 +1150,12 @@ public sealed class LiveTranscriptionWindow : Window
             _systemAudio.IsEnabled = true;
             _systemDevicePicker.IsEnabled = true;
             _meetingPicker.IsEnabled = true;
+            _experimentalAec.IsEnabled = true;
             _stop.IsEnabled = false;
         }
     }
 
-    private async Task StopCaptureAsync()
+    private async Task StopCaptureAsync
     {
         var capture = _capture;
         _capture = null;
