@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Windows;
+using DayBell.Windows.Diagnostics;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -225,6 +226,8 @@ public sealed class ChecklistsWindow : UserControl
         }
         catch (Exception ex)
         {
+            DiagnosticLog.Write("Checklists.Load",
+                $"Failed to load checklist list. Archived={_archived}; SearchLength={_search.Text.Length}.", ex);
             _status.Text = ex.Message;
             BuildListPage();
         }
@@ -274,9 +277,19 @@ public sealed class ChecklistsWindow : UserControl
         back.Click += async (_, e) =>
         {
             e.Handled = true;
+            DiagnosticLog.Write("Checklists.Navigation", "Back to checklist list requested.");
             _selected = null;
             _editingChecklistDetails = false;
-            await LoadAsync();
+            try
+            {
+                await LoadAsync();
+                DiagnosticLog.Write("Checklists.Navigation", "Checklist list navigation completed.");
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Write("Checklists.Navigation", "Checklist list navigation failed.", ex);
+                throw;
+            }
         };
         header.Children.Add(back);
 
