@@ -927,7 +927,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                              AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.operation),
                    COALESCE((SELECT payload_json FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id
                              AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.payload_json),
-                   c.expected_revision,c.status,c.created_at,c.attempt_count,COALESCE(c.conflict_detail,c.last_error)
+                   c.expected_revision,c.status,COALESCE((SELECT created_at FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.created_at),c.attempt_count,COALESCE(c.conflict_detail,c.last_error)
             FROM mutation_outbox c WHERE c.status='conflict' ORDER BY c.sequence;
             """;
         var result = new List<OutboxMutation>();
