@@ -169,7 +169,7 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(_deleteLocalAfterUpload);
         controls.Children.Add(new TextBlock
         {
-            Text = "Для подавления эха включите микрофон и системный звук. В WAV они смешиваются в один канал, а DIART определяет говорящих по общему потоку.",
+            Text = "Для подавления эха включите микрофон и системный звук. AEC очищает микрофон для live-обработки; WAV сохраняется как исходная моно-смесь, а DIART определяет говорящих по общему потоку.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new WpfThickness(22, 2, 0, 8),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
