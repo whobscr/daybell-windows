@@ -488,8 +488,8 @@ public sealed class ChecklistsWindow : UserControl
                 IsReadOnly = row.ArchiveId is not null,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(4, 5, 4, 5),
-                Margin = new Thickness(0, 0, 8, 0),
-                };
+                Margin = new Thickness(0, 0, 8, 0)
+            };
             AutomationProperties.SetAutomationId(editor, item.Id.ToString());
             BindBrush(editor, Control.ForegroundProperty, item.Checked ? "DayBellMuted" : "DayBellText");
             // Enter commits the current editor and rebuilds the detail view. Its
@@ -631,6 +631,7 @@ public sealed class ChecklistsWindow : UserControl
     {
         var owner = Window.GetWindow(source);
         if (owner is null) return;
+        var screenPoint = owner.PointToScreen(Mouse.GetPosition(owner));
         var preview = new Border
         {
             Background = Brush("DayBellCard"),
@@ -644,7 +645,17 @@ public sealed class ChecklistsWindow : UserControl
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Opacity = 0.22 },
             Child = new TextBlock { Text = itemName, Foreground = Brush("DayBellText"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }
         };
-        _dragGhost = new Popup { Child = preview, Placement = PlacementMode.Absolute, AllowsTransparency = true, StaysOpen = true, IsHitTestVisible = false, IsOpen = true };
+        _dragGhost = new Popup
+        {
+            Child = preview,
+            Placement = PlacementMode.Absolute,
+            HorizontalOffset = screenPoint.X + 14,
+            VerticalOffset = screenPoint.Y + 14,
+            AllowsTransparency = true,
+            StaysOpen = true,
+            IsHitTestVisible = false,
+            IsOpen = true
+        };
         if (_draggedItemId is Guid id && _dragLines.TryGetValue(id, out var sourceLine)) sourceLine.Opacity = 0.28;
     }
 
