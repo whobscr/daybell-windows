@@ -362,6 +362,7 @@
                   <Setter TargetName="ComboChrome" Property="Background" Value="{DynamicResource DayBellHoverBackground}" />
                 </Trigger>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                  <Setter TargetName="ComboPlaceholder" Property="Visibility" Value="Collapsed"/>
                   <Setter TargetName="ComboChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">

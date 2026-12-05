@@ -17,9 +17,9 @@
             <Button Content="＋ Новая заметка" HorizontalAlignment="Left" Padding="12,7" Click="NewNote_Click"/>
             <TextBlock Text="Поиск" FontSize="11" Foreground="{DynamicResource DayBellMuted}" Margin="2,10,0,0"/>
             <TextBox x:Name="SearchBox" Margin="0,4,0,0" Padding="9,7"
-                     ToolTip="Поиск по названию и содержимому" TextChanged="SearchBox_TextChanged" Tag="Поиск по названию и тексту заметок"/>
+                     ToolTip="Поиск по названию и содержимому" TextChanged="SearchBox_TextChanged" Tag="Поиск по заметкам"/>
             <ComboBox x:Name="SearchScopeBox" Margin="0,7,0,0" Padding="7,5"
-                      SelectedIndex="0" SelectionChanged="SearchScope_SelectionChanged" Tag="Где искать заметки">
+                      SelectedIndex="0" SelectionChanged="SearchScope_SelectionChanged" Tag="Где искать: в заметках или встречах">
               <ComboBoxItem Content="Все заметки"/>
               <ComboBoxItem Content="Только заметки встреч"/>
               <ComboBoxItem Content="Только без встречи"/>

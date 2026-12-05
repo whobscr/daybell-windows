@@ -100,7 +100,7 @@
                       IsEnabled="False" Click="DeleteTranscript_Click"/>
               <ComboBox x:Name="TranscriptVersionPicker" DockPanel.Dock="Right" Width="112" Height="28"
                         Margin="10,0,0,0" FontSize="11" SelectionChanged="TranscriptVersionPicker_SelectionChanged"
-                        ToolTip="Версия транскрипции"/>
+                        ToolTip="Версия транскрипции" Tag="Выберите версию транскрипции"/>
             </DockPanel>
             <TextBlock x:Name="TranscriptInfoText" Foreground="{DynamicResource DayBellMuted}" TextWrapping="Wrap" Margin="0,3,0,6"/>
             <Border Background="{DynamicResource DayBellStatusSurface}" BorderBrush="{DynamicResource DayBellLine}"
@@ -146,7 +146,7 @@
                       IsEnabled="False" Click="DeleteAnalysis_Click"/>
               <ComboBox x:Name="AnalysisVersionPicker" DockPanel.Dock="Right" Width="112" Height="28"
                         Margin="10,0,0,0" FontSize="11" SelectionChanged="AnalysisVersionPicker_SelectionChanged"
-                        ToolTip="Версия AI-анализа"/>
+                        ToolTip="Версия AI-анализа" Tag="Выберите версию AI-анализа"/>
             </DockPanel>
             <TextBlock x:Name="AnalysisText" TextWrapping="Wrap" Foreground="{DynamicResource DayBellText}" Margin="0,4,0,0"/>
         </StackPanel>

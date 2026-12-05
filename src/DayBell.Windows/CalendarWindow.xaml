@@ -53,7 +53,7 @@
     <TextBox x:Name="DateInputBox" Width="116" Height="36" FontSize="13" Padding="8,4"
              VerticalContentAlignment="Center"
              ToolTip="Введите дату в формате дд.мм.гггг и нажмите Enter"
-             KeyDown="DateInputBox_KeyDown" Tag="Дата встречи"/>
+             KeyDown="DateInputBox_KeyDown" Tag="Введите дату в формате дд.мм.гггг"/>
    </StackPanel>
   </Grid>
   <Grid Grid.Row="2">
