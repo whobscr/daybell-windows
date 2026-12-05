@@ -36,6 +36,7 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly string _recordingRetentionPreferencePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "DayBell", "recording-retention.txt");
+    private readonly LiveTranscriptionPreferencesStore _liveTranscriptionPreferences = new();
     private readonly WpfCheckBox _echoCancellation = new()
     {
         Content = "Подавление эхо",
@@ -157,6 +158,16 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(CreateDeviceRow(_microphone, _microphoneDevicePicker));
         controls.Children.Add(CreateDeviceRow(_systemAudio, _systemDevicePicker));
         controls.Children.Add(_echoCancellation);
+        try
+        {
+            _echoCancellation.IsChecked = _liveTranscriptionPreferences.LoadEchoCancellationEnabled();
+        }
+        catch (Exception exception)
+        {
+            AppendDiagnostic("ERROR", $"Не удалось загрузить настройку подавления эха: {exception.Message}");
+        }
+        _echoCancellation.Checked += SaveEchoCancellationPreference;
+        _echoCancellation.Unchecked += SaveEchoCancellationPreference;
         try
         {
             _deleteLocalAfterUpload.IsChecked =
@@ -909,6 +920,18 @@ public sealed class LiveTranscriptionWindow : Window
             SetStatus($"Не удалось изменить состояние захвата: {exception.Message}");
         }
         finally { _pause.IsEnabled = _recorder is not null; }
+    }
+
+    private void SaveEchoCancellationPreference(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _liveTranscriptionPreferences.SaveEchoCancellationEnabled(_echoCancellation.IsChecked == true);
+        }
+        catch (Exception exception)
+        {
+            AppendDiagnostic("ERROR", $"Не удалось сохранить настройку подавления эха: {exception.Message}");
+        }
     }
 
     private void SaveRecordingRetentionPreference(object sender, RoutedEventArgs e)
