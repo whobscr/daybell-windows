@@ -255,10 +255,12 @@ public sealed class ChecklistsWindow : UserControl
         var header = new StackPanel();
         var back = new Button
         {
-            Content = "←",
+            Content = "\uE72B;",
             Width = 36,
             Height = 32,
             Padding = new Thickness(0),
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 16,
             ToolTip = "Назад к чек-листам",
             Margin = new Thickness(0, 0, 0, 10),
             HorizontalAlignment = HorizontalAlignment.Left,
