@@ -883,7 +883,17 @@ public sealed class ChecklistsWindow : UserControl
             _selected = ParseRow(result);
             if (_pendingNewItem is not null)
             {
-                _selected = _selected with { Items = _selected.Items.Append(_pendingNewItem).ToArray() };
+                // The blank editor is intentionally not sent to PersonalHub.
+                // Insert it at its requested position in the server response;
+                // appending it would leave duplicate Position values and stable
+                // ordering would place it after the following checklist item.
+                var updatedItems = _selected.Items.OrderBy(x => x.Position).ToList();
+                var insertionIndex = Math.Clamp(_pendingNewItem.Position, 0, updatedItems.Count);
+                updatedItems.Insert(insertionIndex, _pendingNewItem);
+                _selected = _selected with
+                {
+                    Items = updatedItems.Select((item, index) => item with { Position = index }).ToArray()
+                };
                 _pendingNewItem = null;
             }
             await ShowDetailAsync();
