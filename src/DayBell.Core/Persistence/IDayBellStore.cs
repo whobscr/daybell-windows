@@ -38,4 +38,5 @@ public interface IDayBellStore : IAsyncDisposable
     Task<bool> HasConflictedMutationAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default);
     Task<bool> HasPendingMutationAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default);
     Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default);
+    Task MarkMutationFailedAsync(Guid mutationId, string error, CancellationToken cancellationToken = default);
 }

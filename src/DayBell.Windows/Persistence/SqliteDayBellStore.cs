@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DayBell.Core.Meetings;
 using DayBell.Core.Persistence;
 using DayBell.Core.Recurrence;
@@ -926,7 +927,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
                              AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.operation),
                    COALESCE((SELECT payload_json FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id
                              AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.payload_json),
-                   c.expected_revision,c.status,c.created_at,c.attempt_count,COALESCE(c.conflict_detail,c.last_error)
+                   c.expected_revision,c.status,COALESCE((SELECT created_at FROM mutation_outbox q WHERE q.aggregate_type=c.aggregate_type AND q.aggregate_id=c.aggregate_id AND q.status IN ('conflict','pending','retry','attempted') ORDER BY q.sequence DESC LIMIT 1),c.created_at),c.attempt_count,COALESCE(c.conflict_detail,c.last_error)
             FROM mutation_outbox c WHERE c.status='conflict' ORDER BY c.sequence;
             """;
         var result = new List<OutboxMutation>();
@@ -944,8 +945,15 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         var conflict = await ReadConflictAggregateAsync(connection, (SqliteTransaction)transaction, mutationId, cancellationToken);
         var latest = await ReadLatestAggregateMutationAsync(connection, (SqliteTransaction)transaction, conflict.AggregateType, conflict.AggregateId, cancellationToken);
         var revision = FindServerRevision(latestServerState, conflict.AggregateType, conflict.AggregateId);
-        if (revision.Deleted)
-            throw new InvalidOperationException("PersonalHub has deleted this item. Keeping the local version is not safe until the deleted item is explicitly recreated.");
+        var operation = latest.Operation switch
+        {
+            "create" when revision.Revision is not null => "update",
+            "update" when revision.Revision is null => "create",
+            _ => latest.Operation
+        };
+        var payload = JsonNode.Parse(latest.PayloadJson) as JsonObject
+            ?? throw new InvalidOperationException("The latest local mutation payload is invalid JSON.");
+        payload["updated_at"] = latest.CreatedAt.ToUniversalTime().ToString("O");
 
         var supersede = connection.CreateCommand();
         supersede.Transaction = (SqliteTransaction)transaction;
@@ -955,7 +963,7 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         await supersede.ExecuteNonQueryAsync(cancellationToken);
 
         // A delete of an object that is already absent on the server is a no-op.
-        if (latest.Operation != "delete" || revision.Revision is not null)
+        if (operation != "delete" || (revision.Revision is not null && !revision.Deleted))
         {
             var enqueue = connection.CreateCommand();
             enqueue.Transaction = (SqliteTransaction)transaction;
@@ -963,15 +971,16 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
             enqueue.Parameters.AddWithValue("$mutation", Guid.NewGuid().ToString("D"));
             enqueue.Parameters.AddWithValue("$type", conflict.AggregateType);
             enqueue.Parameters.AddWithValue("$id", conflict.AggregateId.ToString("D"));
-            enqueue.Parameters.AddWithValue("$operation", latest.Operation);
-            enqueue.Parameters.AddWithValue("$payload", latest.PayloadJson);
+            enqueue.Parameters.AddWithValue("$operation", operation);
+            enqueue.Parameters.AddWithValue("$payload", payload.ToJsonString());
             enqueue.Parameters.AddWithValue("$revision", (object?)revision.Revision ?? DBNull.Value);
-            enqueue.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O"));
+            enqueue.Parameters.AddWithValue("$created", latest.CreatedAt.ToUniversalTime().ToString("O"));
             await enqueue.ExecuteNonQueryAsync(cancellationToken);
         }
 
         if (revision.Revision is { } serverRevision)
-            await SaveServerStateAsync(connection, (SqliteTransaction)transaction, conflict.AggregateType, conflict.AggregateId, serverRevision, null, cancellationToken);
+            await SaveServerStateAsync(connection, (SqliteTransaction)transaction, conflict.AggregateType, conflict.AggregateId, serverRevision,
+                FindServerDeletedAt(latestServerState, conflict.AggregateType, conflict.AggregateId), cancellationToken);
         else
             await DeleteServerStateAsync(connection, (SqliteTransaction)transaction, conflict.AggregateType, conflict.AggregateId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -1040,18 +1049,18 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         return (reader.GetString(0), Guid.Parse(reader.GetString(1)));
     }
 
-    private static async Task<(string Operation, string PayloadJson)> ReadLatestAggregateMutationAsync(
+    private static async Task<(string Operation, string PayloadJson, DateTimeOffset CreatedAt)> ReadLatestAggregateMutationAsync(
         SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, CancellationToken cancellationToken)
     {
         var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT operation,payload_json FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('conflict','pending','retry','attempted') ORDER BY sequence DESC LIMIT 1;";
+        command.CommandText = "SELECT operation,payload_json,created_at FROM mutation_outbox WHERE aggregate_type=$type AND aggregate_id=$id AND status IN ('conflict','pending','retry','attempted') ORDER BY sequence DESC LIMIT 1;";
         command.Parameters.AddWithValue("$type", type);
         command.Parameters.AddWithValue("$id", id.ToString("D"));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
             throw new InvalidOperationException("No local mutation remains for this conflict.");
-        return (reader.GetString(0), reader.GetString(1));
+        return (reader.GetString(0), reader.GetString(1), DateTimeOffset.Parse(reader.GetString(2)));
     }
 
     private static (int? Revision, bool Deleted) FindServerRevision(DayBellServerSnapshot snapshot, string type, Guid id)
@@ -1068,6 +1077,11 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         }
         throw new InvalidOperationException($"Unsupported conflict aggregate type: {type}");
     }
+
+    private static DateTimeOffset? FindServerDeletedAt(DayBellServerSnapshot snapshot, string type, Guid id) =>
+        type == "meeting"
+            ? snapshot.Meetings.FirstOrDefault(x => x.Meeting.Id == id)?.DeletedAt
+            : snapshot.RecurrenceSeries.FirstOrDefault(x => x.Series.Id == id)?.DeletedAt;
 
     public async Task<int?> GetServerRevisionAsync(string aggregateType, Guid aggregateId, CancellationToken cancellationToken = default)
     {
@@ -1171,18 +1185,45 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
     public async Task MarkMutationAttemptedAsync(Guid mutationId, int? expectedRevision, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
-        var command = connection.CreateCommand();
-        command.CommandText = """
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var lookup = connection.CreateCommand();
+        lookup.Transaction = (SqliteTransaction)transaction;
+        lookup.CommandText = "SELECT payload_json,created_at,attempt_count FROM mutation_outbox WHERE mutation_id=$id AND status IN ('pending','retry','attempted');";
+        lookup.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        await using var reader = await lookup.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
+        var payload = reader.GetString(0);
+        var createdAt = DateTimeOffset.Parse(reader.GetString(1));
+        var attemptCount = reader.GetInt32(2);
+        await reader.DisposeAsync();
+        if (attemptCount == 0)
+        {
+            var json = JsonNode.Parse(payload) as JsonObject
+                ?? throw new InvalidOperationException("The outbox mutation payload is not a JSON object.");
+            json["updated_at"] ??= createdAt.ToUniversalTime().ToString("O");
+            payload = json.ToJsonString();
+        }
+
+        var update = connection.CreateCommand();
+        update.Transaction = (SqliteTransaction)transaction;
+        update.CommandText = """
             UPDATE mutation_outbox SET
+                payload_json=$payload,
                 status='attempted',
                 attempt_count=attempt_count+1,
                 last_error=NULL,
                 expected_revision=COALESCE(expected_revision,$revision)
             WHERE mutation_id=$id AND status IN ('pending','retry','attempted');
             """;
-        command.Parameters.AddWithValue("$id", mutationId.ToString("D"));
-        command.Parameters.AddWithValue("$revision", (object?)expectedRevision ?? DBNull.Value);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        update.Parameters.AddWithValue("$id", mutationId.ToString("D"));
+        update.Parameters.AddWithValue("$payload", payload);
+        update.Parameters.AddWithValue("$revision", (object?)expectedRevision ?? DBNull.Value);
+        await update.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public Task MarkMutationCommittedAsync(Guid mutationId, CancellationToken cancellationToken = default) =>
@@ -1190,6 +1231,9 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
 
     public Task RecordMutationFailureAsync(Guid mutationId, string error, CancellationToken cancellationToken = default) =>
         UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='retry', last_error=$error WHERE mutation_id=$id AND status<>'conflict';", error, cancellationToken);
+
+    public Task MarkMutationFailedAsync(Guid mutationId, string error, CancellationToken cancellationToken = default) =>
+        UpdateOutboxAsync(mutationId, "UPDATE mutation_outbox SET status='failed', last_error=$error WHERE mutation_id=$id;", error, cancellationToken);
 
     private async Task UpdateOutboxAsync(Guid mutationId, string sql, string? error, CancellationToken cancellationToken)
     {
@@ -1203,6 +1247,10 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
 
     private async Task EnqueueAsync(SqliteConnection connection, SqliteTransaction transaction, string type, Guid id, string operation, string payload, CancellationToken cancellationToken)
     {
+        var createdAt = DateTimeOffset.UtcNow;
+        var json = JsonNode.Parse(payload) as JsonObject
+            ?? throw new InvalidOperationException("The outbox mutation payload is not a JSON object.");
+        json["updated_at"] ??= createdAt.ToUniversalTime().ToString("O");
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "INSERT INTO mutation_outbox (mutation_id, aggregate_type, aggregate_id, operation, payload_json, status, created_at) VALUES ($mutation,$type,$id,$operation,$payload,'pending',$created);";
@@ -1210,8 +1258,8 @@ public sealed class SqliteDayBellStore(string databasePath) : IDayBellStore
         command.Parameters.AddWithValue("$type", type);
         command.Parameters.AddWithValue("$id", id.ToString("D"));
         command.Parameters.AddWithValue("$operation", operation);
-        command.Parameters.AddWithValue("$payload", payload);
-        command.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$payload", json.ToJsonString());
+        command.Parameters.AddWithValue("$created", createdAt.ToUniversalTime().ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
