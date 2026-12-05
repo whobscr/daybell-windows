@@ -194,7 +194,7 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(replayControls);
         controls.Children.Add(new TextBlock
         {
-            Text = "Повторный прогон: выберите ранее сохранённый стерео-WAV (PCM16, 16 кГц). Можно выполнить два прогона одного файла — с AEC и без него.",
+            Text = "Повторный прогон: поддерживаются WAV PCM16, 16 кГц, mono и stereo. Стерео сохраняет микрофон и системный звук отдельно; для AEC нужен stereo.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new WpfThickness(0, 2, 0, 6),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
@@ -622,17 +622,24 @@ public sealed class LiveTranscriptionWindow : Window
         try
         {
             var aec = _replayWithAec.IsChecked == true;
+            int sourceChannels;
             using (var probe = new WaveFileReader(dialog.FileName))
             {
                 var format = probe.WaveFormat;
                 if (format.Encoding != WaveFormatEncoding.Pcm || format.BitsPerSample != 16 ||
-                    format.Channels != 2 || format.SampleRate != WasapiLiveAudioCapture.OutputSampleRate)
+                    format.Channels is not (1 or 2) || format.SampleRate != WasapiLiveAudioCapture.OutputSampleRate)
                 {
                     throw new InvalidDataException(
-                        "Для повторного live-прогона нужен стерео WAV: PCM16, 16 кГц, 2 канала. " +
-                        "Левый канал должен содержать микрофон, правый — системный звук. " +
-                        "Моно-запись или WAV другого формата для AEC не подходит.");
+                        $"Неподдерживаемый WAV: {format.Encoding}, {format.BitsPerSample} бит, " +
+                        $"{format.SampleRate} Гц, каналов: {format.Channels}. " +
+                        "Поддерживаются PCM16, 16 кГц, mono или stereo.");
                 }
+                sourceChannels = format.Channels;
+                if (aec && sourceChannels != 2)
+                    throw new InvalidDataException(
+                        "Для AEC нужен стерео WAV: левый канал — микрофон, правый — системный звук. " +
+                        "Этот файл монофонический и уже не содержит раздельных источников. " +
+                        "Снимите галочку «С WebRTC AEC», чтобы прогнать его без AEC.");
                 if (probe.Length <= 44)
                     throw new InvalidDataException("WAV не содержит аудиоданных.");
             }
@@ -681,33 +688,41 @@ public sealed class LiveTranscriptionWindow : Window
                 $"T-one={_runLiveAsr}; DIART={_runLiveDiarization}; {_session.DiarizationStatus}");
 
             const int frameSamples = WasapiLiveAudioCapture.OutputSampleRate / 10;
+            var bytesPerFrame = sourceChannels * sizeof(short);
             long samplePosition = 0;
             long totalFrames = 0;
             using (var reader = new WaveFileReader(dialog.FileName))
             {
-                var bytes = new byte[frameSamples * 4];
+                var bytes = new byte[frameSamples * bytesPerFrame];
                 while (true)
                 {
                     var bytesRead = await reader.ReadAsync(bytes.AsMemory(), CancellationToken.None);
                     if (bytesRead == 0) break;
-                    if (bytesRead % 4 != 0)
-                        throw new InvalidDataException("Размер блока WAV не кратен размеру стереокадра.");
+                    if (bytesRead % bytesPerFrame != 0)
+                        throw new InvalidDataException("Размер блока WAV не кратен размеру аудиокадра.");
 
-                    var frames = bytesRead / 4;
+                    var frames = bytesRead / bytesPerFrame;
                     var microphone = new float[frames];
                     var system = new float[frames];
                     var mixed = new float[frames];
                     for (var index = 0; index < frames; index++)
                     {
-                        var left = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(index * 4, 2)) / 32768f;
-                        var right = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(index * 4 + 2, 2)) / 32768f;
+                        var offset = index * bytesPerFrame;
+                        var left = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(offset, 2)) / 32768f;
+                        var right = sourceChannels == 2
+                            ? BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(offset + 2, 2)) / 32768f
+                            : 0f;
                         microphone[index] = left;
                         system[index] = right;
-                        mixed[index] = Math.Clamp((left + right) * 0.5f, -1f, 1f);
+                        mixed[index] = sourceChannels == 2
+                            ? Math.Clamp((left + right) * 0.5f, -1f, 1f)
+                            : left;
                     }
 
+                    // Legacy mono recordings contain the pre-mixed signal. They can be
+                    // replayed without AEC, but cannot provide a render reference.
                     var frame = new LiveAudioFrame(
-                        microphone, system, mixed, true, true, 0, samplePosition);
+                        microphone, system, mixed, true, sourceChannels == 2, 0, samplePosition);
                     var update = await replaySession.SendAudioAsync(
                         frame, enableAec: aec, cancellationToken: CancellationToken.None);
                     await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
@@ -845,7 +860,7 @@ public sealed class LiveTranscriptionWindow : Window
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             Directory.CreateDirectory(recordingDirectory);
             _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
-            _recorder = new LiveAudioWavRecorder(_recordingPath, stereo: _experimentalAec.IsChecked == true);
+            _recorder = new LiveAudioWavRecorder(_recordingPath, stereo: _microphone.IsChecked == true && _systemAudio.IsChecked == true);
             if (!_useLocalTranscription)
                 await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
