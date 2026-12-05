@@ -61,3 +61,47 @@
 - Keep all four version properties consistent: `X.Y.Z`, `X.Y.Z.0`, `X.Y.Z.0`, `X.Y.Z` respectively.
 - Do not wait for a user reminder. Treat the version bump as part of the implementation, and verify it in the PR diff.
 - The pull-request CI enforces this rule for changes under `src/` and `runtime/`.
+
+## Git workflow: merge-only, no rebase
+
+Multiple independent sessions may work on this repository concurrently. Use merge commits to integrate the latest `main` without rewriting published branch history.
+
+### Branch creation
+
+- Fetch the latest `origin/main` before starting a task.
+- Create every task branch from the latest `origin/main`.
+- Do not start a new task branch from another task branch unless the user explicitly requests it.
+
+### Rebase and history rewriting are prohibited
+
+- Never run `git rebase` or `git pull --rebase`.
+- Never rewrite published branch history with interactive rebase, amend of published commits, reset-and-recreate, or an equivalent operation.
+- Never force-push a task branch.
+- Preserve existing commits and their ancestry.
+
+### Merge the latest main into the task branch
+
+- Before creating or updating a PR, fetch the latest `origin/main`.
+- Merge `origin/main` into the task branch with a regular merge commit. If `main` has not advanced beyond the task branch's merge base, no merge commit is needed.
+- Do not merge a task branch directly into `main` unless the user explicitly authorizes it; use the PR integration process.
+
+### Conflict resolution
+
+- Resolve conflicts by preserving the intended changes from both branches.
+- Never blindly accept an entire file from `ours` or `theirs`.
+- Never resolve a conflict by replacing a file with an older snapshot from one branch.
+- Inspect the common ancestor, both branch versions and the final merged result.
+- Resolve conflicts in the smallest meaningful regions.
+- Preserve unrelated existing functionality, including changes introduced by other sessions.
+- If intent cannot be established safely, stop and ask the user rather than discarding either side.
+
+### Post-merge validation
+
+- After conflict resolution, inspect the complete diff against the updated `origin/main`.
+- Verify that all functionality introduced by the task branch remains present.
+- Verify that unrelated functionality from `origin/main` remains present.
+- Run relevant tests and builds.
+- Before declaring the PR ready, confirm that the task branch includes the latest `origin/main` and inspect the diff for unexpected deletions or broad file replacements.
+- After the PR is merged, fetch the actual `origin/main` and verify the resulting implementation.
+
+A successful Git merge alone does not prove that the resulting application behavior is correct.
