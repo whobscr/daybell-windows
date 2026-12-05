@@ -150,7 +150,7 @@ Each stage has an independent device preference (`auto`, `cpu`, or `cuda`, where
 
 ## 9. Live capture and user interface boundary
 
-The WPF live transcription window captures synchronized WASAPI microphone and loopback frames. The Python sidecar runs independent T-one streams and source-specific DIART timelines, aligns finalized utterances to timestamped speaker turns using a processed-time watermark, and performs optional ECAPA profile matching from the session-scoped PersonalHub cache. Live preview is best-effort; the independent WAV queue remains the source of truth. The preview queue is bounded and reports dropped frames without stopping WAV recording.
+The WPF live transcription window captures synchronized WASAPI microphone and loopback frames. When both sources are selected, the original WAV always stores them separately as PCM16/16 kHz stereo (left: microphone, right: system audio), regardless of whether live AEC is enabled; single-source capture remains mono. This preserves the render-reference channel for later A/B replay. Legacy mono WAVs contain the already-mixed signal and can be replayed without AEC, but cannot be used for an AEC comparison. The Python sidecar runs independent T-one streams and source-specific DIART timelines, aligns finalized utterances to timestamped speaker turns using a processed-time watermark, and performs optional ECAPA profile matching from the session-scoped PersonalHub cache. Live preview is best-effort; the independent WAV queue remains the source of truth. The preview queue is bounded and reports dropped frames without stopping WAV recording.
 
 
 ## 10. Durability, privacy and acceptance criteria
