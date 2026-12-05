@@ -364,6 +364,7 @@ public sealed class LiveTranscriptionWindow : Window
         Panel.SetZIndex(_diagnosticsOverlay, 100);
         root.Children.Add(_diagnosticsOverlay);
 
+        Content = root;
 
         _recordingQueue = new LiveRecordingQueueService(_credentialStore);
         _recordingQueue.Changed += RefreshQueuePanel;
