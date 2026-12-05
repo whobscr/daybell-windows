@@ -76,6 +76,11 @@ class LiveSpeakerIdentityTests(unittest.TestCase):
         registry._encode = lambda _samples: unit_vector()
         self.assertIsNone(registry.resolve([0.1] * 24000))
 
+    def test_does_not_run_ecapa_when_no_profiles_are_cached(self):
+        registry = LiveSpeakerIdentityRegistry(None, None)
+        registry._encode = lambda _samples: self.fail("ECAPA should not run without profiles")
+        self.assertIsNone(registry.resolve([0.1] * 24000))
+
     def test_profile_matching_is_only_an_enrichment_layer(self):
         cache = profile_cache(("profile-1", "Алиса", unit_vector()))
         registry = LiveSpeakerIdentityRegistry(None, cache)
