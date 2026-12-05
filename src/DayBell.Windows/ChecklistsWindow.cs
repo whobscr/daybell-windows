@@ -253,35 +253,23 @@ public sealed class ChecklistsWindow : UserControl
         var row = _selected;
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
-        // This is deliberately not a Button: WPF buttons participate in
-        // IsCancel/IsDefault keyboard handling and can accidentally activate
-        // window-level close behavior when focus/keyboard state is unusual.
-        // A passive Border with a mouse handler can only navigate this page.
-        var back = new Border
+        var back = new Button
         {
+            Content = "←",
             Width = 36,
             Height = 32,
-            Margin = new Thickness(0, 0, 0, 10),
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
-            Focusable = false,
+            Padding = new Thickness(0),
             ToolTip = "Назад к чек-листам",
+            Margin = new Thickness(0, 0, 0, 10),
             HorizontalAlignment = HorizontalAlignment.Left,
-            Child = new TextBlock
-            {
-                Text = "←",
-                FontSize = 18,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextAlignment = TextAlignment.Center,
-                IsHitTestVisible = false
-            }
+            VerticalAlignment = VerticalAlignment.Center,
+            IsCancel = false,
+            IsDefault = false
         };
-        BindBrush(back, Border.BackgroundProperty, "DayBellCard");
-        BindBrush(back, Border.BorderBrushProperty, "DayBellLine");
-        BindBrush((TextBlock)back.Child, TextBlock.ForegroundProperty, "DayBellText");
-        back.MouseLeftButtonUp += async (_, e) =>
+        BindBrush(back, Control.ForegroundProperty, "DayBellText");
+        BindBrush(back, Control.BackgroundProperty, "DayBellCard");
+        BindBrush(back, Control.BorderBrushProperty, "DayBellLine");
+        back.Click += async (_, e) =>
         {
             e.Handled = true;
             _selected = null;
