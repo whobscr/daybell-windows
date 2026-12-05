@@ -397,19 +397,19 @@ class LiveDiarizer:
                         label = f"Говорящий {self._next_display_speaker}"
                         self._next_display_speaker += 1
                     self._speaker_labels[speaker_id] = label
-            elif temporal_track is not None:
-                self._speaker_temporal_matches += 1
-                speaker_id = temporal_track["speaker_id"]
-                label = temporal_track["label"]
             elif diart_speaker_id is not None:
-                # The online cluster label is stable across sequential windows
-                # within this source's dedicated SpeakerDiarization instance.
+                # Prefer DIART's own online-cluster assignment. Temporal matching
+                # is only a fallback if a cluster label changes at a window edge.
                 self._speaker_diart_matches += 1
                 speaker_id = diart_speaker_id
                 label = self._speaker_labels.get(speaker_id)
                 if not label:
                     label = f"Говорящий {self._next_display_speaker}"
                     self._next_display_speaker += 1
+            elif temporal_track is not None:
+                self._speaker_temporal_matches += 1
+                speaker_id = temporal_track["speaker_id"]
+                label = temporal_track["label"]
             else:
                 self._speaker_identity_unresolved += 1
                 speaker_id, label = self._new_live_speaker(source_id)
