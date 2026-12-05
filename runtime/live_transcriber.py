@@ -57,7 +57,7 @@ class LiveTranscriber:
         self._diarizer = diarizer
         self._diarization_error = None
         self._turn_indexes = {}
-        self._last_speaker_updates: list[dict] = []
+        self._recent_speaker_updates: list[dict] = []
         self._states: dict[str, _SourceState] = {}
         # The legacy mixed stream is created only when an older protocol client
         # actually sends it; normal dual-source sessions allocate exactly two
@@ -187,7 +187,7 @@ class LiveTranscriber:
         if self._diarizer is None:
             return {}
         updates = self._diarizer.poll()
-        self._last_speaker_updates = [dict(item) for item in updates]
+        self._recent_speaker_updates = [dict(item) for item in updates]
         for item in updates:
             source_id = str(item.get("source_id") or "mixed")
             if item.get("speaker_id") and item.get("label") and not item.get("error"):
@@ -431,7 +431,7 @@ class LiveTranscriber:
     def _last_speaker_updates(self, diagnostics: dict) -> list[dict]:
         # Forward the timestamped DIART turns to the desktop client as they arrive.
         # They are also retained in the per-source timeline index for final ASR attribution.
-        return list(self._last_speaker_updates)
+        return list(self._recent_speaker_updates)
 
     @staticmethod
     def _legacy_result(result: dict) -> dict:
