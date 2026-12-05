@@ -34,3 +34,14 @@ This file records durable product and engineering agreements that affect multipl
 - If the intent is already clear, proceed without an unnecessary confirmation step.
 - Carry the user's answers into implementation and update the relevant feature contract or decision record when they establish durable behavior.
 
+## 2026-12-05 — Merge-only Git integration; no rebase
+
+**Decision:** Parallel task branches must integrate the latest `main` through regular merge commits. Rebasing and rewriting published branch history are prohibited.
+
+**Consequences:**
+- Start each task branch from the latest `origin/main`.
+- Before opening or updating a PR, fetch the latest `origin/main` and merge it into the task branch when it has advanced.
+- Resolve conflicts surgically, preserving the intended changes from both sides; never blindly replace an entire conflicted file with one branch's version.
+- Inspect the final diff against updated `main`, check for unexpected deletions, and validate both the task's behavior and unrelated existing functionality.
+- After PR integration, inspect the actual `main` state rather than treating a successful merge or CI run as proof that all functionality survived.
+- Do not force-push or rewrite published history.
