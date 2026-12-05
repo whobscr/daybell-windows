@@ -72,7 +72,7 @@
               <TextBlock Text="Транскрипции и AI-анализ" FontSize="18" FontWeight="SemiBold"
                          Foreground="{DynamicResource DayBellText}" />
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button x:Name="UploadRecordingButton" Content="▶" Width="36" Height="30" Padding="0"
+                <Button x:Name="StartRecordingShortcutButton" Content="▶" Width="36" Height="30" Padding="0"
                         Margin="0,0,10,0" ToolTip="Начать запись этой встречи"
                         AutomationProperties.Name="Начать запись этой встречи"
                         Click="StartLiveTranscription_Click"/>
