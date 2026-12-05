@@ -270,7 +270,6 @@ class LiveDiarizer:
         speaker_id = f"live:{source_id}:{number:04d}"
         label = f"Говорящий {number}"
         self._speaker_labels[speaker_id] = label
-        self._speaker_clusters_created += 1
         return speaker_id, label
 
     def _record_speaker_track(self, source_id: str, speaker_id: str,
@@ -280,6 +279,7 @@ class LiveDiarizer:
         if track is None:
             track = {"speaker_id": speaker_id, "label": label, "intervals": []}
             tracks.append(track)
+            self._speaker_clusters_created += 1
         track["label"] = label
         track["intervals"] = self._merge_intervals(track["intervals"] + spans)
         self._speaker_labels[speaker_id] = label
