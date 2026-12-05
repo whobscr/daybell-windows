@@ -736,9 +736,23 @@ public sealed class LiveTranscriptionWindow : Window
             _transcript.CaretIndex = _transcript.Text.Length;
             _transcript.ScrollToEnd();
             var duration = TimeSpan.FromSeconds((double)totalFrames / WasapiLiveAudioCapture.OutputSampleRate);
-            SetStatus($"Повторный прогон завершён: {duration:hh\\:mm\\:ss}. WAV не изменён и не удалён. " +
-                (aec ? "Режим: с WebRTC AEC." : "Режим: без WebRTC AEC."));
-            AppendDiagnostic("INFO", $"Повторный WAV-прогон завершён: {dialog.FileName}; длительность={duration}; AEC={aec}.");
+            var replayDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DayBell", "live-replays");
+            Directory.CreateDirectory(replayDirectory);
+            var replayMode = aec ? "aec-on" : "aec-off";
+            var replayOutputPath = Path.Combine(replayDirectory,
+                $"{Path.GetFileNameWithoutExtension(dialog.FileName)}-{replayMode}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
+            var replayReport =
+                $"Исходный WAV: {Path.GetFullPath(dialog.FileName)}{Environment.NewLine}" +
+                $"Режим: {(aec ? "WebRTC AEC включён" : "WebRTC AEC выключен")}{Environment.NewLine}" +
+                $"Длительность: {duration}{Environment.NewLine}" +
+                $"T-one: {(_runLiveAsr ? "включён" : "выключен")}; DIART: {(_runLiveDiarization ? "включена" : "выключена")}{Environment.NewLine}" +
+                $"Дата прогона: {DateTimeOffset.Now:O}{Environment.NewLine}{Environment.NewLine}" +
+                BuildFinalizedTranscript();
+            await File.WriteAllTextAsync(replayOutputPath, replayReport, Encoding.UTF8);
+            SetStatus($"Повторный прогон завершён: {duration:hh\\:mm\\:ss}. WAV не изменён. Результат сохранён: {replayOutputPath}");
+            AppendDiagnostic("INFO", $"Повторный WAV-прогон завершён: {dialog.FileName}; длительность={duration}; AEC={aec}; результат={replayOutputPath}.");
         }
         catch (Exception exception)
         {
