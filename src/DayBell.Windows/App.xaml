@@ -362,7 +362,7 @@
                                   CanContentScroll="True"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Auto"
-                                  MaxWidth="{x:Static SystemParameters.WorkArea.Width}">
+                                  MaxWidth="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Width}">
                       <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"
                                       SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                     </ScrollViewer>
