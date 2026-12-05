@@ -51,7 +51,7 @@ public sealed class PersonalHubClient : IDisposable
         return new PersonalHubSnapshot(meetings, series);
     }
 
-    public Task<PersonalHubMeetingDto> CreateMeetingAsync(Meeting meeting, Guid mutationId, DateTimeOffset? updatedAt, CancellationToken cancellationToken = default)
+    public Task<PersonalHubMeetingDto> CreateMeetingAsync(Meeting meeting, Guid mutationId, DateTimeOffset? updatedAt = null, CancellationToken cancellationToken = default)
     {
         var body = new Dictionary<string, object?>
         {
