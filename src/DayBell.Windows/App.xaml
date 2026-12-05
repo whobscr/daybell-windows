@@ -165,17 +165,19 @@
                 <Grid>
                   <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
                   <TextBlock x:Name="PlaceholderText" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}"
-                             VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}" Opacity="0.62"
-                             IsHitTestVisible="False" Visibility="Collapsed"/>
+                             VerticalAlignment="Center" Foreground="{DynamicResource DayBellMuted}" Opacity="0.78"
+                             IsHitTestVisible="False" Visibility="Collapsed" Panel.ZIndex="1"
+                             TextTrimming="CharacterEllipsis"/>
                 </Grid>
               </Border>
-              <ControlTemplate.Triggers><MultiDataTrigger>
-                  <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" Value="" />
-                    <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="False" />
-                  </MultiDataTrigger.Conditions>
+              <ControlTemplate.Triggers>
+                <MultiTrigger>
+                  <MultiTrigger.Conditions>
+                    <Condition Property="Text" Value="" />
+                    <Condition Property="IsKeyboardFocusWithin" Value="False" />
+                  </MultiTrigger.Conditions>
                   <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
+                </MultiTrigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
                   <Setter TargetName="PlaceholderText" Property="Visibility" Value="Collapsed"/>
                   <Setter TargetName="FieldChrome" Property="BorderBrush" Value="{DynamicResource DayBellAccent}" />
