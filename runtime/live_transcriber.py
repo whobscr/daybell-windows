@@ -184,6 +184,7 @@ class LiveTranscriber:
         return text, endpoint, timestamps
 
     def _poll_diarizer(self) -> dict:
+        self._recent_speaker_updates = []
         if self._diarizer is None:
             return {}
         updates = self._diarizer.poll()
