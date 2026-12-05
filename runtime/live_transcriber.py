@@ -183,6 +183,19 @@ class LiveTranscriber:
             self._recognizer.reset(state.stream)
         return text, endpoint, timestamps
 
+    def _timestamp_span_samples(self, state: _SourceState, timestamps: list[float]) -> tuple[int, int]:
+        """Return a padded word-timestamp span on the absolute capture timeline."""
+        if not timestamps:
+            return state.utterance_start_samples, state.timeline_samples
+        padding_samples = int(0.12 * self._sample_rate)
+        start = state.utterance_start_samples + int(min(timestamps) * self._sample_rate)
+        end = state.utterance_start_samples + int(max(timestamps) * self._sample_rate)
+        start = max(state.utterance_start_samples, start - padding_samples)
+        end = min(state.timeline_samples, end + padding_samples)
+        if end <= start:
+            return state.utterance_start_samples, state.timeline_samples
+        return start, end
+
     def _poll_diarizer(self) -> dict:
         self._recent_speaker_updates = []
         if self._diarizer is None:
@@ -333,6 +346,7 @@ class LiveTranscriber:
                     self._diarizer = None
 
         source_updates = []
+        partial_timestamp_spans = {}
         for source_id, samples in source_samples.items():
             if samples is None or len(samples) == 0:
                 continue
@@ -352,20 +366,8 @@ class LiveTranscriber:
             text, endpoint, timestamps = self._recognize(source_id, samples, sample_rate_hz)
             if endpoint:
                 if text:
-                    final_start_sample = state.utterance_start_samples
-                    final_end_sample = state.timeline_samples
-                    if timestamps:
-                        start_seconds = state.utterance_start_samples / self._sample_rate + min(timestamps)
-                        end_seconds = state.utterance_start_samples / self._sample_rate + max(timestamps)
-                        final_start_sample = max(
-                            state.utterance_start_samples,
-                            int(start_seconds * self._sample_rate))
-                        final_end_sample = min(
-                            state.timeline_samples,
-                            max(final_start_sample, int(end_seconds * self._sample_rate)))
-                        if final_end_sample <= final_start_sample:
-                            final_start_sample = state.utterance_start_samples
-                            final_end_sample = state.timeline_samples
+                    final_start_sample, final_end_sample = self._timestamp_span_samples(
+                        state, timestamps)
                     state.pending_finals.append({
                         "text": text,
                         "start_sample": final_start_sample,
@@ -375,6 +377,9 @@ class LiveTranscriber:
                 state.utterance_start_samples = state.timeline_samples
 
             partial_text = "" if endpoint else text
+            if partial_text and timestamps:
+                partial_timestamp_spans[source_id] = self._timestamp_span_samples(
+                    state, timestamps)
             source_updates.append({
                 "source_id": source_id,
                 "partial_text": partial_text,
@@ -409,6 +414,10 @@ class LiveTranscriber:
                     if state.pending_finals and update["partial_text"] == state.pending_finals[-1]["text"]:
                         start_seconds = state.pending_finals[-1]["start_sample"] / self._sample_rate
                         end_seconds = state.pending_finals[-1]["end_sample"] / self._sample_rate
+                    elif source_id in partial_timestamp_spans:
+                        start_sample, end_sample = partial_timestamp_spans[source_id]
+                        start_seconds = start_sample / self._sample_rate
+                        end_seconds = end_sample / self._sample_rate
                     else:
                         start_seconds = state.utterance_start_samples / self._sample_rate
                         end_seconds = state.timeline_samples / self._sample_rate
