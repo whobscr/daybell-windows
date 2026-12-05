@@ -33,6 +33,12 @@ public sealed class ChecklistsWindow : UserControl
     private Guid? _dragTargetItemId;
     private readonly Dictionary<Guid, Grid> _dragLines = [];
     private Popup? _dragGhost;
+    private Panel? _dragPanel;
+    private Row? _dragRow;
+    private Window? _dragWindow;
+    private bool _dragStarted;
+    private Point _dragPointerStart;
+    private int _dragTargetIndex = -1;
     private readonly SemaphoreSlim _updateLock = new(1, 1);
     private bool _committingItem;
     private bool _editingChecklistDetails;
@@ -393,6 +399,8 @@ public sealed class ChecklistsWindow : UserControl
         root.Children.Add(header);
 
         var itemPanel = new StackPanel();
+        _dragPanel = itemPanel;
+        _dragRow = row;
         _dragLines.Clear();
         var ordered = row.Items.OrderBy(x => x.Position).ToList();
 
@@ -435,7 +443,7 @@ public sealed class ChecklistsWindow : UserControl
     {
         foreach (var item in items)
         {
-            var line = new Grid { Margin = new Thickness(0, 2, 0, 2), AllowDrop = row.ArchiveId is null, Tag = item.Id };
+            var line = new Grid { Margin = new Thickness(0, 2, 0, 2), Tag = item.Id };
             _dragLines[item.Id] = line;
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -445,16 +453,17 @@ public sealed class ChecklistsWindow : UserControl
 
             var drag = new TextBlock { Text = "⠿", FontSize = 19, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.SizeAll, ToolTip = "Перетащите, чтобы изменить порядок" };
             BindBrush(drag, TextBlock.ForegroundProperty, "DayBellMuted");
-            drag.MouseLeftButtonDown += (_, e) => { _dragStart = e.GetPosition(null); _draggedItemId = item.Id; };
-            drag.MouseMove += (_, e) =>
+            drag.MouseLeftButtonDown += (_, e) =>
             {
-                if (_draggedItemId != item.Id || e.LeftButton != MouseButtonState.Pressed) return;
-                var point = e.GetPosition(null);
-                if (Math.Abs(point.Y - _dragStart.Y) < 5 && Math.Abs(point.X - _dragStart.X) < 5) return;
-                ShowDragGhost(drag, item.Name);
-                var data = new DataObject("DayBellChecklistItemId", item.Id.ToString("D"));
-                try { DragDrop.DoDragDrop(drag, data, DragDropEffects.Move); }
-                finally { EndDragPreview(); }
+                if (row.ArchiveId is not null || _dragWindow is not null) return;
+                _draggedItemId = item.Id;
+                _dragStart = e.GetPosition(null);
+                _dragPointerStart = e.GetPosition(Window.GetWindow(this));
+                _dragWindow = Window.GetWindow(this);
+                if (_dragWindow is null) { _draggedItemId = null; return; }
+                _dragWindow.PreviewMouseMove += OnChecklistDragMouseMove;
+                _dragWindow.PreviewMouseLeftButtonUp += OnChecklistDragMouseUp;
+                e.Handled = true;
             };
             Grid.SetColumn(drag, 0);
             line.Children.Add(drag);
@@ -586,35 +595,7 @@ public sealed class ChecklistsWindow : UserControl
                 line.Children.Add(controls);
             }
 
-            line.DragOver += (_, e) =>
-            {
-                if (e.Data.GetDataPresent("DayBellChecklistItemId"))
-                {
-                    e.Effects = DragDropEffects.Move;
-                    PreviewReorder(item.Id);
-                }
-                else e.Effects = DragDropEffects.None;
-                e.Handled = true;
-            };
-            line.Drop += async (_, e) =>
-            {
-                e.Handled = true;
-                if (row.ArchiveId is not null ||
-                    !e.Data.GetDataPresent("DayBellChecklistItemId") ||
-                    !Guid.TryParse(e.Data.GetData("DayBellChecklistItemId") as string, out var draggedId) ||
-                    draggedId == item.Id)
-                    return;
 
-                var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
-                var from = current.FindIndex(x => x.Id == draggedId);
-                var to = current.FindIndex(x => x.Id == item.Id);
-                if (from < 0 || to < 0) return;
-
-                var moving = current[from];
-                current.RemoveAt(from);
-                current.Insert(to, moving);
-                await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray());
-            };
 
             if (item.Checked)
                 line.Opacity = 0.78;
@@ -622,7 +603,109 @@ public sealed class ChecklistsWindow : UserControl
         }
     }
 
-    private void ShowDragGhost(FrameworkElement source, string itemName)
+    private void OnChecklistDragMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_draggedItemId is not Guid draggedId || _dragWindow is null || _dragPanel is null || _dragRow is null)
+            return;
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            FinishChecklistDrag(commit: _dragStarted);
+            return;
+        }
+
+        var windowPoint = e.GetPosition(_dragWindow);
+        if (!_dragStarted)
+        {
+            if (Math.Abs(windowPoint.X - _dragPointerStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(windowPoint.Y - _dragPointerStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+                return;
+            _dragStarted = true;
+            var draggedItem = CurrentItems(_dragRow).FirstOrDefault(x => x.Id == draggedId);
+            if (draggedItem is null) { FinishChecklistDrag(false); return; }
+            ShowDragGhost(_dragWindow, draggedItem.Name, windowPoint);
+            if (_dragLines.TryGetValue(draggedId, out var sourceLine)) sourceLine.Opacity = 0.18;
+        }
+
+        MoveDragGhost(windowPoint);
+        var panelPoint = e.GetPosition(_dragPanel);
+        var visualOrder = _dragPanel.Children.OfType<Grid>()
+            .Where(line => line.Tag is Guid id && _dragLines.ContainsKey(id))
+            .Select(line => (Key: (Guid)line.Tag, Line: line))
+            .ToList();
+        if (visualOrder.Count < 2) return;
+        // Calculate insertion slots from layout sizes, not TranslatePoint:
+        // RenderTransforms are intentionally animating the rows during the drag.
+        var cursorY = panelPoint.Y;
+        var cumulativeY = 0d;
+        var targetIndex = visualOrder.Count - 1;
+        for (var index = 0; index < visualOrder.Count; index++)
+        {
+            var line = visualOrder[index].Line;
+            var midpoint = cumulativeY + line.Margin.Top + line.ActualHeight / 2;
+            if (cursorY < midpoint) { targetIndex = index; break; }
+            cumulativeY += line.Margin.Top + line.ActualHeight + line.Margin.Bottom;
+        }
+        targetIndex = Math.Clamp(targetIndex, 0, visualOrder.Count - 1);
+        var sourceIndex = visualOrder.FindIndex(x => x.Key == draggedId);
+        if (sourceIndex < 0 || targetIndex == sourceIndex || targetIndex == _dragTargetIndex) return;
+        _dragTargetIndex = targetIndex;
+        _dragTargetItemId = visualOrder[targetIndex].Key;
+
+        var sourceHeight = Math.Max(visualOrder[sourceIndex].Line.ActualHeight, 38) + 4;
+        for (var index = 0; index < visualOrder.Count; index++)
+        {
+            var offset = index == sourceIndex ? 0 :
+                sourceIndex < targetIndex && index > sourceIndex && index <= targetIndex ? -sourceHeight :
+                sourceIndex > targetIndex && index >= targetIndex && index < sourceIndex ? sourceHeight : 0;
+            AnimateDragOffset(visualOrder[index].Line, offset);
+        }
+    }
+
+    private async void OnChecklistDragMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_draggedItemId is null) return;
+        e.Handled = _dragStarted;
+        await FinishChecklistDrag(commit: _dragStarted);
+    }
+
+    private async Task FinishChecklistDrag(bool commit)
+    {
+        var row = _dragRow;
+        var draggedId = _draggedItemId;
+        var targetId = _dragTargetItemId;
+        var wasDragging = _dragStarted;
+        if (_dragWindow is not null)
+        {
+            _dragWindow.PreviewMouseMove -= OnChecklistDragMouseMove;
+            _dragWindow.PreviewMouseLeftButtonUp -= OnChecklistDragMouseUp;
+        }
+        _dragWindow = null;
+        _dragStarted = false;
+
+        if (commit && wasDragging && row is not null && draggedId is Guid movingId && targetId is Guid destinationId && movingId != destinationId)
+        {
+            var current = CurrentItems(row).OrderBy(x => x.Position).ToList();
+            var from = current.FindIndex(x => x.Id == movingId);
+            var to = current.FindIndex(x => x.Id == destinationId);
+            if (from >= 0 && to >= 0)
+            {
+                var moving = current[from];
+                current.RemoveAt(from);
+                current.Insert(to, moving);
+                EndDragPreview();
+                _draggedItemId = null;
+                _dragTargetIndex = -1;
+                await UpdateAsync(row, items: current.Select((x, i) => x with { Position = i }).ToArray());
+                return;
+            }
+        }
+
+        EndDragPreview();
+        _draggedItemId = null;
+        _dragTargetIndex = -1;
+    }
+
+    private void ShowDragGhost(FrameworkElement target, string itemName, Point position)
     {
         var preview = new Border
         {
@@ -640,16 +723,22 @@ public sealed class ChecklistsWindow : UserControl
         _dragGhost = new Popup
         {
             Child = preview,
-            PlacementTarget = source,
-            Placement = PlacementMode.MousePoint,
-            HorizontalOffset = 16,
-            VerticalOffset = 16,
+            PlacementTarget = target,
+            Placement = PlacementMode.Relative,
+            HorizontalOffset = position.X + 18,
+            VerticalOffset = position.Y + 18,
             AllowsTransparency = true,
             StaysOpen = true,
             IsHitTestVisible = false,
             IsOpen = true
         };
-        if (_draggedItemId is Guid id && _dragLines.TryGetValue(id, out var sourceLine)) sourceLine.Opacity = 0.28;
+    }
+
+    private void MoveDragGhost(Point position)
+    {
+        if (_dragGhost is null) return;
+        _dragGhost.HorizontalOffset = position.X + 18;
+        _dragGhost.VerticalOffset = position.Y + 18;
     }
 
     private void PreviewReorder(Guid targetId)
