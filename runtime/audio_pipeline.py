@@ -579,6 +579,92 @@ def _run_whisper(
         gc.collect()
         return run_on("cpu", "int8", True)
 
+def _transcribe_separate_source_wav(params: dict[str, Any]) -> dict | None:
+    """Process explicitly marked stereo capture as two independent recordings.
+
+    Channel identity is discarded after ASR/diarization. The merged result contains
+    only globally unique speaker keys, timestamps and text.
+    """
+    source_path = Path(str(params.get("source_path") or "")).expanduser().resolve()
+    if not source_path.name.lower().endswith("-sources.wav"):
+        return None
+    with wave.open(str(source_path), "rb") as source:
+        if (source.getnchannels(), source.getsampwidth(), source.getframerate(), source.getcomptype()) != (2, 2, SAMPLE_RATE, "NONE"):
+            raise ValueError("DayBell separate-source WAV must be stereo 16 kHz PCM16.")
+        frame_count = source.getnframes()
+        if frame_count <= 0 or frame_count / SAMPLE_RATE > MAX_AUDIO_DURATION_SECONDS:
+            raise ValueError("Длительность записи отсутствует или превышает допустимый предел 8 часов.")
+        import sys
+        with tempfile.TemporaryDirectory(prefix="daybell-sources-") as temporary:
+            channel_paths = [Path(temporary) / "channel-0.wav", Path(temporary) / "channel-1.wav"]
+            with wave.open(str(channel_paths[0]), "wb") as microphone, wave.open(str(channel_paths[1]), "wb") as system_audio:
+                for output in (microphone, system_audio):
+                    output.setnchannels(1)
+                    output.setsampwidth(2)
+                    output.setframerate(SAMPLE_RATE)
+                while raw := source.readframes(SAMPLE_RATE * 10):
+                    interleaved = array.array("h")
+                    interleaved.frombytes(raw)
+                    if sys.byteorder != "little":
+                        interleaved.byteswap()
+                    microphone_samples = array.array("h", interleaved[0::2])
+                    system_samples = array.array("h", interleaved[1::2])
+                    if sys.byteorder != "little":
+                        microphone_samples.byteswap()
+                        system_samples.byteswap()
+                    microphone.writeframesraw(microphone_samples.tobytes())
+                    system_audio.writeframesraw(system_samples.tobytes())
+            channel_results = []
+            for channel_path in channel_paths:
+                channel_params = dict(params)
+                channel_params["source_path"] = str(channel_path)
+                channel_params["stream_indices"] = None
+                channel_results.append(transcribe(channel_params))
+
+    speaker_rows = []
+    for channel_index, result in enumerate(channel_results):
+        for speaker in result.get("speakers", []):
+            speaker_rows.append((float(speaker.get("first_seen_seconds", 0.0)), channel_index, speaker))
+    speaker_rows.sort(key=lambda item: (item[0], item[1], str(item[2].get("speaker_key", ""))))
+    speaker_key_map = {}
+    speakers = []
+    for index, (_first_seen, channel_index, speaker) in enumerate(speaker_rows, start=1):
+        old_key = str(speaker["speaker_key"])
+        new_key = f"speaker_{index}"
+        speaker_key_map[(channel_index, old_key)] = new_key
+        speakers.append({**speaker, "speaker_key": new_key})
+
+    segments = []
+    turns = []
+    for channel_index, result in enumerate(channel_results):
+        for segment in result.get("segments", []):
+            item = dict(segment)
+            old_key = item.get("speaker_key")
+            item["speaker_key"] = speaker_key_map.get((channel_index, str(old_key))) if old_key is not None else None
+            segments.append(item)
+        for turn in result.get("turns", []):
+            item = dict(turn)
+            item["speaker"] = speaker_key_map.get((channel_index, str(item.get("speaker", ""))))
+            if item["speaker"] is not None:
+                turns.append(item)
+    segments.sort(key=lambda item: (float(item.get("start", 0.0)), float(item.get("end", 0.0))))
+    turns.sort(key=lambda item: (float(item["start"]), float(item["end"]), item["speaker"]))
+    text = "\n".join(str(item.get("text", "")).strip() for item in segments if str(item.get("text", "")).strip())
+    languages = [item.get("language") for item in channel_results if item.get("language")]
+    processing = dict(channel_results[0].get("processing", {})) if channel_results else {}
+    processing["channels"] = 1
+    processing.pop("selected_stream_indices", None)
+    return {
+        "text": text,
+        "language": languages[0] if languages else None,
+        "segments": segments,
+        "speakers": speakers,
+        "turns": turns,
+        "diarization_model": next((item.get("diarization_model") for item in channel_results if item.get("diarization_model")), None),
+        "processing": processing,
+    }
+
+
 def transcribe(params: dict[str, Any]) -> dict:
     source_path = str(params.get("source_path") or "")
     if not source_path:
@@ -586,6 +672,9 @@ def transcribe(params: dict[str, Any]) -> dict:
     path = Path(source_path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Файл записи не найден: {path}")
+    separate_result = _transcribe_separate_source_wav(params)
+    if separate_result is not None:
+        return separate_result
     model_id = str(params.get("model_id") or "faster-whisper-small")
     if not model_id.startswith("faster-whisper-"):
         model_id = "faster-whisper-" + model_id
