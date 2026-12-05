@@ -57,7 +57,9 @@ public sealed class PersonalHubClient : IDisposable
         {
             ["id"] = meeting.Id, ["starts_at"] = meeting.MeetingAt, ["title"] = meeting.Title,
             ["source"] = meeting.Source, ["description"] = meeting.Description,
-            ["lead_minutes"] = meeting.LeadMinutes, ["recurrence_series_id"] = meeting.RecurrenceSeriesId,
+            ["lead_minutes"] = meeting.LeadMinutes, ["cancelled"] = meeting.Cancelled,
+            ["completed"] = meeting.Completed, ["snooze_until"] = meeting.SnoozeUntil,
+            ["snooze_count"] = meeting.SnoozeCount, ["recurrence_series_id"] = meeting.RecurrenceSeriesId,
             ["occurrence_date"] = meeting.OccurrenceDate, ["recurrence_exception"] = meeting.IsRecurrenceException,
             ["meeting_type_id"] = meeting.MeetingTypeId, ["retain_media"] = meeting.RetainMedia,
             ["mutation_id"] = mutationId
