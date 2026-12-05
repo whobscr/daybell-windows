@@ -375,20 +375,10 @@ class LiveTranscriber:
                 state.utterance_start_samples = state.timeline_samples
 
             partial_text = "" if endpoint else text
-            speaker_label = ""
-            if partial_text:
-                index = self._turn_indexes.get(source_id)
-                if index is not None:
-                    attribution = index.attribute(
-                        state.utterance_start_samples / self._sample_rate,
-                        state.timeline_samples / self._sample_rate,
-                    )
-                    if attribution is not None:
-                        speaker_label = attribution.label
             source_updates.append({
                 "source_id": source_id,
                 "partial_text": partial_text,
-                "speaker_label": speaker_label,
+                "speaker_label": "",
                 "finals": [],
             })
 
@@ -413,12 +403,16 @@ class LiveTranscriber:
             update["finals"] = finals
             if state.pending_finals and not update["partial_text"]:
                 update["partial_text"] = state.pending_finals[-1]["text"]
+            if update["partial_text"]:
                 index = self._turn_indexes.get(source_id)
                 if index is not None:
-                    attribution = index.attribute(
-                        state.pending_finals[-1]["start_sample"] / self._sample_rate,
-                        state.pending_finals[-1]["end_sample"] / self._sample_rate,
-                    )
+                    if state.pending_finals and update["partial_text"] == state.pending_finals[-1]["text"]:
+                        start_seconds = state.pending_finals[-1]["start_sample"] / self._sample_rate
+                        end_seconds = state.pending_finals[-1]["end_sample"] / self._sample_rate
+                    else:
+                        start_seconds = state.utterance_start_samples / self._sample_rate
+                        end_seconds = state.timeline_samples / self._sample_rate
+                    attribution = index.attribute(start_seconds, end_seconds)
                     if attribution is not None:
                         update["speaker_label"] = attribution.label
 
