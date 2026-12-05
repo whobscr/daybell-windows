@@ -19,27 +19,16 @@ public sealed class LiveAudioReliabilityTests
             AudioClockDriftCorrector.MaximumCorrection);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task WavRecorder_DurationUsesPerChannelSampleCount(bool stereo)
+    [Fact]
+    public async Task WavRecorder_DurationUsesMonoSampleCount()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"daybell-live-duration-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "recording.wav");
         try
         {
-            await using var recorder = new LiveAudioWavRecorder(path, stereo);
-            if (stereo)
-            {
-                var samples = new float[1_600];
-                recorder.Write(new LiveAudioFrame(samples, samples, samples));
-            }
-            else
-            {
-                recorder.Write(new float[1_600]);
-            }
-
+            await using var recorder = new LiveAudioWavRecorder(path);
+            recorder.Write(new float[1_600]);
             Assert.Equal(0.1, recorder.DurationSeconds, precision: 6);
         }
         finally
@@ -49,14 +38,14 @@ public sealed class LiveAudioReliabilityTests
     }
 
     [Fact]
-    public async Task WavRecorder_WritesMicrophoneAndSystemAudioToSeparateStereoChannels()
+    public async Task WavRecorder_WritesMixedAudioAsMonoPcm()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"daybell-live-stereo-{Guid.NewGuid():N}");
+        var directory = Path.Combine(Path.GetTempPath(), $"daybell-live-mixed-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "recording.wav");
         try
         {
-            await using (var recorder = new LiveAudioWavRecorder(path, stereo: true))
+            await using (var recorder = new LiveAudioWavRecorder(path))
             {
                 recorder.Write(new LiveAudioFrame(
                     [0.5f, -0.5f],
@@ -65,13 +54,11 @@ public sealed class LiveAudioReliabilityTests
             }
 
             var bytes = await File.ReadAllBytesAsync(path);
-            Assert.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(22, 2)));
-            Assert.Equal((ushort)4, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(32, 2)));
-            Assert.Equal(8u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(40, 4)));
-            Assert.Equal((short)16384, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(44, 2)));
-            Assert.Equal((short)8192, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(46, 2)));
-            Assert.Equal((short)-16384, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(48, 2)));
-            Assert.Equal((short)-8192, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(50, 2)));
+            Assert.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(22, 2)));
+            Assert.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(32, 2)));
+            Assert.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(40, 4)));
+            Assert.Equal((short)12288, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(44, 2)));
+            Assert.Equal((short)-12288, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(46, 2)));
         }
         finally
         {
