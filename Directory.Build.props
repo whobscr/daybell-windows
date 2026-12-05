@@ -1,9 +1,9 @@
 <Project>
   <PropertyGroup>
     <!-- Single source of truth for local/dev builds. Release tags override this value in CI. -->
-    <Version>0.1.148</Version>
-    <AssemblyVersion>0.1.148.0</AssemblyVersion>
-    <FileVersion>0.1.148.0</FileVersion>
-    <InformationalVersion>0.1.148</InformationalVersion>
+    <Version>0.1.149</Version>
+    <AssemblyVersion>0.1.149.0</AssemblyVersion>
+    <FileVersion>0.1.149.0</FileVersion>
+    <InformationalVersion>0.1.149</InformationalVersion>
   </PropertyGroup>
 </Project>

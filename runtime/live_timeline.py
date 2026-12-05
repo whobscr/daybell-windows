@@ -54,7 +54,7 @@ class SpeakerTurnIndex:
             self._turns = self._turns[-self._max_turns:]
 
     def attribute(self, start_seconds: float, end_seconds: float,
-                  minimum_overlap: float = 0.6, ambiguity_margin: float = 0.2) -> SpeakerAttribution | None:
+                  minimum_overlap: float = 0.35, ambiguity_margin: float = 0.15) -> SpeakerAttribution | None:
         start = max(0.0, float(start_seconds))
         end = float(end_seconds)
         duration = end - start
