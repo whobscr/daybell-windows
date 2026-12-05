@@ -1040,6 +1040,30 @@ public partial class PersonalHubSettingsWindow : System.Windows.Controls.UserCon
         }
     }
 
+    private void CopyDiagnosticLogs_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var log = DiagnosticLog.ReadAll();
+            if (string.IsNullOrWhiteSpace(log))
+            {
+                MessageBox.Show(this, "В диагностическом журнале пока нет записей.",
+                    "Диагностические логи", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            System.Windows.Clipboard.SetText(log);
+            MessageBox.Show(this, "Диагностический журнал скопирован в буфер обмена.",
+                "Диагностические логи", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception exception)
+        {
+            DiagnosticLog.Write("Diagnostics.Clipboard", "Failed to copy diagnostic log to clipboard.", exception);
+            MessageBox.Show(this, $"Не удалось скопировать журнал: {exception.Message}",
+                "Диагностические логи", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void OpenDiagnosticLogs_Click(object sender, RoutedEventArgs e)
     {
         DiagnosticLog.Write("UI", "Пользователь открыл просмотрщик диагностических логов.");
