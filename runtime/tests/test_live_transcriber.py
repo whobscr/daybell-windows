@@ -286,6 +286,52 @@ class LiveTranscriberTests(unittest.TestCase):
         self.assertEqual(self.recognizer.streams[0].frames[-1], (16000, 1600))
         self.assertEqual(self.recognizer.streams[1].frames[-1], (16000, 1600))
 
+
+    def test_dual_source_asr_uses_shared_mixed_diarization_for_speaker_labels(self):
+        class EndpointRecognizer(FakeRecognizer):
+            def is_endpoint(self, stream):
+                return True
+            def reset(self, stream):
+                pass
+
+        class FakeDiarizer:
+            diagnostics = {
+                "worker_alive": True,
+                "processed_until_seconds": {"mixed": 0.1},
+            }
+            def __init__(self):
+                self.submissions = []
+            def submit(self, samples, sample_rate_hz, source_id="mixed", start_sample=None):
+                self.submissions.append((list(samples), sample_rate_hz, source_id, start_sample))
+            def poll(self):
+                return [{"source_id": "mixed", "speaker_id": "speaker-1",
+                         "label": "Говорящий 1", "start_seconds": 0.0,
+                         "end_seconds": 0.1}]
+            def finish(self):
+                return []
+
+        self.recognizer = EndpointRecognizer()
+        diarizer = FakeDiarizer()
+        transcriber = LiveTranscriber(str(self.model_directory), diarizer=diarizer)
+        microphone = FakeArray([0.2] * 1600)
+        system = FakeArray([0.4] * 1600)
+        result = transcriber.accept_sources(
+            microphone_samples=microphone,
+            system_samples=system,
+            sample_rate_hz=16000,
+            start_sample=0,
+        )
+
+        self.assertEqual(len(self.recognizer.streams), 2)
+        self.assertEqual(len(diarizer.submissions), 1)
+        mixed, rate, source_id, start_sample = diarizer.submissions[0]
+        self.assertEqual((rate, source_id, start_sample), (16000, "mixed", 0))
+        self.assertTrue(all(abs(value - 0.3) < 1e-6 for value in mixed))
+        finals = [final for source in result["source_updates"] for final in source["finals"]]
+        self.assertEqual(len(finals), 2)
+        self.assertEqual({final["speaker_label"] for final in finals}, {"Говорящий 1"})
+        transcriber.finish()
+
     def test_final_text_waits_for_late_diarization_watermark(self):
         class DelayedDiarizer:
             diagnostics = {"worker_alive": True, "processed_until_seconds": {}}

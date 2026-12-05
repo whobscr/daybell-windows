@@ -8,8 +8,6 @@ using DayBell.Windows.Diagnostics;
 using DayBell.Windows.Sync;
 using System.IO;
 using NAudio.Wave;
-using Microsoft.Win32;
-using System.Buffers.Binary;
 using WpfCheckBox = System.Windows.Controls.CheckBox;
 using WpfComboBox = System.Windows.Controls.ComboBox;
 using WpfTextBox = System.Windows.Controls.TextBox;
@@ -38,13 +36,13 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly string _recordingRetentionPreferencePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "DayBell", "recording-retention.txt");
-    private readonly WpfCheckBox _experimentalAec = new()
+    private readonly WpfCheckBox _echoCancellation = new()
     {
-        Content = "Экспериментально: WebRTC AEC",
+        Content = "Подавление эхо",
         IsChecked = false,
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new WpfThickness(0, 8, 0, 0),
-        ToolTip = "Подавляет акустическое эхо в микрофонном канале по синхронному loopback-reference. Live-распознавание микрофона и системного звука выполняется раздельно."
+        ToolTip = "Подавляет акустическое эхо в микрофоне, используя системный звук как опорный сигнал. Диаризация анализирует общий аудиопоток и определяет говорящих."
     };
     private readonly WpfComboBox _systemDevicePicker = new() { MinWidth = 280, Margin = new WpfThickness(12, 0, 0, 0), DisplayMemberPath = "Name" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new WpfThickness(0, 8, 0, 8) };
@@ -76,16 +74,13 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfButton _start = CreateTransportButton("M 2,1 L 14,9 L 2,17 Z", "Начать запись");
     private readonly WpfButton _pause = CreateTransportButton("M 3,2 H 7 V 16 H 3 Z M 11,2 H 15 V 16 H 11 Z", "Пауза", false);
     private readonly WpfButton _stop = CreateTransportButton("M 3,3 H 15 V 15 H 3 Z", "Завершить запись", false);
-    private readonly WpfButton _replayWav = new() { Content = "Прогнать WAV", Padding = new WpfThickness(12, 7, 12, 7), Margin = new WpfThickness(0, 8, 8, 0) };
-    private readonly WpfCheckBox _replayWithAec = new() { Content = "С WebRTC AEC", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Margin = new WpfThickness(0, 8, 0, 0), ToolTip = "Включает WebRTC AEC при повторном прогоне стереозаписи: левый канал — микрофон, правый — системный звук." };
-    private bool _replayingWav;
     private readonly WpfButton _retry = new() { Visibility = Visibility.Collapsed, IsEnabled = false };
     private readonly WpfButton _queueToggle = new() { Content = "Очередь (0)", MinWidth = 110, Padding = new WpfThickness(14, 8, 14, 8), Margin = new WpfThickness(8, 0, 0, 0), IsEnabled = true };
     private readonly Border _queuePanel = new() { Width = 340, Padding = new WpfThickness(12), Margin = new WpfThickness(12, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel _queueRows = new();
     private readonly LiveRecordingQueueService _recordingQueue;
     private sealed record FinalizedTranscriptLine(double StartSeconds, long Sequence,
-        string SourceId, string SpeakerLabel, string Text);
+        string SpeakerLabel, string Text);
     private readonly List<FinalizedTranscriptLine> _finalized = [];
     private long _finalizedSequence;
     private LocalAudioStreamingSession? _session;
@@ -161,7 +156,7 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(_meetingPicker);
         controls.Children.Add(CreateDeviceRow(_microphone, _microphoneDevicePicker));
         controls.Children.Add(CreateDeviceRow(_systemAudio, _systemDevicePicker));
-        controls.Children.Add(_experimentalAec);
+        controls.Children.Add(_echoCancellation);
         try
         {
             _deleteLocalAfterUpload.IsChecked =
@@ -174,7 +169,7 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(_deleteLocalAfterUpload);
         controls.Children.Add(new TextBlock
         {
-            Text = "В режиме AEC нужны оба источника. Запись WAV: левый канал — микрофон, правый — системный звук. Обычный режим не меняется.",
+            Text = "Для подавления эха включите микрофон и системный звук. В WAV они смешиваются в один канал, а DIART определяет говорящих по общему потоку.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new WpfThickness(22, 2, 0, 8),
             Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
@@ -188,17 +183,6 @@ public sealed class LiveTranscriptionWindow : Window
         buttons.Children.Add(_showDiagnostics);
         _showDiagnostics.Click += (_, _) => _diagnosticsOverlay.Visibility = Visibility.Visible;
         controls.Children.Add(buttons);
-        var replayControls = new StackPanel { Orientation = WpfOrientation.Horizontal };
-        replayControls.Children.Add(_replayWav);
-        replayControls.Children.Add(_replayWithAec);
-        controls.Children.Add(replayControls);
-        controls.Children.Add(new TextBlock
-        {
-            Text = "Повторный прогон: поддерживаются WAV PCM16, 16 кГц, mono и stereo. Стерео сохраняет микрофон и системный звук отдельно; для AEC нужен stereo.",
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new WpfThickness(0, 2, 0, 6),
-            Foreground = System.Windows.Application.Current.TryFindResource("DayBellMuted") as WpfBrush ?? WpfBrushes.Gray
-        });
         controls.Children.Add(_status);
         DockPanel.SetDock(controls, Dock.Top);
         mainLayout.Children.Add(controls);
@@ -285,7 +269,6 @@ public sealed class LiveTranscriptionWindow : Window
         _start.Click += Start_Click;
         _pause.Click += PauseResume_Click;
         _stop.Click += Stop_Click;
-        _replayWav.Click += ReplayWav_Click;
         SetStatus("Выберите встречу. Для запуска нужен включённый локальный режим, ML-окружение и модель T-one.");
         _microphoneDevicePicker.SelectionChanged += (_, _) => OnAudioSelectionChanged();
         _systemDevicePicker.SelectionChanged += (_, _) => OnAudioSelectionChanged();
@@ -597,196 +580,6 @@ public sealed class LiveTranscriptionWindow : Window
         finally { _captureReconfigureLock.Release(); }
     }
 
-    private async void ReplayWav_Click(object sender, RoutedEventArgs e)
-    {
-        if (_replayingWav || _capture is not null || _recorder is not null ||
-            _session is not null || _stopSessionTask is { IsCompleted: false })
-        {
-            SetStatus("Сначала завершите текущую запись или обработку.");
-            return;
-        }
-
-        var dialog = new OpenFileDialog
-        {
-            Title = "Выберите стерео-WAV для повторной live-обработки",
-            Filter = "WAV audio (*.wav)|*.wav",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(this) != true) return;
-
-        _replayingWav = true;
-        _replayWav.IsEnabled = false;
-        _replayWithAec.IsEnabled = false;
-        LocalAudioStreamingSession? replaySession = null;
-        try
-        {
-            var aec = _replayWithAec.IsChecked == true;
-            int sourceChannels;
-            using (var probe = new WaveFileReader(dialog.FileName))
-            {
-                var format = probe.WaveFormat;
-                if (format.Encoding != WaveFormatEncoding.Pcm || format.BitsPerSample != 16 ||
-                    format.Channels is not (1 or 2) || format.SampleRate != WasapiLiveAudioCapture.OutputSampleRate)
-                {
-                    throw new InvalidDataException(
-                        $"Неподдерживаемый WAV: {format.Encoding}, {format.BitsPerSample} бит, " +
-                        $"{format.SampleRate} Гц, каналов: {format.Channels}. " +
-                        "Поддерживаются PCM16, 16 кГц, mono или stereo.");
-                }
-                sourceChannels = format.Channels;
-                if (aec && sourceChannels != 2)
-                    throw new InvalidDataException(
-                        "Для AEC нужен стерео WAV: левый канал — микрофон, правый — системный звук. " +
-                        "Этот файл монофонический и уже не содержит раздельных источников. " +
-                        "Снимите галочку «С WebRTC AEC», чтобы прогнать его без AEC.");
-                if (probe.Length <= 44)
-                    throw new InvalidDataException("WAV не содержит аудиоданных.");
-            }
-
-            var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
-            _runLiveAsr = settings.LiveAsrEnabled;
-            _runLiveDiarization = settings.LiveDiarizationEnabled;
-            if (!_runLiveAsr && !_runLiveDiarization)
-                throw new InvalidOperationException("В настройках локального аудио включите Live T-one и/или Live DIART.");
-
-            _speakerProfileCache = _runLiveDiarization
-                ? await LoadSpeakerProfileCacheAsync()
-                : null;
-            var runtime = new LocalAudioRuntimeClient(settings.PythonExecutable);
-            if (_runLiveAsr)
-            {
-                var liveProfile = await runtime.GetDependencyProfileStatusAsync("live");
-                if (!liveProfile.GetProperty("installed").GetBoolean())
-                    throw new InvalidOperationException("Не установлен профиль Live. Установите его в настройках локального аудио.");
-                var models = await runtime.ListModelsAsync();
-                if (!models.Any(x => x.Id == LocalAudioRuntimeClient.RussianStreamingModelId && x.Installed))
-                    throw new InvalidOperationException("Модель T-one Russian streaming не установлена. Установите её в настройках локального аудио.");
-            }
-
-            _sessionStartedAt = DateTimeOffset.UtcNow;
-            _finalized.Clear();
-            _finalizedSequence = 0;
-            _partialsBySource.Clear();
-            _partial = "";
-            _lastReportedDiarizationQueueRejections = 0;
-            _lastSpeakerIdentityError = null;
-            _transcript.Clear();
-            SetStatus(aec
-                ? "Запускаем повторный прогон WAV через WebRTC AEC, T-one и DIART…"
-                : "Запускаем повторный прогон WAV через T-one и DIART без AEC…");
-
-            replaySession = await LocalAudioStreamingSession.StartAsync(
-                settings.PythonExecutable,
-                enableAsr: _runLiveAsr,
-                enableDiarization: _runLiveDiarization,
-                enableAec: aec,
-                speakerProfileCache: _speakerProfileCache);
-            _session = replaySession;
-            AppendDiagnostic("INFO",
-                $"Повторный WAV-прогон: файл={Path.GetFullPath(dialog.FileName)}; каналов={sourceChannels}; AEC={aec}; " +
-                $"T-one={_runLiveAsr}; DIART={_runLiveDiarization}; {_session.DiarizationStatus}");
-
-            const int frameSamples = WasapiLiveAudioCapture.OutputSampleRate / 10;
-            var bytesPerFrame = sourceChannels * sizeof(short);
-            long samplePosition = 0;
-            long totalFrames = 0;
-            using (var reader = new WaveFileReader(dialog.FileName))
-            {
-                var bytes = new byte[frameSamples * bytesPerFrame];
-                while (true)
-                {
-                    var bytesRead = await reader.ReadAsync(bytes.AsMemory(), CancellationToken.None);
-                    if (bytesRead == 0) break;
-                    if (bytesRead % bytesPerFrame != 0)
-                        throw new InvalidDataException("Размер блока WAV не кратен размеру аудиокадра.");
-
-                    var frames = bytesRead / bytesPerFrame;
-                    var microphone = new float[frames];
-                    var system = new float[frames];
-                    var mixed = new float[frames];
-                    for (var index = 0; index < frames; index++)
-                    {
-                        var offset = index * bytesPerFrame;
-                        var left = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(offset, 2)) / 32768f;
-                        var right = sourceChannels == 2
-                            ? BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(offset + 2, 2)) / 32768f
-                            : 0f;
-                        microphone[index] = left;
-                        system[index] = right;
-                        mixed[index] = sourceChannels == 2
-                            ? Math.Clamp((left + right) * 0.5f, -1f, 1f)
-                            : left;
-                    }
-
-                    // Mono recordings have no separate render-reference channel.
-                    var frame = new LiveAudioFrame(
-                        microphone, system, mixed, true, sourceChannels == 2, 0, samplePosition);
-                    var update = await replaySession.SendAudioAsync(
-                        frame, enableAec: aec, cancellationToken: CancellationToken.None);
-                    await Dispatcher.InvokeAsync(() => ApplyUpdate(update));
-                    samplePosition += frames;
-                    // Preserve live timing so DIART receives its rolling windows at
-                    // approximately the same cadence as real WASAPI capture.
-                    await Task.Delay(TimeSpan.FromMilliseconds(100));
-                    totalFrames += frames;
-
-                    if (totalFrames % (WasapiLiveAudioCapture.OutputSampleRate * 10) < frames)
-                    {
-                        var elapsed = TimeSpan.FromSeconds((double)totalFrames / WasapiLiveAudioCapture.OutputSampleRate);
-                        await Dispatcher.InvokeAsync(() => _status.Text =
-                            $"Повторный прогон: {elapsed:hh\\:mm\\:ss} из {TimeSpan.FromSeconds(reader.TotalTime.TotalSeconds):hh\\:mm\\:ss}. " +
-                            (aec ? "WebRTC AEC включён." : "WebRTC AEC выключен."));
-                    }
-                }
-            }
-
-            var finalUpdate = await replaySession.StopWithUpdateAsync();
-            await Dispatcher.InvokeAsync(() => ApplyUpdate(finalUpdate));
-            _session = null;
-            await replaySession.DisposeAsync();
-            replaySession = null;
-            _transcript.Text = BuildFinalizedTranscript();
-            _transcript.CaretIndex = _transcript.Text.Length;
-            _transcript.ScrollToEnd();
-            var duration = TimeSpan.FromSeconds((double)totalFrames / WasapiLiveAudioCapture.OutputSampleRate);
-            var replayDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "DayBell", "live-replays");
-            Directory.CreateDirectory(replayDirectory);
-            var replayMode = aec ? "aec-on" : "aec-off";
-            var replayOutputPath = Path.Combine(replayDirectory,
-                $"{Path.GetFileNameWithoutExtension(dialog.FileName)}-{replayMode}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
-            var replayReport =
-                $"Исходный WAV: {Path.GetFullPath(dialog.FileName)}{Environment.NewLine}" +
-                $"Режим: {(aec ? "WebRTC AEC включён" : "WebRTC AEC выключен")}{Environment.NewLine}" +
-                $"Длительность: {duration}{Environment.NewLine}" +
-                $"T-one: {(_runLiveAsr ? "включён" : "выключен")}; DIART: {(_runLiveDiarization ? "включена" : "выключена")}{Environment.NewLine}" +
-                $"Дата прогона: {DateTimeOffset.Now:O}{Environment.NewLine}{Environment.NewLine}" +
-                BuildFinalizedTranscript();
-            await File.WriteAllTextAsync(replayOutputPath, replayReport, Encoding.UTF8);
-            SetStatus($"Повторный прогон завершён: {duration:hh\\:mm\\:ss}. WAV не изменён. Результат сохранён: {replayOutputPath}");
-            AppendDiagnostic("INFO", $"Повторный WAV-прогон завершён: {dialog.FileName}; длительность={duration}; AEC={aec}; результат={replayOutputPath}.");
-        }
-        catch (Exception exception)
-        {
-            LogException("Не удалось повторно прогнать WAV через live pipeline.", exception);
-            SetStatus($"Ошибка повторной обработки WAV: {exception.Message}");
-        }
-        finally
-        {
-            if (replaySession is not null)
-            {
-                try { await replaySession.DisposeAsync(); }
-                catch (Exception exception) { LogException("Не удалось освободить live runtime после повторного WAV-прогона.", exception); }
-            }
-            if (ReferenceEquals(_session, replaySession)) _session = null;
-            _replayingWav = false;
-            _replayWav.IsEnabled = true;
-            _replayWithAec.IsEnabled = true;
-        }
-    }
-
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
         _start.IsEnabled = false;
@@ -805,9 +598,9 @@ public sealed class LiveTranscriptionWindow : Window
             // transcription and AI progress are presented by the selected meeting.
             if (_microphone.IsChecked != true && _systemAudio.IsChecked != true)
                 throw new InvalidOperationException("Выберите хотя бы один источник аудио.");
-            if (_experimentalAec.IsChecked == true &&
+            if (_echoCancellation.IsChecked == true &&
                 (_microphone.IsChecked != true || _systemAudio.IsChecked != true))
-                throw new InvalidOperationException("Экспериментальный AEC требует одновременно включённые микрофон и системный звук.");
+                throw new InvalidOperationException("Подавление эха требует одновременно включённые микрофон и системный звук.");
 
             var settings = await new LocalAudioProcessingSettingsStore().LoadAsync();
             // The final route and live preview are independent: live ASR may run
@@ -816,8 +609,8 @@ public sealed class LiveTranscriptionWindow : Window
             _runLiveAsr = settings.LiveAsrEnabled;
             _runLiveDiarization = settings.LiveDiarizationEnabled;
             _runLivePipeline = _runLiveAsr || _runLiveDiarization;
-            if (_experimentalAec.IsChecked == true && !_runLivePipeline)
-                throw new InvalidOperationException("Для экспериментального AEC включите live ASR или live-диаризацию в настройках локального аудио.");
+            if (_echoCancellation.IsChecked == true && !_runLivePipeline)
+                throw new InvalidOperationException("Для подавления эха включите live ASR или live-диаризацию в настройках локального аудио.");
 
             if (_runLivePipeline)
             {
@@ -840,7 +633,7 @@ public sealed class LiveTranscriptionWindow : Window
                     settings.PythonExecutable,
                     enableAsr: _runLiveAsr,
                     enableDiarization: _runLiveDiarization,
-                    enableAec: _experimentalAec.IsChecked == true,
+                    enableAec: _echoCancellation.IsChecked == true,
                     speakerProfileCache: _speakerProfileCache);
                 AppendDiagnostic("INFO", $"Live ASR: {(_runLiveAsr ? "включён (CPU)" : "выключен")}; DIART: {_session.DiarizationStatus}");
             }
@@ -859,17 +652,17 @@ public sealed class LiveTranscriptionWindow : Window
             var recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DayBell", "live-recordings");
             Directory.CreateDirectory(recordingDirectory);
             _recordingPath = Path.Combine(recordingDirectory, $"live-{_occurrenceId:N}-{Guid.NewGuid():N}.wav");
-            _recorder = new LiveAudioWavRecorder(_recordingPath, stereo: _systemAudio.IsChecked == true);
+            _recorder = new LiveAudioWavRecorder(_recordingPath);
             if (!_useLocalTranscription)
                 await File.WriteAllTextAsync(_recordingPath + ".server", "1");
             await StartCaptureAsync();
             // Keep source selectors enabled while recording; selection changes reopen WASAPI.
-            _microphone.IsEnabled = _experimentalAec.IsChecked != true;
+            _microphone.IsEnabled = _echoCancellation.IsChecked != true;
             _microphoneDevicePicker.IsEnabled = true;
-            _systemAudio.IsEnabled = _experimentalAec.IsChecked != true;
+            _systemAudio.IsEnabled = _echoCancellation.IsChecked != true;
             _systemDevicePicker.IsEnabled = true;
             _meetingPicker.IsEnabled = false;
-            _experimentalAec.IsEnabled = false;
+            _echoCancellation.IsEnabled = false;
             SetTransportIcon(_start, "M 2,1 L 14,9 L 2,17 Z", "Запись запущена");
             _pause.IsEnabled = true;
             _stop.IsEnabled = true;
@@ -888,7 +681,7 @@ public sealed class LiveTranscriptionWindow : Window
             _systemAudio.IsEnabled = true;
             _systemDevicePicker.IsEnabled = true;
             _meetingPicker.IsEnabled = true;
-            _experimentalAec.IsEnabled = true;
+            _echoCancellation.IsEnabled = true;
             _pause.IsEnabled = false;
             _stop.IsEnabled = false;
             LogException("Ошибка запуска live-транскрибации.", exception);
@@ -908,7 +701,7 @@ public sealed class LiveTranscriptionWindow : Window
                 settings.PythonExecutable,
                 enableAsr: _runLiveAsr,
                 enableDiarization: _runLiveDiarization,
-                enableAec: _experimentalAec.IsChecked == true,
+                enableAec: _echoCancellation.IsChecked == true,
                 speakerProfileCache: _speakerProfileCache,
                 initialOffsetSeconds: _recorder?.DurationSeconds ?? 0);
             AppendDiagnostic("INFO", $"Локальная live-сессия повторно запущена. {_session.DiarizationStatus}");
@@ -935,7 +728,7 @@ public sealed class LiveTranscriptionWindow : Window
         await capture.StartAsync();
         var session = _session;
         var recorder = _recorder ?? throw new InvalidOperationException("WAV-рекордер не создан перед запуском аудиозахвата.");
-        var useAec = _experimentalAec.IsChecked == true;
+        var useAec = _echoCancellation.IsChecked == true;
         var cancellation = _captureCancellation.Token;
         _recordingTask = Task.Run(async () =>
         {
@@ -1040,19 +833,19 @@ public sealed class LiveTranscriptionWindow : Window
                     _partialsBySource[source.SourceId] = source.PartialText;
 
                 foreach (var final in source.Finals)
-                    AppendFinalText(final.Text, final.SpeakerLabel, source.SourceId, final.StartSeconds);
+                    AppendFinalText(final.Text, final.SpeakerLabel, final.StartSeconds);
             }
 
             _partial = string.Join(Environment.NewLine, _partialsBySource
                 .OrderBy(item => item.Key, StringComparer.Ordinal)
-                .Select(item => $"{GetSourceDisplayName(item.Key)}: {item.Value}"));
+                .Select(item => item.Value));
         }
         else
         {
             _partialsBySource.Clear();
             if (!string.IsNullOrWhiteSpace(update.FinalText))
             {
-                AppendFinalText(update.FinalText, update.SpeakerLabel, "mixed", update.FinalStartSeconds);
+                AppendFinalText(update.FinalText, update.SpeakerLabel, update.FinalStartSeconds);
                 _partial = "";
             }
             else
@@ -1066,21 +859,14 @@ public sealed class LiveTranscriptionWindow : Window
         _transcript.ScrollToEnd();
     }
 
-    private static string GetSourceDisplayName(string sourceId) => sourceId switch
-    {
-        "microphone" => "Микрофон",
-        "system" => "Системный звук",
-        _ => "Общий поток"
-    };
-
     private void AppendFinalText(string text, string? speakerLabel = null,
-        string sourceId = "mixed", double? startSeconds = null)
+        double? startSeconds = null)
     {
         var elapsedSeconds = startSeconds is >= 0
             ? startSeconds.Value
             : Math.Max(0, (DateTimeOffset.UtcNow - _sessionStartedAt).TotalSeconds);
         _finalized.Add(new FinalizedTranscriptLine(
-            elapsedSeconds, _finalizedSequence++, sourceId, speakerLabel ?? "", text));
+            elapsedSeconds, _finalizedSequence++, speakerLabel ?? "", text));
     }
 
     private string BuildFinalizedTranscript()
@@ -1095,7 +881,7 @@ public sealed class LiveTranscriptionWindow : Window
                 var speaker = string.IsNullOrWhiteSpace(line.SpeakerLabel)
                     ? ""
                     : line.SpeakerLabel + ": ";
-                return $"[{timestamp}] [{GetSourceDisplayName(line.SourceId)}] {speaker}{line.Text}{Environment.NewLine}";
+                return $"[{timestamp}] {speaker}{line.Text}{Environment.NewLine}";
             }));
     }
 
@@ -1164,7 +950,7 @@ public sealed class LiveTranscriptionWindow : Window
             _systemAudio.IsEnabled = true;
             _systemDevicePicker.IsEnabled = true;
             _meetingPicker.IsEnabled = true;
-            _experimentalAec.IsEnabled = true;
+            _echoCancellation.IsEnabled = true;
             _stop.IsEnabled = false;
         }
     }

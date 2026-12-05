@@ -203,7 +203,7 @@ class LiveTranscriber:
         pending = []
         has_watermark_contract = "processed_until_seconds" in diagnostics
         watermarks = diagnostics.get("processed_until_seconds") or {}
-        watermark = watermarks.get(source_id)
+        watermark = watermarks.get("mixed")
         for item in state.pending_finals:
             end_seconds = item["end_sample"] / self._sample_rate
             elapsed_seconds = time.monotonic() - item["created_at"]
@@ -218,7 +218,7 @@ class LiveTranscriber:
             timed_out = elapsed_seconds >= 10.0
             worker_failed = self._diarizer is None or not diagnostics.get("worker_alive", True)
             if force or watermark_ready or timed_out or worker_failed:
-                index = self._turn_indexes.get(source_id)
+                index = self._turn_indexes.get("mixed")
                 match = index.attribute(
                     item["start_sample"] / self._sample_rate,
                     item["end_sample"] / self._sample_rate,
@@ -309,6 +309,31 @@ class LiveTranscriber:
                 raise ValueError("AEC microphone and reference frames must have identical sample counts")
             source_samples["microphone"] = self._aec.process(microphone_samples, far_samples)
 
+        # Keep T-one source-specific, but diarize one combined timeline so every
+        # recognized utterance (mic or system) can be attributed to the same speakers.
+        if mixed_samples is not None:
+            diarization_samples = mixed_samples
+        else:
+            diarization_microphone = source_samples.get("microphone")
+            diarization_system = source_samples.get("system")
+            if diarization_microphone is not None and diarization_system is not None:
+                diarization_samples = (diarization_microphone + diarization_system) * 0.5
+            else:
+                diarization_samples = diarization_microphone if diarization_microphone is not None else diarization_system
+        if self._diarizer is not None and diarization_samples is not None:
+            try:
+                self._diarizer.submit(diarization_samples, sample_rate_hz, "mixed", start_sample)
+            except Exception as exc:
+                self._diarization_error = f"{type(exc).__name__}: {exc}"
+                # Queue pressure is reported by the diarizer. Other failures disable
+                # this best-effort stage without interrupting either ASR source.
+                if "queue is full" not in str(exc).lower():
+                    try:
+                        self._diarizer.finish()
+                    except Exception:
+                        pass
+                    self._diarizer = None
+
         source_updates = []
         submitted = []
         for source_id, samples in source_samples.items():
@@ -328,24 +353,6 @@ class LiveTranscriber:
             state.timeline_samples = end_sample
 
             text, endpoint, timestamps = self._recognize(source_id, samples, sample_rate_hz)
-            if self._diarizer is not None:
-                try:
-                    if sample_rate_hz != 16000:
-                        raise ValueError("Live DIART expects 16 kHz audio")
-                    self._diarizer.submit(samples, sample_rate_hz, source_id, source_start_sample)
-                    submitted.append(source_id)
-                except Exception as exc:
-                    self._diarization_error = f"{type(exc).__name__}: {exc}"
-                    # Queue saturation is handled inside LiveDiarizer by dropping
-                    # the oldest stale frame and exposing counters. Other errors
-                    # disable the best-effort stage without interrupting ASR.
-                    if "queue is full" not in str(exc).lower():
-                        try:
-                            self._diarizer.finish()
-                        except Exception:
-                            pass
-                        self._diarizer = None
-
             if endpoint:
                 if text:
                     final_start_sample = state.utterance_start_samples
