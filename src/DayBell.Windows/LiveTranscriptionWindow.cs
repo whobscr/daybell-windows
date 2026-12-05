@@ -24,6 +24,17 @@ public sealed class LiveTranscriptionWindow : Window
     private readonly WpfCheckBox _microphone = new() { Content = "Микрофон", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly WpfComboBox _microphoneDevicePicker = new() { MinWidth = 280, Margin = new WpfThickness(12, 0, 0, 0), DisplayMemberPath = "Name" };
     private readonly WpfCheckBox _systemAudio = new() { Content = "Системный звук", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
+    private readonly WpfCheckBox _deleteLocalAfterUpload = new()
+    {
+        Content = "Удалять локальную запись после отправки в PersonalHub",
+        IsChecked = false,
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new WpfThickness(0, 8, 0, 0),
+        ToolTip = "Если выключено, оригинальный WAV останется на этом компьютере после передачи в PersonalHub."
+    };
+    private readonly string _recordingRetentionPreferencePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "DayBell", "recording-retention.txt");
     private readonly WpfCheckBox _experimentalAec = new()
     {
         Content = "Экспериментально: WebRTC AEC",
@@ -145,6 +156,16 @@ public sealed class LiveTranscriptionWindow : Window
         controls.Children.Add(CreateDeviceRow(_microphone, _microphoneDevicePicker));
         controls.Children.Add(CreateDeviceRow(_systemAudio, _systemDevicePicker));
         controls.Children.Add(_experimentalAec);
+        try
+        {
+            _deleteLocalAfterUpload.IsChecked =
+                File.Exists(_recordingRetentionPreferencePath) &&
+                File.ReadAllText(_recordingRetentionPreferencePath).Trim() == "1";
+        }
+        catch { _deleteLocalAfterUpload.IsChecked = false; }
+        _deleteLocalAfterUpload.Checked += SaveRecordingRetentionPreference;
+        _deleteLocalAfterUpload.Unchecked += SaveRecordingRetentionPreference;
+        controls.Children.Add(_deleteLocalAfterUpload);
         controls.Children.Add(new TextBlock
         {
             Text = "В режиме AEC нужны оба источника. Запись WAV: левый канал — микрофон, правый — системный звук. Обычный режим не меняется.",
@@ -896,6 +917,20 @@ public sealed class LiveTranscriptionWindow : Window
         finally { _pause.IsEnabled = _recorder is not null; }
     }
 
+    private void SaveRecordingRetentionPreference(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_recordingRetentionPreferencePath)!);
+            File.WriteAllText(_recordingRetentionPreferencePath,
+                _deleteLocalAfterUpload.IsChecked == true ? "1" : "0");
+        }
+        catch (Exception exception)
+        {
+            AppendDiagnostic("ERROR", $"Не удалось сохранить настройку локального хранения записи: {exception.Message}");
+        }
+    }
+
     private async void Stop_Click(object sender, RoutedEventArgs e)
     {
         _stop.IsEnabled = false;
@@ -1068,7 +1103,7 @@ public sealed class LiveTranscriptionWindow : Window
                 var recording = new FileInfo(_recordingPath);
                 if (recording.Length <= 44)
                 {
-                    _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription);
+                    _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription, _deleteLocalAfterUpload.IsChecked == true);
                     _recordingPath = null;
                     _occurrenceId = null;
                     AppendDiagnostic("ERROR", $"Записанный WAV пуст. occurrenceId={occurrenceId}; path={recording.FullName}. Файл оставлен в очереди для диагностики.");
@@ -1077,7 +1112,7 @@ public sealed class LiveTranscriptionWindow : Window
                     return;
                 }
                 AppendDiagnostic("INFO", $"Запись сохранена: {recording.FullName}; размер: {recording.Length:N0} байт; длительность сессии: {DateTimeOffset.UtcNow - _sessionStartedAt}. Маршрут: {(_useLocalTranscription ? "локальный" : "серверный")}.");
-                _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription);
+                _recordingQueue.Enqueue(occurrenceId, _recordingPath, _useLocalTranscription, _deleteLocalAfterUpload.IsChecked == true);
                 _recordingPath = null;
                 _occurrenceId = null;
                 AppendDiagnostic("INFO", "Завершённая запись передана в фоновую очередь; можно начинать следующую встречу.");

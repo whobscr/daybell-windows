@@ -9,11 +9,12 @@ namespace DayBell.Windows;
 
 public sealed class LiveRecordingQueueItem
 {
-    internal LiveRecordingQueueItem(Guid occurrenceId, string audioPath, bool useLocal)
+    internal LiveRecordingQueueItem(Guid occurrenceId, string audioPath, bool useLocal, bool deleteLocalAfterUpload)
     {
         OccurrenceId = occurrenceId;
         AudioPath = audioPath;
         UseLocal = useLocal;
+        DeleteLocalAfterUpload = deleteLocalAfterUpload;
         var info = new FileInfo(audioPath);
         SizeBytes = info.Exists ? info.Length : 0;
         Duration = TimeSpan.FromSeconds(Math.Max(0, SizeBytes - 44) / 32000d);
@@ -23,6 +24,7 @@ public sealed class LiveRecordingQueueItem
     public Guid OccurrenceId { get; }
     public string AudioPath { get; }
     public bool UseLocal { get; internal set; }
+    public bool DeleteLocalAfterUpload { get; }
     public long SizeBytes { get; }
     public TimeSpan Duration { get; }
     public DateTime CreatedAt { get; }
@@ -72,6 +74,7 @@ public sealed class LiveRecordingQueueService
                     Guid.TryParse(await File.ReadAllTextAsync(acceptedJobMarker), out _);
                 if (serverAccepted || File.Exists(committedTranscriptMarker))
                 {
+                    if (File.Exists(path + ".keep-local")) continue;
                     if (!Cleanup(path))
                         Diagnostic?.Invoke("WARN",
                             $"Recording is already committed to PersonalHub, but local cleanup is incomplete: {path}");
@@ -81,7 +84,7 @@ public sealed class LiveRecordingQueueService
                 LiveAudioWavRecorder.RecoverInterruptedRecording(path);
                 var parts = Path.GetFileNameWithoutExtension(path).Split('-');
                 if (parts.Length < 3 || !Guid.TryParse(parts[1], out var occurrenceId)) continue;
-                var item = new LiveRecordingQueueItem(occurrenceId, path, !File.Exists(path + ".server"));
+                var item = new LiveRecordingQueueItem(occurrenceId, path, !File.Exists(path + ".server"), deleteLocalAfterUpload: true);
                 item.Status = "Восстановлена после аварийного завершения — ожидает ручного подтверждения";
                 await _dispatcher.InvokeAsync(() => AddItem(item, startProcessing: false));
             }
@@ -92,15 +95,19 @@ public sealed class LiveRecordingQueueService
         }
     }
 
-    public void Enqueue(Guid occurrenceId, string audioPath, bool useLocal)
+    public void Enqueue(Guid occurrenceId, string audioPath, bool useLocal, bool deleteLocalAfterUpload)
     {
         // Persist an intentionally selected server route before starting background
         // work. If Windows exits before upload/enqueue completes, RestoreAsync must
         // resume server delivery instead of silently switching the recording to GPU.
         if (!useLocal)
             File.WriteAllText(audioPath + ".server", "1");
+        if (deleteLocalAfterUpload)
+            TryDelete(audioPath + ".keep-local");
+        else
+            File.WriteAllText(audioPath + ".keep-local", "1");
 
-        var item = new LiveRecordingQueueItem(occurrenceId, audioPath, useLocal);
+        var item = new LiveRecordingQueueItem(occurrenceId, audioPath, useLocal, deleteLocalAfterUpload);
         AddItem(item, startProcessing: true);
     }
 
@@ -168,7 +175,9 @@ public sealed class LiveRecordingQueueService
                 {
                     await SetWorkingAsync(item, true);
                     await ProcessOnceAsync(item);
-                    var cleaned = Cleanup(item.AudioPath);
+                    var cleaned = item.DeleteLocalAfterUpload
+                        ? Cleanup(item.AudioPath)
+                        : PreserveLocalOriginal(item.AudioPath);
                     await _dispatcher.InvokeAsync(() =>
                     {
                         // A completed hand-off/commit ends the local queue lifecycle even
@@ -350,6 +359,12 @@ public sealed class LiveRecordingQueueService
         property.ValueKind == JsonValueKind.String &&
         Guid.TryParse(property.GetString(), out var id) ? id : null;
 
+    private static bool PreserveLocalOriginal(string path)
+    {
+        return File.Exists(path) && new FileInfo(path).Length > 44
+            && File.Exists(path + ".keep-local");
+    }
+
     private static bool Cleanup(string path)
     {
         // Delete the WAV first. If it is still present, keep every durable hand-off
@@ -376,7 +391,8 @@ public sealed class LiveRecordingQueueService
             path + ".job-key",
             path + ".server",
             path + ".job-id",
-            path + ".transcript-saved"
+            path + ".transcript-saved",
+            path + ".keep-local"
         })
         {
             try { if (File.Exists(candidate)) File.Delete(candidate); }
