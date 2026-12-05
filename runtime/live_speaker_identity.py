@@ -183,8 +183,10 @@ class LiveSpeakerIdentityRegistry:
         does not build recording-local clusters or assign fallback speaker IDs.
         """
         try:
+            if not self._profiles:
+                return None
             embedding = self._encode(samples)
-            if embedding is None or not self._profiles:
+            if embedding is None:
                 return None
             profile, score = self._best_match(embedding, self._profiles, PROFILE_THRESHOLD, PROFILE_MARGIN)
             if profile is None:
