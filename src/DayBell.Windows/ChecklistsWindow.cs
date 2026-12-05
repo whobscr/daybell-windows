@@ -16,7 +16,7 @@ public sealed class ChecklistsWindow : UserControl
     private readonly TextBox _search = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 8) };
     private readonly ComboBox _typeFilter = new() { MinWidth = 140, Height = 32, Margin = new Thickness(0, 0, 8, 8), DisplayMemberPath = "Name" };
     private readonly TextBox _newTitle = new() { MinWidth = 180, Height = 32, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly Button _createChecklistButton = new() { Content = "Создать чек-лист", Padding = new Thickness(12, 5, 12, 5) };
+    private readonly Button _createChecklistButton = new() { Content = "＋", Width = 36, Height = 32, Padding = new Thickness(0), ToolTip = "Создать чек-лист" };
     private readonly Button _activeTab = new() { Content = "Активные", Margin = new Thickness(0, 0, 6, 8), Padding = new Thickness(12, 5, 12, 5) };
     private readonly Button _archiveTab = new() { Content = "Архив", Margin = new Thickness(0, 0, 6, 8), Padding = new Thickness(12, 5, 12, 5) };
     private List<Row> _rows = [];
@@ -101,7 +101,7 @@ public sealed class ChecklistsWindow : UserControl
         var tabs = new WrapPanel();
         tabs.Children.Add(_activeTab);
         tabs.Children.Add(_archiveTab);
-        var createType = MakeButton("＋ Тип");
+        var createType = MakeIconButton("＋", "Создать тип чек-листа");
         createType.Click += async (_, _) => await CreateTypeAsync();
         tabs.Children.Add(createType);
         header.Children.Add(tabs);
@@ -237,12 +237,19 @@ public sealed class ChecklistsWindow : UserControl
     private async Task OpenChecklistAsync(Row row)
     {
         _selected = row;
+        _editingChecklistDetails = false;
         await ShowDetailAsync();
     }
 
     private async Task ShowDetailAsync()
     {
         if (_selected is null) return;
+        if (_selected.ArchiveId is null && _selected.Items.Length == 0)
+        {
+            var firstItem = new Item(Guid.NewGuid(), "", 1, false, 0);
+            _selected = _selected with { Items = [firstItem] };
+            _pendingFocusItemId = firstItem.Id;
+        }
         var row = _selected;
         var root = new DockPanel { Margin = new Thickness(26, 24, 26, 28), LastChildFill = true };
         var header = new StackPanel();
@@ -358,7 +365,8 @@ public sealed class ChecklistsWindow : UserControl
 
         if (row.ArchiveId is not null)
         {
-            var copy = MakeButton("Скопировать в активные", new Thickness(0, 12, 0, 0));
+            var copy = MakeIconButton("⧉", "Скопировать в активные");
+            copy.Margin = new Thickness(0, 12, 0, 0);
             copy.Click += async (_, _) =>
             {
                 try { using var client = await ClientAsync(); await client.CopyArchivedChecklistAsync(row.ArchiveId.Value, null, Guid.NewGuid()); _archived = false; _selected = null; await LoadAsync(); }
