@@ -203,7 +203,7 @@ class LiveTranscriber:
         pending = []
         has_watermark_contract = "processed_until_seconds" in diagnostics
         watermarks = diagnostics.get("processed_until_seconds") or {}
-        watermark = watermarks.get("mixed")
+        watermark = watermarks.get(source_id)
         for item in state.pending_finals:
             end_seconds = item["end_sample"] / self._sample_rate
             elapsed_seconds = time.monotonic() - item["created_at"]
@@ -218,7 +218,7 @@ class LiveTranscriber:
             timed_out = elapsed_seconds >= 10.0
             worker_failed = self._diarizer is None or not diagnostics.get("worker_alive", True)
             if force or watermark_ready or timed_out or worker_failed:
-                index = self._turn_indexes.get("mixed")
+                index = self._turn_indexes.get(source_id)
                 match = index.attribute(
                     item["start_sample"] / self._sample_rate,
                     item["end_sample"] / self._sample_rate,
@@ -309,20 +309,15 @@ class LiveTranscriber:
                 raise ValueError("AEC microphone and reference frames must have identical sample counts")
             source_samples["microphone"] = self._aec.process(microphone_samples, far_samples)
 
-        # Keep T-one source-specific, but diarize one combined timeline so every
-        # recognized utterance (mic or system) can be attributed to the same speakers.
-        if mixed_samples is not None:
-            diarization_samples = mixed_samples
-        else:
-            diarization_microphone = source_samples.get("microphone")
-            diarization_system = source_samples.get("system")
-            if diarization_microphone is not None and diarization_system is not None:
-                diarization_samples = (diarization_microphone + diarization_system) * 0.5
-            else:
-                diarization_samples = diarization_microphone if diarization_microphone is not None else diarization_system
-        if self._diarizer is not None and diarization_samples is not None:
+        # Keep diarization independent per capture source. Mixing the two
+        # channels can phase-cancel voices and collapses separate multi-speaker
+        # environments into one ambiguous mono stream.
+        if self._diarizer is not None:
             try:
-                self._diarizer.submit(diarization_samples, sample_rate_hz, "mixed", start_sample)
+                for source_id, samples in source_samples.items():
+                    if samples is not None and len(samples):
+                        self._diarizer.submit(
+                            samples, sample_rate_hz, source_id, start_sample)
             except Exception as exc:
                 self._diarization_error = f"{type(exc).__name__}: {exc}"
                 # Queue pressure is reported by the diarizer. Other failures disable
